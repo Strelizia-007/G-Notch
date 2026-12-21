@@ -84,7 +84,6 @@ static class Wallpaper
         int added = 0;
         try
         {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             var seen = new HashSet<string>(File.Exists(SeenFile) ? File.ReadAllLines(SeenFile) : new string[0]);
             using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) })
             {

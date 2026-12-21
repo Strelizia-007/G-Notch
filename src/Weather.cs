@@ -33,7 +33,6 @@ static class Weather
 
     static async Task Fetch()
     {
-        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
         double lat = double.NaN, lon = double.NaN; string city = "";
         try
         {

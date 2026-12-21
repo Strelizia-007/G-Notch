@@ -69,7 +69,6 @@ static class Meetings
         if (ics.StartsWith("https://"))
             try
             {
-                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                 using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) }) all.AddRange(ParseIcs(await http.GetStringAsync(ics)));
             }
             catch (Exception e) { App.Log("calendar link: " + e.Message); }

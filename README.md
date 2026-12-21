@@ -6,7 +6,7 @@
 <p align="center">A free and open source notch, dock and living desktop for Windows 11.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.8-FFD60A" alt="Version 1.8">
+  <img src="https://img.shields.io/badge/version-1.8.1-FFD60A" alt="Version 1.8.1">
   <img src="https://img.shields.io/badge/Windows-11-0A84FF" alt="Windows 11">
   <img src="https://img.shields.io/badge/channel-beta-FF9F0A" alt="Beta">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-34C759" alt="Licence: GPL-3.0"></a>

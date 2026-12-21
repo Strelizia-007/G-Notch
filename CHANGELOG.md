@@ -4,6 +4,11 @@ All changes to G-Notch, newest first, grouped by date.
 
 ## 2026-12-21
 
+### v1.8.1
+
+#### Fixed
+- **Updates:** the check could say it couldn't reach GitHub, when nothing else had used the internet yet.
+
 ### v1.8
 
 #### Added

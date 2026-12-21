@@ -196,7 +196,6 @@ static class Scene
         string part = Path.Combine(Dir, "live-wm-download.part");
         try
         {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) })
             {
                 http.DefaultRequestHeaders.UserAgent.ParseAdd("G-Notch/1.8 (desktop wallpaper)");   // Wikimedia asks every client for a User-Agent

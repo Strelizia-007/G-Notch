@@ -211,7 +211,6 @@ static class Lyrics
     {
         try
         {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             var q = Clean(title, artist);
             using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })
             {
