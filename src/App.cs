@@ -14,7 +14,7 @@ static class App
 {
     static readonly string LogFile = Path.Combine(Wallpaper.Root, "germu.log");
     static readonly string DockOff = Path.Combine(Wallpaper.Root, "dock.off");
-    public const string FullName = "Germu Notch", Name = "G-Notch", Version = "v1.9";   // raise the version with every update, and add it to CHANGELOG.md
+    public const string FullName = "Germu Notch", Name = "G-Notch", Version = "v1.10";   // raise the version with every update, and add it to CHANGELOG.md
     public static Dispatcher UI;
     static WF.NotifyIcon tray;
     static DockBar dock;
@@ -44,7 +44,7 @@ static class App
         if (args.Length == 2 && args[0] == "--remove-files") { Remove.Files(args[1], 0).WaitForExit(); return 0; }   // for testing on a copy
         int old; if (args.Length == 3 && args[0] == "--install" && int.TryParse(args[1], out old))   // this is the new version, still in its download folder
         {
-            int r = Update.Finish(Wallpaper.Root, args[2], old); Process.Start(new ProcessStartInfo(Path.Combine(args[2], "GermuNotch.exe"), "--quiet") { UseShellExecute = false, WorkingDirectory = args[2] }); return r;
+            int r = Update.Finish(Wallpaper.Root, args[2], old); Process.Start(new ProcessStartInfo(Path.Combine(args[2], "GermuNotch.exe"), "--quiet") { UseShellExecute = true, WorkingDirectory = args[2] }); return r;
         }
         if (args.Length == 2 && args[0] == "--render") return RenderPanels(args[1]);
         if (args.Length == 6 && args[0] == "--zoomtest") return ZoomTest(args);
@@ -251,6 +251,11 @@ static class App
 // GermuNotch.exe --selftest : checks colour extraction and icon writing without touching the desktop.
 static class SelfTest
 {
+    static Process StartChild()   // while a server runs, and leaves it closed
+    {
+        var web = new Http(System.Net.IPAddress.Loopback, 47699, "test", (q, a) => Http.Res.No(404));
+        try { return Process.Start(new ProcessStartInfo("ping.exe", "-n 20 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true }); } finally { web.Stop(); }
+    }
     public static int Run()
     {
         string dir = Path.Combine(Path.GetTempPath(), "germu-selftest"); Directory.CreateDirectory(dir);
@@ -385,6 +390,8 @@ static class SelfTest
         var log8 = Update.Section("# C\n\n## 2026-12-21\n\n### v1.10\n\n#### Added\n- **Notch:** new `thing`.\n- plain\n\n### v1.9\n- old", "v1.10");
         check("update: this version's notes and date", log8.Date == "2026-12-21" && log8.News.Count == 2 && log8.News[0][0] == "Notch" && log8.News[0][1] == "New thing." && log8.News[1][0] == "" && Update.Section("", "v1").News.Count == 0);
         check("update: versions in order", Update.Code("v1.10") > Update.Code("v1.9") && Update.Code("v2.0") > Update.Code("v1.99") && Update.Code("1.x") == 0 && Update.Code(App.Version) > 0);
+        bool free = false; using (var child = StartChild()) try { new Http(System.Net.IPAddress.Loopback, 47699, "test", (q, a) => Http.Res.No(404)).Stop(); free = true; } catch (System.Net.Sockets.SocketException) { } finally { child.Kill(); }
+        check("web server: a program G-Notch starts doesn't keep its port", free);
         string rel = "{\"tag_name\":\"v9.1\",\"body\":\"- **A:** b\",\"published_at\":\"2027-01-02T10:00:00Z\",\"assets\":[{\"name\":\"x.zip\",\"size\":5,\"digest\":\"sha256:ab\",\"browser_download_url\":\"https://evil.example/x.zip\"},{\"name\":\"G-Notch.zip\",\"size\":7,\"digest\":\"sha256:cd\",\"browser_download_url\":\"https://github.com/Strelizia-007/G-Notch/releases/download/v9.1/G-Notch.zip\"}]}";
         var got = Update.Read(rel); check("update: only this project's own file", got.Version == "v9.1" && got.Size == 7 && got.Sha == "cd" && got.Url.EndsWith("G-Notch.zip") && got.News.Count == 1);
         string up = Path.Combine(dir, "up"); if (Directory.Exists(up)) Directory.Delete(up, true); string fresh = Path.Combine(up, "update", "new"), home = Path.Combine(up, "home"); Directory.CreateDirectory(Path.Combine(fresh, "phone")); Directory.CreateDirectory(Path.Combine(fresh, "data")); Directory.CreateDirectory(Path.Combine(home, "data"));

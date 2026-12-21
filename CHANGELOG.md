@@ -4,6 +4,11 @@ All changes to G-Notch, newest first, grouped by date.
 
 ## 2026-12-21
 
+### v1.10
+
+#### Fixed
+- **Updates:** after an update, phone sharing and the Chrome helper stayed off until the next restart.
+
 ### v1.9
 
 #### Fixed

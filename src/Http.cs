@@ -30,13 +30,14 @@ class Http
         public static Res No(int code) { return new Res { Code = code }; }
     }
 
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool SetHandleInformation(IntPtr h, int mask, int flags);
     readonly TcpListener srv; readonly Func<Req, IPAddress, Res> answer; readonly string name; int open; volatile bool stopped;
     const int Most = 24;   // connections at once
 
     public Http(IPAddress at, int port, string name, Func<Req, IPAddress, Res> answer)
     {
         this.name = name; this.answer = answer;
-        srv = new TcpListener(at, port); srv.Start();
+        srv = new TcpListener(at, port); SetHandleInformation(srv.Server.Handle, 1, 0); srv.Start();   // not passed on to programs G-Notch starts: they would keep the port after it closes
         new Thread(Loop) { IsBackground = true, Name = name }.Start();
     }
     public void Stop() { stopped = true; srv.Stop(); }
