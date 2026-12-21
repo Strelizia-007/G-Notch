@@ -4,6 +4,22 @@ All changes to G-Notch, newest first, grouped by date.
 
 ## 2026-12-21
 
+### v1.7
+
+#### Added
+- **Desktop:** a seventh music scene, **Stage**: clock, words, recent songs and a player over your song's cover. A video playing in Chrome (YouTube, or a song's video on Spotify and Apple Music) plays on the desktop, without sound of its own.
+- **Phone sharing:** connected phones show in the notch and in the settings, each with **Disconnect**.
+- **Notch:** frame rate in the game strip of the Minimal notch, after you allow it once.
+- **Music and lyrics:** shows whether the Chrome helper is added, live or has an update.
+- **General:** a **Danger zone** that removes G-Notch and everything it changed.
+- **Liked songs:** YouTube.
+- **Project:** GPL-3.0 licence, contributing guide, code of conduct, security policy, issue forms and third-party notices.
+
+#### Changed
+- The menu, dock, Start menu and tray say **Germu Notch** again; the window's title bar says G-Notch and the version.
+- Each phone gets its own pass, so one can be disconnected without the others.
+- The Chrome helper loads its own updates from version 1.1 on.
+
 ### v1.6
 
 #### Added

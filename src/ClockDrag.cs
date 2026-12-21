@@ -58,13 +58,13 @@ static class DeskLayout
     public static double S(string p) { return Live(p, 2, Settings.Num(Key(p) + ".s", 1)); }
 
     // Is the piece on the desktop right now (so it can be grabbed)?
-    public static bool Shown(string p) { return Used(p) && (p == "clock" || Media.HasSession); }
+    public static bool Shown(string p) { return !Stage.Shown && Used(p) && (p == "clock" || Media.HasSession); }
 
     // Is the piece turned on at all (the layout editor shows it even before a song plays)?
     public static bool Used(string p)
     {
         if (p == "clock") return true;
-        if (p == "music") return Settings.Get("music.tpl", "off") != "off";
+        if (p == "music") return Settings.Get("music.tpl", "off") != "off" && !Stage.On;   // Stage fills the screen: nothing to place
         string sty = Settings.Get("music.style", "off");
         return sty != "off" && sty != "clock" && !Scene.OwnWords;   // "clock line" lyrics ride under the clock
     }
@@ -163,7 +163,7 @@ static class ClockDrag
 
     const int WH_MOUSE_LL = 14, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_MOUSEWHEEL = 0x20A;
     static readonly Proc proc = Hook;   // kept alive: the hook calls it for as long as Germu runs
-    static bool down, live; static POINT start; static string piece; static double x0, y0;
+    static bool down, live; static POINT start; static string piece, button; static double x0, y0;
 
     public static void Start()
     {
@@ -195,6 +195,7 @@ static class ClockDrag
             var b = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
             if (msg == WM_LBUTTONDOWN && !LayoutEditor.IsOpen)
             {
+                button = Stage.Hit((double)p.X / b.Width, (double)p.Y / b.Height); if (button != null && !DesktopUnder(p)) button = null;
                 piece = DeskLayout.Hit(p.X, p.Y, b.Width, b.Height);
                 down = piece != null; live = false; start = p;
                 if (down) { x0 = DeskLayout.X(piece); y0 = DeskLayout.Y(piece); }
@@ -204,6 +205,11 @@ static class ClockDrag
                 int dx = p.X - start.X, dy = p.Y - start.Y;
                 if (!live && dx * dx + dy * dy > 36) { if (!DesktopActive()) { down = false; return CallNextHookEx(IntPtr.Zero, n, w, l); } live = true; DeskLayout.Held = piece; }   // a click is not a drag
                 if (live) DeskLayout.Preview(piece, x0 + (double)dx / b.Width, y0 + (double)dy / b.Height, DeskLayout.S(piece));   // the piece itself follows the mouse, straight from here: a busy Germu window can't hold it up
+            }
+            else if (msg == WM_LBUTTONUP && button != null)
+            {
+                string id = button; button = null; double fx = (double)p.X / b.Width;
+                if (Stage.Hit(fx, (double)p.Y / b.Height) == id) App.UI.BeginInvoke(new Action(() => Stage.Click(id, fx)));
             }
             else if (msg == WM_LBUTTONUP && down)
             {

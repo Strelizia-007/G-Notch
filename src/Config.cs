@@ -63,7 +63,7 @@ class ConfigWindow : Window
         Action<string, string, string, bool, string, Action<StackPanel>> add = (g, t, sub, screen, words, build) => sections.Add(new Section { Glyph = g, Title = t, Sub = sub, Screen = screen, Words = words, Build = build });
         add("\uE80F", "General", "", false, "startup battery charger on off guide data", General);
         add("\uE790", "Appearance", "Your colour and the notch's surface.", false, "theme surface glass acrylic white black graphite rose lavender peach sakura candy colour color accent wheel brightness", Appearance);
-        add("\uE8D6", "Music and lyrics", "What plays along on your desktop and in the notch.", false, "template orbit edge glow microdots vinyl half record cascade lyrics kinetic fisheye code messages constellation clock highlighter poster liked favourite songs spotify chrome helper extension layout", MusicPage);
+        add("\uE8D6", "Music and lyrics", "What plays along on your desktop and in the notch.", false, "template orbit edge glow microdots vinyl half record cascade stage video youtube lyrics kinetic fisheye code messages constellation clock highlighter poster liked favourite songs spotify chrome helper extension layout", MusicPage);
         add("\uE8EA", "Phone sharing", "Send photos and files from your phone, or use it as a remote.", false, "iphone android wifi qr code remote trackpad effects rainbow portal volcano goal firewall", PhonePage);
         add("\uE737", "Notch", "The island at the top of your screen.", true, "classic minimal style germu mascot size floating thin alerts volume notifications privacy camera microphone meeting calendar downloads headphones call game", Notch);
         add("\uE71D", "Dock", "The app bar on the edge of your screen.", true, "taskbar glass zoom icon size position recent autohide", Dock);
@@ -80,8 +80,7 @@ class ConfigWindow : Window
 
         var side = new StackPanel { Margin = new Thickness(12, 16, 12, 14) };
         var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 0, 0, 16) }; brand.Children.Add(UI.PrismLogo(42));
-        var name = Set.T(App.Name, 15.5, true, null); name.Margin = new Thickness(10, 0, 6, 0); brand.Children.Add(name);
-        var ver = Set.T(App.Version, 12, false, Skin.Soft); ver.Margin = new Thickness(0, 2, 0, 0); brand.Children.Add(ver); side.Children.Add(brand);
+        var name = Set.T(App.FullName, 15.5, true, null); name.Margin = new Thickness(10, 0, 0, 0); brand.Children.Add(name); side.Children.Add(brand);
 
         // search: hides entries whose title, text or keywords don't match; Enter opens the first match
         var find = Set.Input("Search", "", 0); find.Margin = new Thickness(0, 0, 0, 10); var box = Set.Box(find); side.Children.Add(find);
@@ -184,13 +183,18 @@ class ConfigWindow : Window
     void General(StackPanel p)
     {
         var c = Set.Card(p);
-        Set.Row(c, App.Name, "Notch, dock and shortcuts. Off, Windows' own taskbar and volume pop-up are back and the app waits in the tray.", Set.Switch(Settings.Enabled, App.SetEnabled));
+        Set.Row(c, App.FullName, "Notch, dock and shortcuts. Off, Windows' own taskbar and volume pop-up are back and the app waits in the tray.", Set.Switch(Settings.Enabled, App.SetEnabled));
         Set.Row(c, "Start when I sign in", null, Set.Switch(StartsWithWindows, SetStartup));
         Set.Row(c, "Keep everything running on battery", "Wallpaper, music and lyrics on the desktop go on when the charger is out. Uses a little more battery.", Set.Switch(Wallpaper.KeepsRunning(), Wallpaper.KeepRunning));
         p.Children.Add(Set.Head("Help and data")); c = Set.Card(p);
         Set.Row(c, "Guide", "Every feature, explained.", Set.Button("Open", () => Open(Path.Combine(Wallpaper.Root, "README.md"))));
         Set.Row(c, "What's new", "Changes by date.", Set.Button("Open", () => Open(Path.Combine(Wallpaper.Root, "CHANGELOG.md"))));
         Set.Row(c, "Your data", "Tasks, notes, reminders and settings, on this PC only.", Set.Button("Open folder", () => Open(Settings.DataDir)));
+        p.Children.Add(Set.Head("Danger zone")); c = Set.Card(p);
+        Set.Row(c, "Terminate", "Deletes " + App.FullName + " and everything in it from this PC: the app, your settings, tasks, notes, wallpapers and the start-up entry. Windows gets back its own taskbar, wallpaper and colours. You are asked once more first.", Set.DangerButton("Terminate", () =>
+        {
+            if (MessageBox.Show(this, Remove.Says, "Delete " + App.FullName + " completely?", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes) Remove.Everything();
+        }));
     }
 
     // Everything about colour in one place: your colour, then the notch's surface.
@@ -248,7 +252,7 @@ class ConfigWindow : Window
         look(); p.Children.Add(Set.Note("Coloured surfaces, from Rosé to Candy glass, tint the dock and panels too. Light ones turn the notch's text dark."));
     }
 
-    static readonly string[] TplNames = { "Off", "Orbit", "Edge glow", "Microdots", "Vinyl", "Half record", "Cascade" };
+    static readonly string[] TplNames = { "Off", "Orbit", "Edge glow", "Microdots", "Vinyl", "Half record", "Cascade", "Stage" };
     static readonly string[] StyleNames = { "Off", "Kinetic", "Fisheye", "Code", "Messages", "Constellation", "Clock line", "Highlighter", "Poster" };
     void MusicPage(StackPanel p)
     {
@@ -257,7 +261,7 @@ class ConfigWindow : Window
         {
             Settings.Set("music.tpl", Scene.Templates[n]); if (Scene.OwnWords) Settings.Set("music.lyrics", true);
         });
-        p.Children.Add(Set.Note("Half record and Cascade sing the words themselves, so the lyric style below steps aside while one of them is on."));
+        p.Children.Add(Set.Note("Half record, Cascade and Stage sing the words themselves, so the lyric style below steps aside while one of them is on. Stage shows the video when a YouTube, Spotify or Apple Music tab in Chrome is playing one; that needs the Chrome helper below."));
         p.Children.Add(Set.Head("Lyrics on the desktop, word by word"));
         Set.Gallery(p, 3, StyleNames, i => i == 0 ? Set.Off("Off") : Set.Thumb("lyric-" + Scene.Styles[i]), Math.Max(0, Array.IndexOf(Scene.Styles, Settings.Get("music.style", "off"))), n =>
         {
@@ -266,10 +270,19 @@ class ConfigWindow : Window
         LayoutRow(Set.Card(p));
         p.Children.Add(Set.Head("In the notch")); var c = Set.Card(p);
         Set.SwitchRow(c, "Synced lyrics", "The notch widens to each line. Lyrics come from lrclib.net, which gets the song's title and artist.", "music.lyrics", Settings.Lyrics);
-        p.Children.Add(Set.Head("Liked songs")); c = Set.Card(p);
-        var say = Liked.Heard ? "Connected. The round mark next to the song is green when you have liked it; click it to like or unlike." : "Shows if the song is in your liked songs, for Spotify, YouTube Music, Apple Music and SoundCloud in Chrome. Chrome only lets you add the helper yourself, once.";
-        Set.Row(c, "Mark next to the song", say, Set.Button(Liked.Heard ? "Add again" : "Add to Chrome", HelperSteps, !Liked.Heard));
+        p.Children.Add(Set.Head("Chrome helper")); var card = Set.Card(p); string was = null;
+        Action fill = () =>
+        {
+            string v = Liked.Version; bool old = v.Length > 0 && v != Liked.Newest; string now = v + Liked.Live + old; if (now == was) return; was = now; card.Children.Clear();
+            if (v.Length == 0) { Set.Row(card, "Not added yet", "Shows if the song or video is liked, and brings a playing video to the Stage scene. For Spotify, YouTube, YouTube Music, Apple Music and SoundCloud. Chrome only lets you add it yourself, once.", Set.Button("Add to Chrome", HelperSteps, true)); return; }
+            var mark = UI.Glyph(old ? "\uE7BA" : "\uE73E", 13, Brushes.White); mark.HorizontalAlignment = HorizontalAlignment.Center; mark.VerticalAlignment = VerticalAlignment.Center;
+            var round = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(13), Background = UI.B(old ? 0xFFE08A00 : Liked.Live ? 0xFF1DB954 : 0xFF8A8A92), Child = mark, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            if (old) Set.Row(card, "Added, with an update ready", "Chrome has version " + v + ", " + Liked.Newest + " is here. On Chrome's Extensions page, click the round arrow on the G-Notch helper. From 1.1 on, updates load by themselves.", Set.Side(round, Set.Button("Open Extensions", () => Chrome("chrome://extensions"), true)));
+            else Set.Row(card, Liked.Live ? "Added and live" : "Added", Liked.Live ? "The round mark next to the song is green when you have liked it; click it to like or unlike." : "It goes live when Chrome is open.", Set.Side(round, Set.Button("Add again", HelperSteps)));
+        };
+        fill(); var look = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) }; look.Tick += (s, e) => fill(); look.Start(); var before = leave; leave = () => { look.Stop(); if (before != null) before(); };
     }
+    static bool Chrome(string page) { try { Process.Start(new ProcessStartInfo("chrome.exe", page) { UseShellExecute = true }); return true; } catch (Exception) { return false; } }
     void LayoutRow(StackPanel c)
     {
         Set.Row(c, "Place and size", "Hold the clock, music or lyrics on your desktop and drag it. Ctrl + scroll changes its size.", Set.Side(Set.Button("Edit layout", LayoutEditor.Toggle), Set.Button("Reset", DeskLayout.Reset)));
@@ -278,8 +291,8 @@ class ConfigWindow : Window
     void HelperSteps()
     {
         string dir = Path.Combine(Wallpaper.Root, "extension"); try { Clipboard.SetText(dir); } catch (Exception) { }
-        bool chrome = true; try { Process.Start(new ProcessStartInfo("chrome.exe", "chrome://extensions") { UseShellExecute = true }); } catch (Exception) { chrome = false; }
-        MessageBox.Show(this, chrome ? "In the Chrome page that opened:\n\n1. Turn on Developer mode (top right).\n2. Click Load unpacked.\n3. Paste the folder (it is copied already) and choose Select Folder.\n\nThen reload your music tab.\n\nIf Chrome opened another page, type chrome://extensions in its address bar."
+        bool chrome = Chrome("chrome://extensions");
+        MessageBox.Show(this, chrome ? "In the Chrome page that opened:\n\n1. Turn on Developer mode (top right).\n2. Click Load unpacked.\n3. Paste the folder (it is copied already) and choose Select Folder.\n\nIf Chrome opened another page, type chrome://extensions in its address bar."
             : "Chrome was not found on this PC. In your browser, open its extensions page and load this folder:\n\n" + dir, App.Name, MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
@@ -290,7 +303,7 @@ class ConfigWindow : Window
         var live = new StackPanel(); p.Children.Add(live); string was = null;
         Action fill = () =>
         {
-            bool rule = Phone.Allowed_(), open_ = Phone.On && Phone.PublicNetwork(); string now = Phone.On + "|" + Phone.Url + Phone.Problem + "|" + Phone.Connected + rule + open_; if (now == was) return; was = now;
+            bool rule = Phone.Allowed_(), open_ = Phone.On && Phone.PublicNetwork(); var here = Phone.Devices; string now = Phone.On + "|" + Phone.Url + Phone.Problem + "|" + string.Join(",", here.Select(x => x.Pass + x.Here)) + rule + open_; if (now == was) return; was = now;
             live.Children.Clear(); if (!Phone.On) return;
             if (!rule || open_)
             {
@@ -305,7 +318,12 @@ class ConfigWindow : Window
             var s = Set.T("Your phone must be on the same Wi-Fi. The page works on iPhone and Android with nothing to install.", 12.5, false, Skin.Soft); s.Margin = new Thickness(0, 4, 0, 12); t.Children.Add(s);
             t.Children.Add(Set.Side(Set.Button("New code", Phone.NewCode), Set.Button("Open folder", () => { Directory.CreateDirectory(Phone.Folder); Open(Phone.Folder); })));
             var d = new DockPanel { Margin = new Thickness(16) }; DockPanel.SetDock(qr, System.Windows.Controls.Dock.Left); d.Children.Add(qr); d.Children.Add(t); Set.Add(card, d);
-            live.Children.Add(Set.Note("New code shuts out every phone that scanned the old one. Files travel over your own Wi-Fi without encryption, so use it on a network you trust. Each file is checked by Microsoft Defender when it arrives."));
+            if (here.Length > 0)
+            {
+                live.Children.Add(Set.Head("Connected")); var list = Set.Card(live);
+                foreach (var x in here) { var one = x; Set.Row(list, x.Name, x.Here ? "Its page is open now." : "Its page is asleep.", Set.Button("Disconnect", () => Phone.Disconnect(one))); }
+            }
+            live.Children.Add(Set.Note("Disconnect ends that phone's session and changes the code. New code shuts out every phone that scanned the old one. Files travel over your own Wi-Fi without encryption, so use it on a network you trust. Each file is checked by Microsoft Defender when it arrives."));
         };
         fill(); var look = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) }; look.Tick += (s, e) => fill(); look.Start(); Phone.Changed += fill; leave = () => { look.Stop(); Phone.Changed -= fill; };
 
@@ -347,6 +365,9 @@ class ConfigWindow : Window
         {
             Set.SwitchRow(c, "Call timer and mute", "While an app uses your microphone.", "call.on", Settings.Bool("call.on", true));
             Set.SwitchRow(c, "Game strip", "Processor, graphics, memory and time in a full-screen game.", "game.strip", Settings.Bool("game.strip", true));
+            bool ready = Fps.Ready, given = ready || Fps.Granted;
+            Set.Row(c, "Frame rate in the game strip", ready ? "On, for DirectX games." : given ? "Allowed. Sign out of Windows and in again once, and it shows." : "Windows shows it only to administrators and to one group, Performance Log Users. Allow adds your account to that group: Windows asks you to confirm, then you sign out and in once.",
+                given ? null : Set.Button("Allow", () => { Fps.Ask(); }, true));
         }
         c = Set.Card(p); var ics = Set.Input("https://\u2026 .ics", Settings.Get("meet.ics", ""), 250); Border save = null; TextBlock done = null;
         save = Set.Button("Save", () =>
@@ -545,11 +566,12 @@ class ConfigWindow : Window
     {
         var c = Set.Card(p); var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18) };
         using (var b = Theme.DrawAppIcon(160, UI.Drawing(Theme.Accent))) row.Children.Add(new Image { Source = UI.ToSource(b), Width = 72, Height = 72 });
-        var t = new StackPanel { Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }; t.Children.Add(Set.T(App.Name + " " + App.Version, 20, true, null));
+        var t = new StackPanel { Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }; t.Children.Add(Set.T(App.FullName + " " + App.Version, 20, true, null));
         t.Children.Add(Set.T("Built " + File.GetLastWriteTime(Process.GetCurrentProcess().MainModule.FileName).ToString("d MMMM yyyy, HH:mm"), 12.5, false, Skin.Soft)); t.Children.Add(Set.T("Free notch, dock and desktop for Windows 11", 12.5, false, Skin.Soft)); row.Children.Add(t); c.Children.Add(row);
         c = Set.Card(p);
         Set.Row(c, "Online services", "Bing (photos), Wikimedia Commons (videos), Open-Meteo (weather), ipwho.is (your city, only if Windows location is off), lrclib.net (lyrics, only if on). No accounts, no ads, no tracking.", null);
-        Set.Row(c, "Remove everything", "Run undo.ps1 in the Customization folder: it puts back the taskbar, icons, colours, wallpaper, start-up entry and firewall rule.", Set.Button("Open app folder", () => Open(Wallpaper.Root)));
+        Set.Row(c, "Licence", "Free software under the GNU General Public License, version 3. It comes without a warranty.", Set.Button("Open", () => Open(Path.Combine(Wallpaper.Root, "LICENSE"))));
+        Set.Row(c, "App folder", "To remove everything, use the Danger zone on the General page.", Set.Button("Open", () => Open(Wallpaper.Root)));
     }
 }
 

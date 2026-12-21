@@ -3,12 +3,13 @@
   G-Notch
 </h1>
 
-<p align="center">A free notch, dock and living desktop for Windows 11.</p>
+<p align="center">A free and open source notch, dock and living desktop for Windows 11.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.6-FFD60A" alt="Version 1.6">
+  <img src="https://img.shields.io/badge/version-1.7-FFD60A" alt="Version 1.7">
   <img src="https://img.shields.io/badge/Windows-11-0A84FF" alt="Windows 11">
   <img src="https://img.shields.io/badge/channel-beta-FF9F0A" alt="Beta">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-34C759" alt="Licence: GPL-3.0"></a>
 </p>
 
 <p align="center">
@@ -25,8 +26,8 @@
 
 - **Notch in two styles.** Classic with Germu the dog, or Minimal, which springs between pages for music, timer, quick settings, notifications, calls and your phone.
 - **Liquid glass dock.** The glass swells and lights up under your cursor, and windows minimize into their icons.
-- **Music on the desktop.** Six scenes that move with the real sound, and lyrics word by word in eight styles.
-- **Phone sharing.** Throw photos from an iPhone or Android to your PC with an effect on both screens, or use the phone as a remote.
+- **Music on the desktop.** Seven scenes that move with the real sound, and lyrics word by word in eight styles. On **Stage**, the video you play in Chrome fills your desktop.
+- **Phone sharing.** Throw photos from an iPhone or Android to your PC with an effect on both screens, or use the phone as a remote. Disconnect a phone from the notch.
 - **Liked songs.** See and change the like of the song that is playing.
 - **Living wallpaper.** Daily photo, live video or your photo as moving text, with eight clocks.
 - **Reminders and daily tasks.** Your own, with a focus timer and a water goal.
@@ -79,10 +80,15 @@ It uses the C# compiler that ships with Windows. More in [Building from source](
 
 ## Contributing
 
-Open an issue with what you did, what you expected and what happened. For a change, branch from `beta`, run the self-test, and add a line to the [changelog](CHANGELOG.md).
+Bug reports, ideas and code are welcome. Start with [Contributing](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). Report security problems [privately](SECURITY.md).
 
 ## Acknowledgments
 
-- [Microsoft Edge WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2), © Microsoft Corporation. Its two DLLs are included under [its own licence](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3595.46/License).
+- [Microsoft Edge WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2), © Microsoft Corporation. Its two DLLs are included under [its own licence](THIRD-PARTY-NOTICES.md).
 - [LRCLIB](https://lrclib.net) for lyrics, [Open-Meteo](https://open-meteo.com) for weather, [Wikimedia Commons](https://commons.wikimedia.org) for videos.
-- [boring.notch](https://github.com/TheBoredTeam/boring.notch) and [MewNotch](https://github.com/monuk7735/mew-notch), whose READMEs were the model for this one. No code is shared.
+
+## Licence
+
+G-Notch is free for everybody. You may use, study, share and change it under the [GNU General Public License v3.0](LICENSE); if you share a changed version, share its source under the same licence. It comes without a warranty.
+
+Copyright © 2026 Strelizia-007 and contributors

@@ -12,6 +12,7 @@
 | Your city | ipwho.is | Only if Windows location is off |
 | Song title and artist | lrclib.net | Only with lyrics on |
 | Your calendar | The address you paste | Only if you paste one |
+| Song and video clips | Spotify's and Apple's picture servers | Only with Stage on and such a clip playing |
 | Web widgets | The address you type | Only if you add one |
 
 No accounts, no ads, no tracking.
@@ -24,9 +25,13 @@ No accounts, no ads, no tracking.
 | 47617 | The Chrome helper | Browser extensions on this PC only, never websites |
 | Random | The beat for the desktop page | This PC only, with a secret address |
 
+## What the Chrome helper sees
+
+It runs only on Spotify, YouTube, YouTube Music, Apple Music and SoundCloud. It reads the title and the like button, and with Stage on it passes the picture of the playing video to G-Notch on your own PC. It sends nothing anywhere else.
+
 ## What is stored
 
-Settings, tasks, reminders, notes, shelf links and recent apps, as plain text in `data`. Clipboard history stays in memory. Sound is measured, never recorded.
+Settings, tasks, reminders, notes, shelf links and recent apps, as plain text in `data`. With Stage on, your last five songs in `lively\recent.js`. Clipboard history stays in memory. Sound is measured, never recorded.
 
 ---
 

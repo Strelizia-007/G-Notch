@@ -1,0 +1,28 @@
+name: Something doesn't work
+description: Tell what you did and what happened
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw. A picture helps.
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: G-Notch version
+      description: In the title bar of the settings window
+      placeholder: v1.7
+    validations: { required: true }
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version, screens and scaling
+      placeholder: Windows 11 25H2, one 1920x1080 screen at 125%
+  - type: textarea
+    id: log
+    attributes:
+      label: Last lines of germu.log
+      description: Read them first, they can contain names of songs and files.
+      render: text

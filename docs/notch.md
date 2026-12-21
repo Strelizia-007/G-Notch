@@ -21,7 +21,7 @@ Rest the cursor on it, or click it. How long you must rest is set by **Opens aft
 
 - **Playing:** cover, title, liked mark, synced lyric line, progress, volume, previous, play and next.
 - **Quiet:** date, clock, weather and battery.
-- **Quick tiles:** start a focus round, count a glass of water.
+- **Quick tiles:** start a focus round, count a glass of water, disconnect a phone.
 - **Buttons:** widgets, tasks, timer, clipboard, shelf, tools, background apps, Control Center.
 - **Germu:** acts by herself, looks towards your cursor, sleeps at night and shows a green bolt while charging.
 
@@ -36,10 +36,14 @@ Scroll over the open notch, or click an icon, to change page.
 | Quick | Volume, brightness, Wi-Fi, Bluetooth, phone sharing |
 | Notifications | The latest ones, click to open |
 | Call | Time on the microphone, and one mute button for every app |
-| Phone | The code to connect your phone |
+| Phone | The code to connect your phone, and the phones that are connected |
 | More | All the other panels |
 
 In a full-screen game it becomes a thin strip with processor, graphics, memory and time.
+
+### Frame rate
+
+Windows shows other programs' frame rate only to administrators and to its **Performance Log Users** group. In **Notch > Alerts > Frame rate in the game strip**, click **Allow**: Windows asks you to confirm, your account joins that group, and after you sign out and in once, the strip shows FPS. It never asks again, and nothing is put into the game. It counts DirectX games; Vulkan and OpenGL games show a dash.
 
 ## Alerts
 
@@ -48,7 +52,6 @@ Each has its own switch in **Notch > Alerts**: volume, brightness, battery and m
 ## Good to know
 
 - While Windows notifications are on, G-Notch turns on Do not disturb so nothing pops up twice. Turning the app off turns it back.
-- The game strip shows no frame rate: reading it from other programs needs administrator rights.
 - Browsers don't share a download's full size, so the notch shows how much has arrived, not a percentage.
 
 ---

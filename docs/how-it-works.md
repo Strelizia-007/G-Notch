@@ -30,7 +30,10 @@ flowchart LR
 | `Dock.cs`, `DockGlass.cs`, `Zoom.cs` | The dock, its glass, and minimizing into it |
 | `Config.cs`, `ConfigKit.cs` | The settings window and its parts |
 | `Desk.cs`, `Scene.cs`, `ClockDrag.cs`, `LayoutEditor.cs` | The desktop page, what it shows, and moving its pieces |
-| `Media.cs`, `Beat.cs`, `Liked.cs` | The song, the beat and the liked mark |
+| `Media.cs`, `Beat.cs`, `Liked.cs` | The song, the beat, and the Chrome helper |
+| `Stage.cs` | The Stage scene: video, recent songs, clicks |
+| `Fps.cs` | Frame rate, from Windows' own event log |
+| `Remove.cs` | The Danger zone |
 | `Phone.cs`, `PhoneFx.cs`, `Qr.cs`, `Http.cs` | Phone sharing, effects, the code, the small web server |
 | `Routines.cs`, `Features.cs` | Reminders; timer, tasks, shelf, lyrics |
 | `Panels.cs`, `Panels2.cs`, `Apps.cs`, `Extras.cs`, `BgApps.cs` | Control Center, panels, Start menu, background apps |
@@ -52,6 +55,8 @@ Measured on one 16-thread laptop, plugged in, on 21 December 2026:
 |---|---|---|
 | Desktop covered by windows | 25 MB | 0.6% |
 | Desktop visible, text art and a paused song | 125 MB | about 10% |
+| Desktop visible, Vinyl, a song playing | about 50 to 125 MB | about 40% |
+| Desktop visible, Stage with a YouTube video | about 170 MB | about 60%, plus Chrome |
 
 ## Design choices
 

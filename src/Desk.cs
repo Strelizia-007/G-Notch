@@ -30,7 +30,7 @@ static class Desk
     }
 
     // Measured against --in-process-gpu and --disable-gpu: those save about 60 MB but draw everything on the processor (a whole core).
-    internal static string Flags = "--autoplay-policy=no-user-gesture-required --disable-features=HardwareMediaKeyHandling,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter";
+    internal static string Flags = "--autoplay-policy=no-user-gesture-required --disable-features=HardwareMediaKeyHandling,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter,WebRtcHideLocalIpsWithMdns";
     const int NapAfter = 60;   // seconds covered before the web engine is closed
     static IntPtr hwnd;
     static DateTime restAt;
@@ -57,6 +57,8 @@ static class Desk
         }) { IsBackground = true, Name = "desk" };
         t.SetApartmentState(ApartmentState.STA); t.Start();
     }
+
+    public static bool Awake { get { return view != null && !paused && !building; } }   // the page is open and you can see it
 
     // Something changed: the page looks right away instead of at its next look.
     public static void PhotoChanged() { Page("checkWallpaper()"); }
@@ -106,6 +108,7 @@ static class Desk
             string page = new Uri(Path.Combine(Wallpaper.Live, "index.html")).AbsoluteUri;
             c.NavigationStarting += (s, e) => { if (!e.Uri.StartsWith(page, StringComparison.OrdinalIgnoreCase)) e.Cancel = true; };
             c.NewWindowRequested += (s, e) => e.Handled = true;
+            c.WebMessageReceived += (s, e) => { try { Stage.FromPage(e.TryGetWebMessageAsString()); } catch (Exception x) { App.Log("desk: " + x.Message); } };
             c.ProcessFailed += (s, e) => { App.Log("desk: web engine stopped (" + e.ProcessFailedKind + "), starting it again"); post.BeginInvoke(new Action(Drop)); };
             var loaded = new System.Threading.Tasks.TaskCompletionSource<bool>();
             c.NavigationCompleted += (s, e) => loaded.TrySetResult(e.IsSuccess);
@@ -126,7 +129,7 @@ static class Desk
     static int high; static DateTime freshAt;
     static void KeepSmall()
     {
-        if (DeskLayout.Moving || Theme.Trying) return;   // handing memory back makes everything stutter for a moment: not in the middle of a drag
+        if (DeskLayout.Moving || Theme.Trying || Stage.Streaming) return;   // handing memory back makes everything stutter for a moment: not in the middle of a drag
         var ids = new List<int> { System.Diagnostics.Process.GetCurrentProcess().Id };
         if (view != null) try { foreach (var p in env.GetProcessInfos()) ids.Add(p.ProcessId); } catch (Exception) { }
         double mb = ids.Sum(id => Ram.Private(id));

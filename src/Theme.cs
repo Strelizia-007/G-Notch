@@ -61,10 +61,10 @@ static class Theme
     }
 
     // Most common vivid hue in a downscaled copy, pushed to a clear UI-friendly brightness.
-    public static Color Dominant(string path)
+    public static Color Dominant(string path) { using (var src = Image.FromFile(path)) return Dominant(src); }
+    public static Color Dominant(Image src)
     {
         var buckets = new double[36]; var sumR = new double[36]; var sumG = new double[36]; var sumB = new double[36];
-        using (var src = Image.FromFile(path))
         using (var small = new Bitmap(src, 96, 54))
         {
             for (int y = 0; y < small.Height; y++)

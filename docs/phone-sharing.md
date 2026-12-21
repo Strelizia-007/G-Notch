@@ -30,10 +30,16 @@ They play on both screens.
 
 Turn on **Use my phone as a remote** for music buttons, volume, a trackpad and a keyboard on the same page.
 
+## Disconnect
+
+When a phone connects, the notch says so, with a **Disconnect** button. Later you find it in the open notch: beside its name, click **×**. In Minimal it is on the phone page. **Phone sharing** in the settings lists every phone.
+
+A disconnected phone loses access at once, also in the middle of a transfer, and has to scan the new code to come back. Other phones stay connected.
+
 ## Safety
 
 - Off until you turn it on.
-- Every address contains a secret code. **New code** shuts out every phone that scanned the old one.
+- Every address contains a secret code. Each phone that scans it gets a pass of its own, for 12 hours. **New code** shuts out every phone that scanned the old one.
 - Only devices on the same network are answered, and the firewall rule covers private networks and your local network only.
 - Only ordinary photo, video, audio and document types are accepted, never programs, and each file is checked by Microsoft Defender.
 

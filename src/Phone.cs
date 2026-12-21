@@ -26,10 +26,35 @@ static class Phone
     public static bool On { get { return Settings.Bool("phone.on", false); } }
     public static bool RemoteOn { get { return Settings.Bool("phone.remote", false); } }
     public static string Url = "", Problem = "";
-    public static bool Connected { get { return On && DateTime.UtcNow - seen < TimeSpan.FromSeconds(12); } }
+    // Every phone that opened the page with the right code gets a pass of its own (a cookie), so one can be sent away while the others stay.
+    public class Device { public string Pass, Name; public DateTime Seen; public bool Here { get { return DateTime.UtcNow - Seen < TimeSpan.FromSeconds(12); } } }
+    static readonly List<Device> devices = new List<Device>();
+    public static Device[] Devices { get { if (!On) return new Device[0]; lock (devices) return devices.Where(d => DateTime.UtcNow - d.Seen < TimeSpan.FromMinutes(10)).OrderByDescending(d => d.Here).ToArray(); } }
+    public static bool Connected { get { return Devices.Any(d => d.Here); } }
+    // The phone's pass ends at once, and the code changes: the page it still has open can't get back in without scanning the new one.
+    public static void Disconnect(Device d) { lock (devices) devices.Remove(d); Settings.Set("phone.token", Http.Secret()); if (Changed != null) Changed(); }
+    internal static string Kind(string agent) { agent = agent ?? ""; return agent.Contains("iPhone") ? "iPhone" : agent.Contains("iPad") ? "iPad" : agent.Contains("Android") ? "Android phone" : agent.Contains("Windows") || agent.Contains("Macintosh") ? "Computer" : "Device"; }
+    static Device Known(Http.Req q)
+    {
+        string c; if (!q.Head.TryGetValue("Cookie", out c)) return null;
+        var m = System.Text.RegularExpressions.Regex.Match(c, "(?:^|; )gn=([0-9a-f]{20})(?:;|$)"); if (!m.Success) return null;
+        lock (devices) return devices.FirstOrDefault(d => Http.Same(d.Pass, m.Groups[1].Value));
+    }
+    static Device Welcome(Http.Req q)
+    {
+        string agent; q.Head.TryGetValue("User-Agent", out agent); string kind = Kind(agent), name = kind; Device d;
+        lock (devices)
+        {
+            devices.RemoveAll(x => DateTime.UtcNow - x.Seen > TimeSpan.FromHours(12)); if (devices.Count >= 20) devices.RemoveAt(0);
+            for (int i = 2; devices.Any(x => x.Name == name && DateTime.UtcNow - x.Seen < TimeSpan.FromMinutes(10)); i++) name = kind + " " + i;
+            devices.Add(d = new Device { Pass = Http.Secret(), Name = name, Seen = DateTime.UtcNow });
+        }
+        App.UI.BeginInvoke(new Action(() => Notify.Own("germu.phone.on", name + " connected", "")));
+        return d;
+    }
     public static event Action Changed;
 
-    static Http srv; static IPAddress me, mask; static string token = ""; static DateTime seen;
+    static Http srv; static IPAddress me, mask; static string token = "";
     static readonly object gate = new object();
 
     public static void Start()
@@ -56,7 +81,7 @@ static class Phone
         }
         if (Changed != null) Changed();
     }
-    public static void NewCode() { Settings.Set("phone.token", Http.Secret()); }
+    public static void NewCode() { lock (devices) devices.Clear(); Settings.Set("phone.token", Http.Secret()); }
 
     // the address of the network this PC reaches the internet through (skips virtual adapters: they have no way out)
     static void Address(out IPAddress at, out IPAddress mask)
@@ -79,16 +104,21 @@ static class Phone
     static Http.Res Answer(Http.Req q, IPAddress from)
     {
         if (!SameNetwork(from, me, mask)) return Http.Res.No(403);
-        var part = q.Path.Split(new[] { '/' }, 3); if (part.Length < 3 || !Http.Same(part[1], token)) return Http.Res.No(404);
-        bool first = !Connected; seen = DateTime.UtcNow; if (first && Changed != null) App.UI.BeginInvoke(new Action(() => { if (Changed != null) Changed(); }));
-        switch (q.Method + " " + part[2])
+        var part = q.Path.Split(new[] { '/' }, 3); if (part.Length < 3) return Http.Res.No(404);
+        var who = Known(q); bool fresh = who == null; if (fresh) { if (!Http.Same(part[1], token)) return Http.Res.No(404); who = Welcome(q); }
+        bool first = fresh || !who.Here; who.Seen = DateTime.UtcNow; if (first) App.UI.BeginInvoke(new Action(() => { if (Changed != null) Changed(); }));
+        var r = Reply(q, part[2], who); if (fresh) r.Extra += "Set-Cookie: gn=" + who.Pass + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200\r\n"; return r;
+    }
+    static Http.Res Reply(Http.Req q, string what, Device who)
+    {
+        switch (q.Method + " " + what)
         {
             case "GET ": return new Http.Res { Body = File.ReadAllBytes(Path.Combine(Wallpaper.Root, "phone", "index.html")), Type = "text/html; charset=utf-8",
                 Extra = "Content-Security-Policy: default-src 'self' 'unsafe-inline' data: blob:; frame-ancestors 'none'\r\n" };
             case "GET state": return Http.Res.Of(State(), "application/json");
             case "GET art": var art = Media.ArtBytes; return art == null ? Http.Res.No(404) : new Http.Res { Body = art, Type = "image/jpeg" };
             case "POST begin": App.UI.BeginInvoke(new Action(() => PhoneFx.Play(null))); return new Http.Res();
-            case "POST up": return Take(q);
+            case "POST up": return Take(q, who);
             case "POST do": return RemoteOn ? Do(q.Text()) : Http.Res.No(403);
         }
         return Http.Res.No(404);
@@ -104,7 +134,7 @@ static class Phone
     }
     static string Hex(System.Windows.Media.Color c) { return string.Format("#{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B); }
 
-    static Http.Res Take(Http.Req q)
+    static Http.Res Take(Http.Req q, Device who)
     {
         string name = CleanName(q.Q("name")); int left = 0; int.TryParse(q.Q("left"), out left);
         if (name == null) return Http.Res.No(415);
@@ -117,7 +147,7 @@ static class Phone
             using (var f = File.Create(part))
             {
                 var buf = new byte[81920]; long need = q.Length;
-                while (need > 0) { int n = q.In.Read(buf, 0, (int)Math.Min(buf.Length, need)); if (n <= 0) throw new IOException("the phone stopped sending"); f.Write(buf, 0, n); need -= n; seen = DateTime.UtcNow; }
+                while (need > 0) { int n = q.In.Read(buf, 0, (int)Math.Min(buf.Length, need)); if (n <= 0) throw new IOException("the phone stopped sending"); f.Write(buf, 0, n); need -= n; who.Seen = DateTime.UtcNow; lock (devices) if (!devices.Contains(who)) throw new IOException("this phone was disconnected"); }
             }
             q.Length = 0;
             if (!Wallpaper.Clean(part)) { File.Delete(part); App.UI.BeginInvoke(new Action(() => Osd.Show("\uE7BA", "Blocked by Defender: " + name, -1))); return Http.Res.No(422); }
@@ -197,8 +227,7 @@ static class Phone
         string exe = Process.GetCurrentProcess().MainModule.FileName.Replace("'", "''");
         string cmd = "Get-NetFirewallRule -DisplayName '" + RuleName + "' -ErrorAction SilentlyContinue | Remove-NetFirewallRule;"
             + (on ? "New-NetFirewallRule -DisplayName '" + RuleName + "' -Direction Inbound -Action Allow -Program '" + exe + "' -Protocol TCP -LocalPort " + Port + " -Profile Private -RemoteAddress LocalSubnet" : "");
-        try { Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -WindowStyle Hidden -EncodedCommand " + Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(cmd))) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden }); }
-        catch (System.ComponentModel.Win32Exception) { }   // you said no
+        Admin.Run(cmd);
     }
     // Has Windows marked this Wi-Fi as Public? Then its firewall keeps phones out whatever the rule says.
     public static bool PublicNetwork()

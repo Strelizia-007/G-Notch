@@ -9,7 +9,7 @@
 | **System** | Windows 11, 64-bit |
 | **Needs** | .NET Framework 4.8 and the WebView2 runtime, both part of Windows 11 |
 | **Installer** | None. The app runs from its own folder |
-| **Administrator rights** | Not needed, except once for the optional phone sharing rule |
+| **Administrator rights** | Not needed. Two extras ask once: phone sharing and the frame rate in games |
 
 ## Install
 
@@ -33,14 +33,9 @@ Quit G-Notch from its tray icon, replace the files, and start it again. Keep the
 
 ## Remove
 
-1. In **General**, turn off **Start when I sign in**, then turn off **G-Notch**. The Windows taskbar and volume pop-up come back.
-2. Right-click the tray icon and choose **Quit G-Notch**.
-3. If you used phone sharing, remove its firewall rule in PowerShell as administrator:
+In **General > Danger zone**, click **Terminate** and confirm. G-Notch gives Windows back its taskbar, animation, wallpaper, accent colour and lock screen, removes its start-up entry, shortcuts and permissions, and deletes itself with your settings, tasks and notes. This can't be undone.
 
-   ```powershell
-   Remove-NetFirewallRule -DisplayName "G-Notch phone sharing"
-   ```
-4. Delete the folder.
+Two things stay: files your phone sent, in **Downloads > From phone**, and the helper in Chrome, which you remove on Chrome's extensions page. If other files are in G-Notch's folder, they stay too, and G-Notch's own subfolders go to the Recycle Bin.
 
 ---
 

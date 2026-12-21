@@ -8,9 +8,9 @@
 
 | Page | What you change |
 |---|---|
-| **General** | App on or off, start at sign-in, run on battery, guide, changes, data folder |
+| **General** | App on or off, start at sign-in, run on battery, guide, changes, data folder, removal |
 | **Appearance** | Your colour, the notch's surface and its brightness |
-| **Music and lyrics** | Desktop scene, lyric style, lyrics in the notch, liked songs |
+| **Music and lyrics** | Desktop scene, lyric style, lyrics in the notch, Chrome helper |
 | **Phone sharing** | On or off, firewall, code, send zone, effect, remote |
 | **Notch** | Classic or Minimal, size, floating, Germu, alerts, online calendar |
 | **Dock** | On or off, position, liquid glass, icon size, zoom, recent apps |
@@ -18,7 +18,7 @@
 | **Wallpaper and clock** | Photo, video or text art, clock look, layout |
 | **Focus and health** | Reminders, daily tasks, focus timer, water |
 | **Shortcuts** | Keys and mouse actions |
-| **About** | Version, online services, removal |
+| **About** | Version, online services, licence |
 
 ## Open it
 

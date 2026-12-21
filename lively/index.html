@@ -129,6 +129,33 @@ body.moving #lyric .w, body.moving #music * { transition: none !important; }   /
   #lyric.sty-poster .big.pop { animation: pop .35s cubic-bezier(.2,1.6,.4,1); } @keyframes pop { from { transform: scale(.6); opacity: .2; } }
   #lyric.sty-poster .small { font-size: 1.2vw; font-weight: 600; margin-top: .8vw; } #lyric.sty-poster .small .w { opacity: .45; } #lyric.sty-poster .small .w.on { opacity: 1; }
   [data-tpl=cascade] #clock, [data-tpl=cascade] #glass, [data-tpl=cascade] #date { z-index: 1; }   /* the cover fills the screen, the clock stays on top of it */
+  /* Stage: the cover (or the video its tab is playing) fills the screen; clock, words, recent songs and a player on top. No blur over moving pictures: that is redrawn every frame. */
+  body.on-stage #clock, body.on-stage #glass, body.on-stage #date { display: none !important; }
+  [data-tpl=stage] #music .stage { left: 0; top: 0; transform: none; width: 100vw !important; height: 100vh !important; overflow: hidden; color: #fff; background: #0b0b10; --a: var(--accent); }
+  #music .sbg { position: absolute; inset: -6%; animation: float 24s ease-in-out infinite alternate; } #music .sbg canvas { width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .8s; } #music .sbg canvas.in { opacity: 1; }
+  @keyframes float { to { transform: translate(1.6%, -1.4%) scale(1.05); } }
+  #music .sv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .7s; } #music .film .sv { opacity: 1; }
+  #music .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5,5,10,.62), rgba(5,5,10,.12) 60%, rgba(5,5,10,.4)), linear-gradient(0deg, rgba(5,5,10,.55), transparent 30%); }
+  #music .film .sbg { display: none; }
+  #music .run { position: absolute; overflow: hidden; } #music .run i { position: absolute; border-radius: 9px; background: var(--a); box-shadow: 0 0 1.4vw .35vw var(--a); opacity: 0; animation: 9s linear infinite; }
+  #music .rt, #music .rb { left: 0; right: 0; height: 2vw; } #music .rt { top: 0; } #music .rb { bottom: 0; } #music .rl, #music .rr { top: 0; bottom: 0; width: 2vw; } #music .rl { left: 0; } #music .rr { right: 0; }
+  #music .rt i, #music .rb i { width: 34vw; height: 3px; left: -34vw; } #music .rt i { top: 0; animation-name: e1; } #music .rb i { bottom: 0; animation-name: e3; }
+  #music .rl i, #music .rr i { height: 34vw; width: 3px; top: -34vw; } #music .rr i { right: 0; animation-name: e2; } #music .rl i { left: 0; animation-name: e4; }
+  @keyframes e1 { 0% { opacity: 1; transform: none; } 42% { opacity: 1; transform: translateX(134vw); } 42.1%, 100% { opacity: 0; transform: translateX(134vw); } }
+  @keyframes e2 { 0%, 31% { opacity: 0; transform: none; } 31.1% { opacity: 1; transform: none; } 60% { opacity: 1; transform: translateY(90.25vw); } 60.1%, 100% { opacity: 0; transform: translateY(90.25vw); } }
+  @keyframes e3 { 0%, 49% { opacity: 0; transform: translateX(134vw); } 49.1% { opacity: 1; transform: translateX(134vw); } 91% { opacity: 1; transform: none; } 91.1%, 100% { opacity: 0; } }
+  @keyframes e4 { 0%, 80% { opacity: 0; transform: translateY(90.25vw); } 80.1% { opacity: 1; transform: translateY(90.25vw); } 100% { opacity: 1; transform: translateY(20vw); } }
+  #music .sck { position: absolute; left: 7vw; top: 6.4vw; } #music .sck span { font-size: 1.35vw; font-weight: 600; text-shadow: 0 1px 10px rgba(0,0,0,.5); }
+  #music .sck b { display: block; font-size: 9.4vw; line-height: 1; font-weight: 400; letter-spacing: -.045em; transform: scaleY(1.6); transform-origin: 0 0; color: rgba(255,255,255,.4); -webkit-text-stroke: 1px rgba(255,255,255,.75); }
+  #music .say { position: absolute; left: 7vw; top: 27vw; width: 50vw; font-size: 3.3vw; font-weight: 700; line-height: 1.2; text-shadow: 0 2px 22px rgba(0,0,0,.55); } #music .say span { display: inline-block; margin-right: .26em; opacity: .34; transition: opacity .25s, color .25s; } #music .say .on { opacity: 1; } #music .say .now { color: var(--a); }
+  #music .glas { position: absolute; background: rgba(16,16,24,.58); border: 1px solid rgba(255,255,255,.2); box-shadow: 0 1vw 3vw rgba(0,0,0,.35); }
+  #music .list { right: 5vw; top: 7vw; width: 25vw; border-radius: 1.3vw; padding: 1.2vw; transform: perspective(70vw) rotateY(-13deg) rotateX(3deg); transform-origin: 100% 50%; } #music .list h4 { margin: 0 0 .6vw .4vw; font-size: 1.15vw; }
+  #music .list div { display: flex; align-items: center; gap: .9vw; padding: .45vw; border-radius: .7vw; font-size: 1.02vw; } #music .list div:nth-of-type(1) { background: rgba(255,255,255,.13); } #music .list img, #music .list u { width: 2.7vw; height: 2.7vw; border-radius: .45vw; object-fit: cover; flex: none; background: var(--a); }
+  #music .list p { margin: 0; min-width: 0; } #music .list p *, #music .bar .m * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #music .list small, #music .bar small { opacity: .7; font-size: .85em; }
+  #music .cov { position: absolute; right: 5vw; top: 33.5vw; display: flex; gap: 1vw; align-items: flex-end; } #music .cov img { width: 6.4vw; height: 6.4vw; border-radius: .9vw; object-fit: cover; border: 1px solid rgba(255,255,255,.3); } #music .cov img:first-child { width: 9.6vw; height: 9.6vw; border: .16vw solid var(--a); }
+  #music .bar { left: 50%; bottom: 2.6vw; transform: translateX(-50%); width: 58vw; height: 4.4vw; border-radius: 3vw; display: flex; align-items: center; gap: 1.3vw; padding: 0 1.8vw; font-size: 1.05vw; } #music .bar svg { width: 1.7vw; height: 1.7vw; fill: #fff; flex: none; padding: .5vw; margin: 0 -.5vw; } #music .bar .m { flex: 1; min-width: 0; }
+  .dock-low #music .bar { bottom: 6.6vw; }
+  #music .bar .sk { padding: .5vw 0; } #music .bar .sk > i { height: .28vw; border-radius: 1vw; background: rgba(255,255,255,.25); } #music .bar .sk em { height: 100%; width: 0; background: var(--a); border-radius: 1vw; } #music .bar .find { display: flex; align-items: center; white-space: nowrap; }
 </style>
 <video id="vid" muted playsinline autoplay></video>
 <canvas id="ascii"></canvas><canvas id="fx"></canvas>

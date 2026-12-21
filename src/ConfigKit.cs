@@ -93,6 +93,7 @@ static class Set
         var b = Press(t, 10, click, null); b.Background = main ? Skin.Pick : Skin.Line; b.Margin = new Thickness(0, 0, 8, 0);
         return b;
     }
+    public static Border DangerButton(string text, Action click) { var b = Button(text, click); b.Background = UI.B(0xFFD13438); ((TextBlock)b.Child).Foreground = Brushes.White; return b; }
     public static StackPanel Side(params UIElement[] e) { var s = new StackPanel { Orientation = Orientation.Horizontal }; foreach (var x in e) s.Children.Add(x); if (e.Length > 0) ((FrameworkElement)e[e.Length - 1]).Margin = new Thickness(0); return s; }
 
     public static Border Switch(bool on, Action<bool> changed)

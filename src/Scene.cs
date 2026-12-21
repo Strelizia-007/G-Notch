@@ -18,14 +18,14 @@ static class Scene
 {
     static readonly string Dir = Wallpaper.Live;
     public static readonly string[] Videos = { ".mp4", ".webm", ".mov", ".mkv" };
-    public static readonly string[] Templates = { "off", "orbit", "edge", "dots", "vinyl", "half", "cascade" };
-    // Half record and Cascade are whole scenes that show the sung words themselves, so the lyric style steps aside
-    public static bool OwnWords { get { string t = Settings.Get("music.tpl", "off"); return t == "half" || t == "cascade"; } }
+    public static readonly string[] Templates = { "off", "orbit", "edge", "dots", "vinyl", "half", "cascade", "stage" };
+    // Half record, Cascade and Stage are whole scenes that show the sung words themselves, so the lyric style steps aside
+    public static bool OwnWords { get { string t = Settings.Get("music.tpl", "off"); return t == "half" || t == "cascade" || t == "stage"; } }
     public static readonly string[] Clocks = { "glass", "flip", "analog", "stack", "words", "ring", "neon", "month" };
     public static readonly string[] Styles = { "off", "kinetic", "fisheye", "code", "chat", "stars", "clock", "page", "poster" };
     static string lastScene = "", lastMusic = "", artFile = "";
     static int artHash;
-    static string artDots = "";
+    static string artDots = "", artColor = "";
     static bool fetching, replaceOld;
     static volatile string shownVideo = "";
     static string shownAscii = "";
@@ -115,7 +115,7 @@ static class Scene
                 { "video", video }, { "ascii", ascii }, { "look", Settings.Get("ascii.look", "photo") },
                 { "accent", string.Format("#{0:X2}{1:X2}{2:X2}", a.R, a.G, a.B) },
                 { "ink", Theme.DeskInk() },
-                { "template", Settings.Get("music.tpl", "off") }, { "style", Settings.Get("music.style", "off") }, { "clock", Settings.Get("clock.style", "glass") }, { "beat", Beat.Url }
+                { "template", Settings.Get("music.tpl", "off") }, { "style", Settings.Get("music.style", "off") }, { "clock", Settings.Get("clock.style", "glass") }, { "beat", Beat.Url }, { "low", Settings.Bool("dock.on", true) && Settings.DockSide == 0 }
             };
             string js = "window.GERMU_SCENE = " + new JavaScriptSerializer().Serialize(scene) + ";";
             if (js == lastScene) return;
@@ -198,7 +198,7 @@ static class Scene
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) })
             {
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("G-Notch/1.6 (desktop wallpaper)");   // Wikimedia asks every client for a User-Agent
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("G-Notch/1.7 (desktop wallpaper)");   // Wikimedia asks every client for a User-Agent
                 // a category listing, not a search: Commons search is often "too busy" for API clients
                 string q = "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=categorymembers&gcmtype=file&gcmlimit=50"
                          + "&gcmtitle=" + Uri.EscapeDataString("Category:Time-lapse videos of clouds")
@@ -289,6 +289,7 @@ static class Scene
         try
         {
             bool want = Settings.Get("music.tpl", "off") != "off" || Settings.Get("music.style", "off") != "off";
+            if (Stage.On) Stage.Note();
             var m = new Dictionary<string, object> { { "on", want && Media.HasSession } };
             if (want && Media.HasSession)
             {
@@ -300,10 +301,10 @@ static class Scene
                     artFile = Media.ArtBytes == null ? "" : "art-" + ((uint)h).ToString("x8") + ".img";
                     if (artFile.Length > 0) File.WriteAllBytes(Path.Combine(Dir, artFile), Media.ArtBytes);   // shown as an <img> (drawing is allowed, reading pixels is not)
                     if (old.Length > 0 && old != artFile) try { File.Delete(Path.Combine(Dir, old)); } catch (IOException) { }
-                    artDots = "";
-                    try { if (Media.ArtBytes != null) artDots = Sample(Media.ArtBytes, 24, 15); } catch (Exception) { }   // 24x15 cells = a square cover in 1.6-tall cells
+                    artDots = ""; artColor = "";
+                    try { if (Media.ArtBytes != null) { artDots = Sample(Media.ArtBytes, 24, 15); using (var b = new System.Drawing.Bitmap(new MemoryStream(Media.ArtBytes))) { var c = Theme.Dominant(b); artColor = string.Format("#{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B); } } } catch (Exception) { }   // 24x15 cells = a square cover in 1.6-tall cells
                 }
-                m["playing"] = Media.Playing; m["title"] = Media.Title; m["artist"] = Media.Artist; m["art"] = artFile; m["dots"] = artDots;
+                m["playing"] = Media.Playing; m["title"] = Media.Title; m["artist"] = Media.Artist; m["art"] = artFile; m["dots"] = artDots; m["color"] = artColor;
                 m["dur"] = Media.Duration.TotalSeconds;
                 m["lines"] = Lyrics.Lines.Select(l => new object[] { Math.Round(l.Item1.TotalSeconds, 2), l.Item2 }).ToArray();
             }

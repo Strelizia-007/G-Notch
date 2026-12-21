@@ -14,7 +14,7 @@ static class App
 {
     static readonly string LogFile = Path.Combine(Wallpaper.Root, "germu.log");
     static readonly string DockOff = Path.Combine(Wallpaper.Root, "dock.off");
-    public const string Name = "G-Notch", Version = "v1.6";   // raise the version with every update, and add it to CHANGELOG.md
+    public const string FullName = "Germu Notch", Name = "G-Notch", Version = "v1.7";   // raise the version with every update, and add it to CHANGELOG.md
     public static Dispatcher UI;
     static WF.NotifyIcon tray;
     static DockBar dock;
@@ -40,6 +40,7 @@ static class App
     static int Main(string[] args)
     {
         if (args.Contains("--selftest")) return SelfTest.Run();
+        if (args.Length == 2 && args[0] == "--remove-files") { Remove.Files(args[1], 0).WaitForExit(); return 0; }   // for testing on a copy
         if (args.Length == 2 && args[0] == "--render") return RenderPanels(args[1]);
         if (args.Length == 6 && args[0] == "--zoomtest") return ZoomTest(args);
         Native.FullSpeed();
@@ -61,7 +62,7 @@ static class App
             UI = app.Dispatcher;
             app.DispatcherUnhandledException += (s, e) => { Log("ui error: " + e.Exception); e.Handled = true; };
             app.Startup += (s, e) => Start(args.Contains("--startup"), args.Contains("--quiet"));
-            app.Exit += (s, e) => { Notify.DndOffNow(); if (dock != null) dock.Close(); if (tray != null) tray.Dispose(); };
+            app.Exit += (s, e) => { Fps.Stop(); Notify.DndOffNow(); if (dock != null) dock.Close(); if (tray != null) tray.Dispose(); };
             app.Run();
         }
         return 0;
@@ -101,7 +102,7 @@ static class App
     static void BuildTray()
     {
         Theme.Changed += () => { if (tray != null) { var old = tray.Icon; tray.Icon = Theme.MakeIcon(Drawing(Theme.Accent)); if (old != null) old.Dispose(); } };
-        tray = new WF.NotifyIcon { Text = Name + " " + Version, Icon = Theme.MakeIcon(Drawing(Theme.Accent)), Visible = true };
+        tray = new WF.NotifyIcon { Text = FullName, Icon = Theme.MakeIcon(Drawing(Theme.Accent)), Visible = true };
         var menu = new WF.ContextMenuStrip();
         menu.Items.Add("Next wallpaper", null, (s, e) => NextWallpaper());
         menu.Items.Add("Control Center", null, (s, e) => ShowControlCenter());
@@ -118,7 +119,7 @@ static class App
         dockItem.CheckedChanged += (s, e) => SetDock(dockItem.Checked);
         menu.Items.Add(dockItem);
         menu.Items.Add(new WF.ToolStripSeparator());
-        menu.Items.Add("Quit " + Name, null, (s, e) => Application.Current.Shutdown());
+        menu.Items.Add("Quit " + FullName, null, (s, e) => Application.Current.Shutdown());
         tray.ContextMenuStrip = menu;
         tray.MouseClick += (s, e) => { if (e.Button == WF.MouseButtons.Left) ShowControlCenter(); };
 
@@ -367,6 +368,10 @@ static class SelfTest
         check("liked mark: only an extension may report, and only for the song that plays", Liked.Allowed("chrome-extension://abc") && !Liked.Allowed("https://evil.example") && !Liked.Allowed(null) && Liked.SameSong("Harbour", "harbour ") && !Liked.SameSong("", "x") && !Liked.SameSong("One", "Two"));
         double px = 172, pv = 0, top = 0; for (int i = 0; i < 90; i++) { Notch.Step(ref px, ref pv, 420, 1 / 60.0); top = Math.Max(top, px); }
         check("notch spring: overshoots a little, then settles", top > 422 && top < 450 && Math.Abs(px - 420) < 0.5);
+        check("fps: 61 pictures in one second", Fps.Rate(61, 0, 10000000) == "60" && Fps.Rate(1, 5, 5) == "\u2013");
+        check("stage: only song clips from Spotify and Apple are opened", Stage.ClipAllowed("https://canvaz.scdn.co/a.mp4") && !Stage.ClipAllowed("http://canvaz.scdn.co/a.mp4") && !Stage.ClipAllowed("https://scdn.co.evil.example/a.mp4") && !Stage.ClipAllowed("file:///c:/x.mp4") && !Stage.ClipAllowed(null));
+        check("stage: search words can't leave the address", !Stage.Address("a&b=c #d", "").Contains("&b=") && !Stage.Address("a&b=c #d", "").Contains("#"));
+        check("phone: names", Phone.Kind("Mozilla/5.0 (iPhone; CPU iPhone OS 19_0)") == "iPhone" && Phone.Kind("Mozilla/5.0 (Linux; Android 16)") == "Android phone" && Phone.Kind(null) == "Device");
         check("game strip: games are told from ordinary full-screen apps", Game.IsGame(@"D:\SteamLibrary\steamapps\common\X\x.exe") && !Game.IsGame(@"C:\Program Files\Google\Chrome\Application\chrome.exe") && !Game.IsGame(null));
         Directory.Delete(dir, true);
         report.AppendLine(fails == 0 ? "ALL PASS" : fails + " FAILED");

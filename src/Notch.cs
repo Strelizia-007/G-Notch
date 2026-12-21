@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -47,6 +48,7 @@ partial class Notch : Window
     readonly Ellipse ringTrack = new Ellipse { Width = 14, Height = 14, Stroke = UI.B(0x33FFFFFF), StrokeThickness = 2.2, Margin = new Thickness(0, 0, -14, 0), VerticalAlignment = VerticalAlignment.Center };
     readonly System.Collections.Generic.List<Action> tileUpdaters = new System.Collections.Generic.List<Action>();
     readonly StackPanel nudgeButtons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
+    readonly StackPanel phoneButton = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 6, 0), Visibility = Visibility.Collapsed };   // 6: a pill keeps 6 free below itself
     readonly StackPanel taskButtons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
     DateTime nextNudge = DateTime.Now.AddMinutes(10);
     const string WaterNudge = "germu.water";
@@ -301,6 +303,8 @@ partial class Notch : Window
         taskButtons.Children.Add(Kit.Pill("Done", () => { if (noteShown != null) Routines.Tick(noteShown.Title); NextNote(true); }));
         taskButtons.Children.Add(Kit.Pill("In 10 min", () => { if (noteShown != null) Routines.Snooze(noteShown.Title); NextNote(true); }));
         foreach (FrameworkElement b in nudgeButtons.Children) b.Margin = new Thickness(0, 0, 6, 0);
+        phoneButton.Children.Add(Kit.Pill("Disconnect", () => { var who = Phone.Devices.FirstOrDefault(x => noteShown != null && noteShown.Title == x.Name + " connected"); if (who != null) Phone.Disconnect(who); NextNote(true); }));
+        DockPanel.SetDock(phoneButton, Dock.Right); d.Children.Add(phoneButton);
         foreach (FrameworkElement b in taskButtons.Children) b.Margin = new Thickness(0, 0, 6, 0);
         DockPanel.SetDock(taskButtons, Dock.Right); d.Children.Add(taskButtons);
         DockPanel.SetDock(nudgeButtons, Dock.Right); d.Children.Add(nudgeButtons);
@@ -325,10 +329,11 @@ partial class Notch : Window
         var icon = string.IsNullOrEmpty(it.AppId) || own ? null : ShellIcon.Get(AppId.Key(it.AppId), 60);
         noteIcon.Source = icon; noteGlyph.Visibility = icon == null ? Visibility.Visible : Visibility.Collapsed;
         bool nudge = it.AppId == WaterNudge, mine = it.AppId == "germu.task"; taskButtons.Visibility = mine ? Visibility.Visible : Visibility.Collapsed;
+        bool phone = it.AppId == "germu.phone.on"; phoneButton.Visibility = phone ? Visibility.Visible : Visibility.Collapsed;
         noteGlyph.Text = OwnGlyph(it.AppId); nudgeButtons.Visibility = nudge ? Visibility.Visible : Visibility.Collapsed;
         // one line fits the notch; anything longer shows in full in a card at the bottom right, where Windows puts its own
         if (TextWidth(noteTitle) > (mine ? 260 : 420) || (it.Body.Length > 0 && TextWidth(noteBody) > 420)) { NoteCard.Show(it, icon); NextNote(true); return; }
-        noteUntil = DateTime.Now.AddSeconds(nudge || mine ? 20 : 5);   // a nudge or reminder waits longer: it asks for a tap
+        noteUntil = DateTime.Now.AddSeconds(nudge || mine ? 20 : phone ? 8 : 5);   // a nudge or reminder waits longer: it asks for a tap
         if (hidden) { hidden = false; Visibility = Visibility.Visible; }
         Layout();
     }
@@ -370,6 +375,10 @@ partial class Notch : Window
             pauseGlyph.Text = FocusTimer.Running ? "\uE769" : "\uE768";
             wText.Text = "Water " + Today.Water + " / " + (int)Settings.WaterGoal;
         });
+
+        // Phones that are connected, each with its own Disconnect
+        var phones = new StackPanel(); all.Children.Add(phones); string had = "";
+        tileUpdaters.Add(() => { string now = PhoneKey(); if (now == had) return; had = now; PhoneRows(phones, 8); });
 
         // module buttons, spread evenly across the whole width of the open notch
         var t = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Margin = new Thickness(0, 8, 0, 0) };
@@ -759,9 +768,9 @@ partial class Notch : Window
         double w, h;
         if (dragOver) { w = 300; h = 54; }
         else if (expanded && mini) { MiniSize(out w, out h); if (tab == Tab.Music) Wave(); }
-        else if (expanded) { w = Media.HasSession ? 440 : 400; h = Media.HasSession ? 286 : 196; UpdateTiles(); }
+        else if (expanded) { w = Media.HasSession ? 440 : 400; h = (Media.HasSession ? 286 : 196) + 44 * Math.Min(MostPhones, Phone.Devices.Length); UpdateTiles(); }
         else if (showOsd) { w = OsdWidth(); h = 38; }
-        else if (showNote) { w = Math.Max(300, Math.Min(520, Math.Max(TextWidth(noteTitle), noteBody.Visibility == Visibility.Visible ? TextWidth(noteBody) : 0) + 100 + (noteShown.AppId == WaterNudge ? 150 : noteShown.AppId == "germu.task" ? 160 : 0))); h = 54; }
+        else if (showNote) { w = Math.Max(300, Math.Min(520, Math.Max(TextWidth(noteTitle), noteBody.Visibility == Visibility.Visible ? TextWidth(noteBody) : 0) + 100 + (noteShown.AppId == WaterNudge ? 150 : noteShown.AppId == "germu.task" ? 160 : noteShown.AppId == "germu.phone.on" ? 110 : 0))); h = 54; }
         else if (play) { w = Math.Min(470, 600 / zoom.ScaleX); h = 30; }
         else if (minimal) { w = 120; h = 10; }
         else if (lyricMode) { w = Math.Min(500, TextWidth(lyricLine) + 64); h = 34; }

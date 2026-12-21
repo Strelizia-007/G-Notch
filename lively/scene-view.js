@@ -46,7 +46,7 @@ function applyScene() {
   else { asc.style.display = 'none'; grid = null; asciiId = ''; cells = []; lit = null; stillKey = ''; asc.width = asc.height = fx.width = fx.height = 0; }
   window.GERMU_COVERED = !!(sc.video || sc.ascii);   // the glass clock stops cutting the photo when something else is behind it
   showPhoto(); draw(); setClockStyle(sc.clock); listen(sc.beat || '');
-  document.body.dataset.tpl = sc.template || 'off'; document.body.dataset.sty = sc.style || 'off';
+  document.body.dataset.tpl = sc.template || 'off'; document.body.classList.toggle('dock-low', !!sc.low); document.body.dataset.sty = sc.style || 'off';
   buildTemplate(); lineAt = -2;
 }
 
@@ -125,7 +125,9 @@ function applyMusic() {
 const songPos = () => !music.on ? 0 : music.playing ? music.pos + (Date.now() - music.stamp) / 1000 : music.pos;
 
 // What a template looks like inside its stage; the base size (vw) must match DeskLayout.MusicBase in ClockDrag.cs.
-const STAGE = { orbit: [22, 31], vinyl: [44, 20], dots: [38, 17], edge: [26, 8], half: [50, 61], cascade: [70, 30] };
+const STAGE = { orbit: [22, 31], vinyl: [44, 20], dots: [38, 17], edge: [26, 8], half: [50, 61], cascade: [70, 30], stage: [100, 56.25] };
+const ICON = { prev: 'M6 5h2.5v14H6zM20 5v14L9.5 12z', play: 'M7 4.5v15L20 12z', pause: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z', next: 'M15.5 5H18v14h-2.5zM4 5v14l10.5-7z', find: 'M10 3a7 7 0 1 0 4.3 12.5l5 5 1.4-1.4-5-5A7 7 0 0 0 10 3zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z' };
+const icon = (k, z) => '<svg viewBox="0 0 24 24"' + (z ? ' data-z="' + z + '"' : '') + '><path d="' + ICON[k] + '"/></svg>';
 function buildTemplate() {
   const t = scene.template || 'off';
   const meta = '<div class="meta"><b class="t"></b><span class="a"></span><div class="prog"><i></i></div></div>';
@@ -136,12 +138,16 @@ function buildTemplate() {
     t === 'vinyl' ? '<div class="disc spin"><u></u><img class="art"><b></b></div><div class="shine"></div><div class="arm"><i></i></div>' + meta :
     t === 'half' ? '<div class="rec"><div class="sheen spin"></div><div class="rim spin"></div><div class="lab spin"><img class="art"><i></i></div></div><div class="ws"></div>' :
     t === 'cascade' ? '<div class="cw"></div>' :
+    t === 'stage' ? '<div class="sbg"><canvas width="384" height="216"></canvas></div><video class="sv" muted playsinline autoplay></video><div class="shade"></div><div class="runs"><div class="run rt"><i></i></div><div class="run rr"><i></i></div><div class="run rb"><i></i></div><div class="run rl"><i></i></div></div>'
+      + '<div class="sck"><span></span><b></b></div><div class="say"></div><div class="glas list"></div><div class="cov"></div>'
+      + '<div class="glas bar">' + icon('prev', 'prev') + icon('play', 'play') + icon('next', 'next') + '<div class="m"><b class="t"></b><small class="a"></small><div class="sk" data-z="seek"><i><em></em></i></div></div><div class="find" data-z="search">' + icon('find') + '<span>Search music</span></div></div>' :
     t === 'edge' ? meta : '';
   box.innerHTML = (t === 'cascade' ? '<canvas class="cbg" width="64" height="36"></canvas><canvas class="dust" width="960" height="540"></canvas>' : '') + (inner ? '<div class="stage">' + inner + '</div>' : '');
   own = { line: -2, cur: -1, ws: [], ts: [], live: [] };
   const st = box.querySelector('.stage');
   if (st) { st.style.width = STAGE[t][0] + 'vw'; st.style.height = STAGE[t][1] + 'vw'; }
-  dotsShown = ''; edgeStill = false; loops = null; fillMeta();
+  dotsShown = ''; edgeStill = false; loops = null; endFilm(); fillMeta();
+  if (t === 'stage') { tell('new'); recentSongs(); }
 }
 
 function setVars(o) { for (const k in o) document.documentElement.style.setProperty(k, o[k]); }
@@ -158,6 +164,13 @@ function fillMeta() {
   for (const e of box.querySelectorAll('.t')) e.textContent = music.title || '';
   for (const e of box.querySelectorAll('.a')) e.textContent = music.artist || '';
   for (const e of box.querySelectorAll('img.art')) { if (music.art) e.src = music.art; else e.removeAttribute('src'); }
+  const wide = box.querySelector('.sbg canvas');
+  if (wide) {   // softened once, on a small picture: a blur on the big one would be worked out again for every frame
+    const pic = new Image(), src = music.art; wide.classList.remove('in');
+    pic.onload = () => { if (music.art !== src) return; const c = wide.getContext('2d'), k = Math.max(420 / pic.width, 252 / pic.height); c.filter = 'blur(6px) saturate(1.25)'; c.drawImage(pic, 192 - pic.width * k / 2, 108 - pic.height * k / 2, pic.width * k, pic.height * k); wide.classList.add('in'); };
+    if (src) pic.src = src;
+    box.querySelector('.stage').style.setProperty('--a', music.color || 'var(--accent)');
+  }
   const bg = box.querySelector('.cbg'), art = new Image();
   if (bg) { art.onload = () => { const c = bg.getContext('2d'), k = Math.max(76 / art.width, 48 / art.height); c.filter = 'blur(3px) brightness(.5) saturate(1.35)'; c.drawImage(art, 32 - art.width * k / 2, 18 - art.height * k / 2, art.width * k, art.height * k); }; if (music.art) art.src = music.art; else bg.getContext('2d').clearRect(0, 0, 64, 36); }   // a tiny picture stretched over the screen is already soft: no live blur
   if (music.dots && dotsShown !== music.dots) {   // Microdots: each new cover flies in from scattered dots
@@ -327,6 +340,7 @@ function musicFrame(t) {
   const tpl = scene && scene.template || 'off', show = music.on && tpl !== 'off';
   box.style.opacity = show ? 1 : 0;
   document.body.classList.toggle('playing', !!music.playing);
+  document.body.classList.toggle('on-stage', show && tpl === 'stage');
   const b = beat(t);
   edge.style.display = show && tpl === 'edge' ? 'block' : 'none';
   if (!show) return;
@@ -348,10 +362,10 @@ function musicFrame(t) {
   if (tpl === 'dots') dotsFrame(t, b);
   if (tpl === 'half') box.querySelector('.rec').style.setProperty('--hit', b.toFixed(2));
   if (tpl === 'cascade') dustFrame(t);
-  if (OWN[tpl]) ownWords(tpl, p);
+  if (tpl === 'stage') stageFrame(b, p); else if (OWN[tpl]) ownWords(tpl, p);
 }
 // ---------- Half record and Cascade: whole scenes with their own words ----------
-const OWN = { half: 1, cascade: 1 };
+const OWN = { half: 1, cascade: 1, stage: 1 };
 let own = { line: -2, cur: -1, ws: [], ts: [], live: [] };
 const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; e.textContent = text || ''; return e; };
 const SPOTS = [[0, 0, 1, 1], [-10, -8.4, .58, .92], [9.5, -14.4, .36, .55], [1.5, -18.5, .24, 0]];   // Cascade: where the newest word and the three before it sit (vw), their size and strength
@@ -393,6 +407,61 @@ function dustFrame(t) {
     c.globalAlpha = .12 + .3 * m[2] * Math.abs(Math.sin(t / 900 + m[0] * 20)); c.lineWidth = m[2];
     c.beginPath(); c.moveTo(x, y); c.lineTo(x + 7 * m[2], y - 5 * m[2]); c.stroke();
   }
+}
+// ---------- Stage ----------
+const tell = s => { if (window.chrome && chrome.webview) chrome.webview.postMessage(s); };
+let film = null, clockText = '', playIcon = '';
+function endFilm() {
+  if (film && film.pc) film.pc.close();
+  film = null; const st = box.querySelector('.stage'), v = box.querySelector('.sv');
+  if (st) st.classList.remove('film');
+  if (v) { v.pause(); v.srcObject = null; v.removeAttribute('src'); v.load(); }
+}
+// The video of the song's own browser tab: { sdp } a direct connection to that tab, { url } a short clip. The cover shows until pictures arrive and whenever they stop.
+window.germuStream = async o => {
+  endFilm(); const v = box.querySelector('.sv'); if (!v || window.GERMU_RESTING) return;
+  const me = film = {}; v.onplaying = () => { if (film === me && v.videoWidth) box.querySelector('.stage').classList.add('film'); };
+  v.loop = !!o.url; if (o.url) { v.src = o.url; v.play().catch(() => {}); return; }
+  const pc = me.pc = new RTCPeerConnection();
+  pc.ontrack = e => { v.srcObject = new MediaStream([e.track]); v.play().catch(() => {}); };
+  pc.onconnectionstatechange = () => { if (film === me && ['failed', 'disconnected', 'closed'].includes(pc.connectionState)) endFilm(); };
+  await pc.setRemoteDescription({ type: 'offer', sdp: o.sdp }); await pc.setLocalDescription();
+  if (pc.iceGatheringState !== 'complete') await new Promise(r => { pc.onicecandidate = e => { if (!e.candidate) r(); }; setTimeout(r, 800); });
+  if (film === me) tell('sdp ' + pc.localDescription.sdp);
+};
+// Germu clicks for the page, so it needs to know where the buttons are
+function zones() {
+  if (!box.querySelector('.bar')) return;
+  tell('zones ' + JSON.stringify([...box.querySelectorAll('[data-z]')].map(e => { const r = e.getBoundingClientRect(); return [e.dataset.z, r.left / innerWidth, r.top / innerHeight, r.width / innerWidth, r.height / innerHeight]; })));
+}
+function recentSongs() {
+  load('recent.js', () => {
+    const list = box.querySelector('.list'), cov = box.querySelector('.cov'); if (!list) return;
+    const R = window.GERMU_RECENT || []; list.textContent = cov.textContent = '';
+    list.append(el('h4', '', 'Played recently'));
+    R.forEach((s, i) => {
+      const row = el('div'), pic = el(s.art ? 'img' : 'u'), p = el('p'); if (s.art) pic.src = s.art; row.dataset.z = 'song' + i;
+      p.append(el('b', '', s.title), el('small', '', s.artist)); row.append(pic, p); list.append(row);
+      if (s.art && i < 3) { const c = el('img'); c.src = s.art; c.dataset.z = 'song' + i; cov.append(c); }
+    });
+    requestAnimationFrame(zones); setTimeout(zones, 1000);
+  });
+}
+window.germuRecent = recentSongs;
+function stageFrame(b, p) {
+  const now = new Date(), t = hm(now);
+  if (t !== clockText || !box.querySelector('.sck b').textContent) { clockText = t; box.querySelector('.sck b').textContent = t; box.querySelector('.sck span').textContent = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); }
+  const want = music.playing ? 'pause' : 'play', btn = box.querySelector('[data-z=play] path'); if (btn.getAttribute('d') !== ICON[want]) btn.setAttribute('d', ICON[want]);
+  for (const r of box.querySelectorAll('.run')) r.style.opacity = (.45 + .55 * b).toFixed(1);
+  box.querySelector('.bar em').style.width = (music.dur > 0 ? Math.min(100, p / music.dur * 100) : 0).toFixed(1) + '%';
+  const say = box.querySelector('.say'), sung = (music.lines || []).length > 0, i = sung ? lineIndex(p) : -1;
+  if (i !== own.line) {
+    own.line = i; own.cur = -1; say.textContent = ''; own.ts = [];
+    if (i >= 0) { const tm = timing(i); own.ts = tm.ts; say.append(...tm.ws.map(w => el('span', '', w))); }
+  }
+  let cur = -1; for (let j = 0; j < own.ts.length && own.ts[j] <= p; j++) cur = j;
+  if (cur === own.cur) return;
+  own.cur = cur; [...say.children].forEach((e, j) => { e.className = j === cur ? 'on now' : j < cur ? 'on' : ''; });
 }
 // ---------- word-by-word lyrics ----------
 // LRC gives line times only: each word gets a share of the line's time by its length (85% of the gap, so the line finishes before the next).
@@ -474,7 +543,8 @@ function lyricFrame() {
 window.germuRest = on => {
   if (!!window.GERMU_RESTING === on) return;
   window.GERMU_RESTING = on;
-  if (on) { listen(''); vid.pause(); return; }
+  if (on) { listen(''); vid.pause(); endFilm(); return; }
+  if (box.querySelector('.bar')) tell('new');
   if (scene) listen(scene.beat || '');
   if (vid.src && vid.style.display !== 'none') vid.play().catch(() => {});
   pollScene(); pollMusic(); tick(); requestAnimationFrame(frame);

@@ -35,7 +35,7 @@ partial class Notch
     readonly FrameworkElement[] page = new FrameworkElement[TabGlyphs.Length]; readonly TextBlock[] tabGlyph = new TextBlock[TabGlyphs.Length];
     Tab tab = Tab.Quick; bool tabChosen, drawer;
     // game strip
-    readonly Grid strip = new Grid { Opacity = 0, IsHitTestVisible = false, Margin = new Thickness(18, 0, 18, 0) }; readonly TextBlock[] stat = new TextBlock[4]; bool game;
+    readonly Grid strip = new Grid { Opacity = 0, IsHitTestVisible = false, Margin = new Thickness(18, 0, 18, 0) }; readonly TextBlock[] stat = new TextBlock[5]; readonly StackPanel fpsBox = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Visibility = Visibility.Collapsed }; bool game;
 
     void BuildMini(Grid host)
     {
@@ -67,6 +67,7 @@ partial class Notch
             if (names[i].Length > 0) { var l = UI.Text(names[i], 11.5, UI.Grey, FontWeights.SemiBold); l.Margin = new Thickness(0, 0, 6, 0); s.Children.Add(l); }
             stat[i] = UI.Text("", 12, UI.White, FontWeights.SemiBold); s.Children.Add(stat[i]); row.Children.Add(s);
         }
+        var fl = UI.Text("FPS", 11.5, UI.Grey, FontWeights.SemiBold); fl.Margin = new Thickness(0, 0, 6, 0); fpsBox.Children.Add(fl); stat[4] = UI.Text("", 12, UI.White, FontWeights.SemiBold); fpsBox.Children.Add(stat[4]); row.Children.Insert(0, fpsBox);   // only there once you allowed it
         strip.Children.Add(row);
 
         waveTimer.Tick += (s, e) => Wave();
@@ -77,7 +78,7 @@ partial class Notch
             turned = DateTime.Now; int n = tabGlyph.Length; Choose((Tab)(((int)tab + (e.Delta < 0 ? 1 : n - 1)) % n)); e.Handled = true;
         };
         Notify.Arrived += Remember;
-        Phone.Changed += PaintPhone; Liked.Changed += PaintLiked;
+        Phone.Changed += () => { PaintPhone(); if (expanded) Layout(); }; Liked.Changed += PaintLiked;
         Theme.Changed += () => { if (expanded && Mini) PaintTabs(); };
     }
 
@@ -394,7 +395,7 @@ partial class Notch
     internal static string Ago(TimeSpan t) { return t.TotalMinutes < 1 ? "now" : t.TotalHours < 1 ? (int)t.TotalMinutes + "m" : t.TotalDays < 1 ? (int)t.TotalHours + "h" : (int)t.TotalDays + "d"; }
     static string OwnGlyph(string id)
     {
-        return id == WaterNudge ? "\uEB42" : id == "germu.meet" ? "\uE787" : id == "germu.download" ? "\uE896" : id == "germu.buds" ? "\uE7F6" : id == "germu.phone" ? "\uE8EA" : id == "germu.task" ? "\uEA8F" : "\uEA8F";
+        return id == WaterNudge ? "\uEB42" : id == "germu.meet" ? "\uE787" : id == "germu.download" ? "\uE896" : id == "germu.buds" ? "\uE7F6" : id == "germu.phone" || id == "germu.phone.on" ? "\uE8EA" : id == "germu.task" ? "\uEA8F" : "\uEA8F";
     }
     void PaintNotes()
     {
@@ -436,14 +437,14 @@ partial class Notch
 
     // ---- phone ----
     readonly Border qr = new Border { Width = 136, Height = 136, Background = Brushes.White, CornerRadius = new CornerRadius(16), Padding = new Thickness(3) };
-    readonly TextBlock pHead = UI.Text("", 16.5, UI.White, FontWeights.SemiBold), pSay = UI.Text("", 12.5, UI.Grey, FontWeights.Normal); Border pOn;
+    readonly TextBlock pHead = UI.Text("", 16.5, UI.White, FontWeights.SemiBold), pSay = UI.Text("", 12.5, UI.Grey, FontWeights.Normal); Border pOn; readonly StackPanel pList = new StackPanel { Margin = new Thickness(0, 4, 0, 8) }; string pHad = "";
     FrameworkElement PhonePage()
     {
         var d = new DockPanel { Margin = new Thickness(22, 8, 20, 0) }; DockPanel.SetDock(qr, Dock.Left); d.Children.Add(qr);
         pHead.TextWrapping = pSay.TextWrapping = TextWrapping.Wrap; pSay.Margin = new Thickness(0, 6, 0, 10);
         pOn = Kit.Pill("Turn on", () => { Settings.Set("phone.on", true); PaintPhone(); });
         var b = new WrapPanel(); b.Children.Add(pOn); b.Children.Add(Kit.Pill("Phone settings", () => { Expand(false); ConfigWindow.OpenPage("Phone sharing"); }));
-        var t = new StackPanel { Margin = new Thickness(18, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }; t.Children.Add(pHead); t.Children.Add(pSay); t.Children.Add(b); d.Children.Add(t); return d;
+        var t = new StackPanel { Margin = new Thickness(18, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }; t.Children.Add(pHead); t.Children.Add(pSay); t.Children.Add(pList); t.Children.Add(b); d.Children.Add(t); return d;
     }
     void PaintPhone()
     {
@@ -451,6 +452,23 @@ partial class Notch
         bool ready = Phone.Url.Length > 0; Show(qr, ready); Show(pOn, !Phone.On); if (ready) Code(qr);
         pHead.Text = !Phone.On ? "Phone sharing is off" : !ready ? "Not ready" : Phone.Connected ? "Phone connected" : "Scan with your phone";
         pSay.Text = !Phone.On ? "Send photos and files from an iPhone or Android over your own Wi-Fi." : !ready ? Phone.Problem : "On the same Wi-Fi. Files land in Downloads, From phone.";
+        int n = Phone.Devices.Length; Show(pList, n > 0); Show(pSay, n == 0); if (n > 0) pHead.Text = n == 1 ? "Phone connected" : n + " phones connected";
+        string now = PhoneKey(); if (now != pHad) { pHad = now; PhoneRows(pList, 4); }
+    }
+    // One row per phone, used by both styles: its name, whether its page is open right now, and Disconnect.
+    const int MostPhones = 2;   // that fit; the settings window lists them all
+    static string PhoneKey() { return string.Join("|", Phone.Devices.Select(d => d.Pass + d.Here)); }
+    static void PhoneRows(StackPanel to, double gap)
+    {
+        to.Children.Clear();
+        foreach (var d in Phone.Devices.Take(MostPhones))
+        {
+            var who = d; var row = new DockPanel();
+            var bye = UI.IconButton("\uE711", 10.5, () => Phone.Disconnect(who), "Disconnect. It has to scan the new code to connect again."); DockPanel.SetDock(bye, Dock.Right); row.Children.Add(bye);
+            var g = UI.Glyph("\uE8EA", 14, d.Here ? UI.Accent : UI.Grey); g.Margin = new Thickness(0, 0, 8, 0); g.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(g, Dock.Left); row.Children.Add(g);
+            var t = UI.Text(d.Name + (d.Here ? "" : " \u00B7 asleep"), 12.5, UI.White, FontWeights.SemiBold); t.VerticalAlignment = VerticalAlignment.Center; t.TextTrimming = TextTrimming.CharacterEllipsis; row.Children.Add(t);
+            to.Children.Add(new Border { Background = UI.Tile, CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 4, 4, 4), Margin = new Thickness(0, gap, 0, 0), Height = 36, Child = row });
+        }
     }
     // the phone page's address as a code (also used by the settings window)
     internal static void Code(Border box)
@@ -472,8 +490,9 @@ partial class Notch
         if (call) { string t = Fmt(now - micSince); bool longer = t.Length != callTime.Text.Length; callTime.Text = t; if (now.Second % 2 == 0) callGlyph.Text = Mic.Muted ? "\uF781" : "\uE720"; if (longer) Layout(); }
         if (call != (callBox.Visibility == Visibility.Visible)) Layout();
         if (expanded && tab == Tab.Call) PaintCall();
-        bool play = Settings.Bool("game.strip", true) && Game.InFront(); if (play != game) { game = play; Layout(); }
+        bool play = Settings.Bool("game.strip", true) && Game.InFront(); if (play != game) { game = play; if (!game) Fps.Stop(); Layout(); }
         if (!game) return;
+        if (now.Second % 2 == 0) { string f = Fps.Of(Game.Pid); Show(fpsBox, f.Length > 0); stat[4].Text = f; }
         if (now.Second % 2 == 0) Game.Sample(s => { for (int i = 0; i < 3; i++) if (stat[i].Text != s[i]) stat[i].Text = s[i]; });
         stat[3].Text = time.Text;
     }
@@ -508,6 +527,7 @@ static class Game
     [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref MEM m);
     static readonly string[] Folders = { @"\steamapps\common\", @"\epic games\", @"\riot games\", @"\ea games\", @"\xboxgames\", @"\gog games\", @"\ubisoft game launcher\games\", @"\battle.net\", @"\games\" };
     static IntPtr last; static bool lastIs;
+    public static int Pid { get { uint p; Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out p); return (int)p; } }
 
     public static bool InFront()
     {
