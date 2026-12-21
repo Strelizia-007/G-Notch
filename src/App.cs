@@ -14,7 +14,7 @@ static class App
 {
     static readonly string LogFile = Path.Combine(Wallpaper.Root, "germu.log");
     static readonly string DockOff = Path.Combine(Wallpaper.Root, "dock.off");
-    public const string FullName = "Germu Notch", Name = "G-Notch", Version = "v1.8.1";   // raise the version with every update, and add it to CHANGELOG.md
+    public const string FullName = "Germu Notch", Name = "G-Notch", Version = "v1.9";   // raise the version with every update, and add it to CHANGELOG.md
     public static Dispatcher UI;
     static WF.NotifyIcon tray;
     static DockBar dock;
