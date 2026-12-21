@@ -15,7 +15,7 @@ class NoteCard : System.Windows.Window
 {
     static readonly List<NoteCard> open = new List<NoteCard>();
     const double W = 364, Gap = 10, Margin = 16;
-    readonly System.Windows.Controls.Border card;
+    readonly System.Windows.Controls.Border card; readonly System.Windows.Controls.WrapPanel acts;
 
     public static void Show(Notify.Item it, System.Windows.Media.ImageSource icon) { new NoteCard(it, icon).Place(); }
 
@@ -34,8 +34,9 @@ class NoteCard : System.Windows.Window
         body.Children.Add(head);
         var title = UI.Text(it.Title, 14, UI.White, System.Windows.FontWeights.SemiBold); title.TextWrapping = System.Windows.TextWrapping.Wrap; body.Children.Add(title);
         if (it.Body.Length > 0) { var b = UI.Text(it.Body, 13, UI.Grey, System.Windows.FontWeights.Normal); b.TextWrapping = System.Windows.TextWrapping.Wrap; b.Margin = new System.Windows.Thickness(0, 3, 0, 0); body.Children.Add(b); }
+        if (it.Acts.Length > 0) { var row = new System.Windows.Controls.WrapPanel { Margin = new System.Windows.Thickness(0, 10, 0, -6) }; foreach (var a in it.Acts) { var act = a.Item2; row.Children.Add(Kit.Pill(a.Item1, () => { Close(); act(); })); } body.Children.Add(row); acts = row; }
         card = new System.Windows.Controls.Border { Background = UI.Black, CornerRadius = new System.Windows.CornerRadius(12), Padding = new System.Windows.Thickness(16, 12, 10, 16), Child = body, Cursor = System.Windows.Input.Cursors.Hand };
-        card.MouseLeftButtonUp += (s, e) => { if (e.OriginalSource is System.Windows.DependencyObject && IsInside(x, (System.Windows.DependencyObject)e.OriginalSource)) return; Close(); Notify.Open(it); };
+        card.MouseLeftButtonUp += (s, e) => { if (e.OriginalSource is System.Windows.DependencyObject && (IsInside(x, (System.Windows.DependencyObject)e.OriginalSource) || acts != null && IsInside(acts, (System.Windows.DependencyObject)e.OriginalSource))) return; Close(); Notify.Open(it); };
         Content = card;
         var until = DateTime.Now.AddSeconds(Math.Min(15, 5 + (it.Title.Length + it.Body.Length) / 60));
         var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
@@ -74,11 +75,27 @@ class NoteCard : System.Windows.Window
 
 static class Notify
 {
-    public class Item { public string App, AppId, Title, Body; }
+    public class Item { public string App, AppId, Title, Body; public Tuple<string, Action>[] Acts = new Tuple<string, Action>[0]; }   // Acts: buttons on the card
     public static event Action<Item> Arrived;
 
     // a card from G-Notch itself (a file from your phone, a meeting, a download)
-    public static void Own(string id, string title, string body) { if (Arrived != null) Arrived(new Item { App = "G-Notch", AppId = id, Title = title, Body = body ?? "" }); }
+    public static void Own(string id, string title, string body, params Tuple<string, Action>[] acts) { if (Arrived != null) Arrived(new Item { App = "G-Notch", AppId = id, Title = title, Body = body ?? "", Acts = acts }); }
+
+    // The one-time code in a message ("482913 is your code"), or null. Only near a word that says so, and never prices, times, dates or phone numbers.
+    static readonly System.Text.RegularExpressions.Regex Word = new System.Text.RegularExpressions.Regex(@"\b(code|otp|passcode|verification|verify|pin|password|kode|código|codigo|codice)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase),
+        Digits = new System.Text.RegularExpressions.Regex(@"(?<![\d.,:/+$€£₹-])(?<!\b(?:rs|inr|usd|eur)\.?\s?)(?:\d{3}[ -]\d{3}|\d{4,8})(?![\d%]|[-.,:/]\d)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    internal static string CodeIn(string text)
+    {
+        string best = null; int near = 60;
+        foreach (System.Text.RegularExpressions.Match w in Word.Matches(text ?? "")) foreach (System.Text.RegularExpressions.Match d in Digits.Matches(System.Text.RegularExpressions.Regex.Replace(text, @"\bG-(?=\d{6})", "  ")))
+        { int gap = d.Index > w.Index ? d.Index - w.Index - w.Length : w.Index - d.Index - d.Length; if (gap < near) { near = gap; best = d.Value.Replace(" ", "").Replace("-", ""); } }
+        return best;
+    }
+    static void WithCode(Item it)
+    {
+        string c = Settings.Bool("notch.codes", true) ? CodeIn(it.Title + " " + it.Body) : null; if (c == null) return;
+        it.Acts = new[] { Tuple.Create<string, Action>("Copy " + c, () => { ClipHistory.Ignore = true; try { System.Windows.Clipboard.SetText(c); Osd.Show("\uE8C8", "Copied", -1); } catch (Exception) { } finally { ClipHistory.Ignore = false; } }) };   // not kept in the clipboard history
+    }
 
     static readonly HashSet<uint> seen = new HashSet<uint>();
     static bool primed, busy;
@@ -122,7 +139,7 @@ static class Notify
             // every call on a notification crosses into Windows' notification service (~20 ms a poll with a full
             // notification centre), so the whole read runs on a worker thread; only new ones come back to the UI
             var items = await System.Threading.Tasks.Task.Run(() => ReadNew());
-            if (items != null && Arrived != null) foreach (var it in items) Arrived(it);
+            if (items != null && Arrived != null) foreach (var it in items) { WithCode(it); Arrived(it); }
         }
         catch (Exception e) { App.Log("notifications: " + (e is AggregateException ? e.InnerException.Message : e.Message)); }
         finally { busy = false; }

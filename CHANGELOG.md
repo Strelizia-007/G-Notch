@@ -4,6 +4,30 @@ All changes to G-Notch, newest first, grouped by date.
 
 ## 2026-12-21
 
+### v1.8
+
+#### Added
+- **Updates:** **General > Check for updates** opens a small window with what changed. It downloads a new version, checks it, installs it and restarts G-Notch.
+- **Releases:** the app now comes as a download on GitHub's Releases page, built and tested there from the source.
+- **Phone sharing:** seven more effects, in groups: Aurora, Meteor, Wave, Plane, and Fetch, Dig and Balloons with Germu.
+- **Germu:** she sits on the phone page of the Minimal notch: curious while she waits, happy when a phone connects, with a treat when a file lands.
+- **Move and resize:** every piece of the Stage scene (clock, words, list, covers, player), and desktop widgets by the dot at their corner or **Ctrl + scroll**.
+- **Codes:** a one-time code in a notification gets a **Copy** button.
+- **App volume:** each app on its own, in Control Center and in Tools.
+- **Network speed:** download and upload in Tools and in the system monitor widget.
+- **Screen time:** which apps you used, for the last seven days. Off until you turn it on, and only on this PC.
+- **Frame rate:** the Minimal notch asks for your permission in the first game, with a switch in the settings.
+- **Chrome helper:** Germu's icon.
+- **Project:** a setup guide, and a page to try G-Notch in your browser.
+
+#### Changed
+- The program file is no longer kept in the source code.
+
+#### Fixed
+- **Spotify:** its web player changed, so the helper no longer saw the liked mark or the song's clip.
+- **Desktop:** the clock, music and lyrics sometimes couldn't be dragged for a few seconds after you changed the scene or colour.
+- **Settings:** picking a colour could raise hundreds of errors in the log and slow the window down.
+
 ### v1.7
 
 #### Added

@@ -121,6 +121,7 @@ static class Scene
             if (js == lastScene) return;
             lastScene = js;
             File.WriteAllText(Path.Combine(Dir, "scene.js"), js);
+            DeskLayout.Write();   // the player stands higher over a dock at the bottom
             Desk.Page("window.germuScene && germuScene()");   // now, not at the page's next look (every 2 s)
         }
         catch (Exception e) { App.Log("scene: " + e.Message); }
@@ -198,7 +199,7 @@ static class Scene
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) })
             {
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("G-Notch/1.7 (desktop wallpaper)");   // Wikimedia asks every client for a User-Agent
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("G-Notch/1.8 (desktop wallpaper)");   // Wikimedia asks every client for a User-Agent
                 // a category listing, not a search: Commons search is often "too busy" for API clients
                 string q = "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=categorymembers&gcmtype=file&gcmlimit=50"
                          + "&gcmtitle=" + Uri.EscapeDataString("Category:Time-lapse videos of clouds")

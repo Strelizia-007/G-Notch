@@ -13,7 +13,7 @@
 
 ## Install
 
-1. Download this repository (**Code**, then **Download ZIP**) and unpack it to a folder you can write to.
+1. Download the zip from the [latest release](https://github.com/Strelizia-007/G-Notch/releases/latest) and unpack it to a folder you can write to.
 2. Run `GermuNotch.exe`. The settings window opens and the notch appears at the top of the screen.
 3. In **General**, turn on **Start when I sign in** if you want it every day.
 
@@ -22,6 +22,7 @@
 
 ## First steps
 
+- Follow [Setup](setup.md) for the Chrome helper, your phone and the frame rate.
 - Rest the cursor on the notch to open it.
 - Press **Alt+Space** for Control Center.
 - Pick your colour in **Appearance**; everything follows it.
@@ -29,7 +30,7 @@
 
 ## Update
 
-Quit G-Notch from its tray icon, replace the files, and start it again. Keep the `data` folder: it holds your settings, tasks and notes.
+Click **Check** in **General > Check for updates**. The window shows what changed. If there is a new version, **Download new version** fetches it, checks it with its fingerprint and Microsoft Defender, installs it and restarts G-Notch. If anything goes wrong, the old files go back. Your `data` folder is never touched.
 
 ## Remove
 
@@ -39,4 +40,4 @@ Two things stay: files your phone sent, in **Downloads > From phone**, and the h
 
 ---
 
-[All pages](README.md) &nbsp;|&nbsp; [The notch →](notch.md)
+[All pages](README.md) &nbsp;|&nbsp; [Setup →](setup.md)

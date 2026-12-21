@@ -1,0 +1,37 @@
+# Push a tag like v1.8 and this builds the app from the source, runs its self-test and publishes the zip as a release.
+# "Check for updates" in the app reads that release.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: pwsh
+        run: |
+          if (-not (Select-String -Path src/App.cs -SimpleMatch "Version = `"$env:GITHUB_REF_NAME`"")) { throw "App.Version in src/App.cs is not $env:GITHUB_REF_NAME" }
+          powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Self-test
+        shell: pwsh
+        run: |
+          $p = Start-Process ./GermuNotch.exe --selftest -Wait -PassThru
+          Get-Content "$env:TEMP/germu-selftest.txt"
+          exit $p.ExitCode
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = $env:GITHUB_REF_NAME; $notes = @(); $mine = $false
+          foreach ($l in Get-Content CHANGELOG.md) { if ($l -match '^#{2,3} ') { if ($mine) { break }; $mine = $l -eq "### $v" } elseif ($mine) { $notes += $l } }
+          if (-not $notes) { throw "CHANGELOG.md has no part for $v" }
+          $notes -join "`n" | Set-Content notes.md
+          Remove-Item data -Recurse -ErrorAction Ignore   # the self-test's own settings folder
+          Compress-Archive -DestinationPath "G-Notch-$v.zip" -Path GermuNotch.exe, Microsoft.Web.WebView2.Core.dll, WebView2Loader.dll, germu.ico, lively, phone, extension, thumbs, docs, README.md, CHANGELOG.md, LICENSE, THIRD-PARTY-NOTICES.md
+          gh release create $v "G-Notch-$v.zip" --title "G-Notch $v" --notes-file notes.md

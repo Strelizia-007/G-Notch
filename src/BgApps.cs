@@ -143,7 +143,7 @@ class BgApps : DropPanel
         return System.IO.Path.Combine(dir, rest);
     }
 
-    static string Describe(string path, string tip, string exe)
+    internal static string Describe(string path, string tip, string exe)
     {
         try { if (File.Exists(path)) { var d = FileVersionInfo.GetVersionInfo(path).FileDescription; if (!string.IsNullOrWhiteSpace(d) && d.Length < 40) return d.Trim(); } }
         catch (Exception) { }

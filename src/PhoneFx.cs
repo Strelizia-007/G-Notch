@@ -5,16 +5,17 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 
-// What you see while something arrives from your phone: four drawn effects, each 2.6 seconds. The same drawing is the
+// What you see while something arrives from your phone: drawn effects, each 2.6 seconds (seven more are in PhoneFxMore.cs). The same drawing is the
 // full-screen show and the little cards in the settings window.
-class PhoneFx : FrameworkElement
+partial class PhoneFx : FrameworkElement
 {
-    public static readonly string[] Names = { "Rainbow", "Portal", "Volcano", "Goal" }, Says = { "A band of light", "Through the stars", "Into the fire", "Through the posts" };
+    public static readonly string[] Names = { "Rainbow", "Portal", "Volcano", "Goal", "Aurora", "Meteor", "Wave", "Plane", "Fetch", "Dig", "Balloons" }, Says = { "A band of light", "Through the stars", "Into the fire", "Through the posts", "Northern lights", "Out of the sky", "Surfing in", "A loop and in", "She catches it", "Look what she found", "Up, up and in" };
     const double Long = 2.6;
     public string Name_ = "Rainbow"; public ImageSource Photo; public double P, T;
     protected override void OnRender(DrawingContext c) { if (ActualWidth > 4) { c.PushClip(new RectangleGeometry(new Rect(RenderSize))); Draw(Name_, c, ActualWidth, ActualHeight, P, T, Photo); c.Pop(); } }
 
     // ---- the full-screen show ----
+    public static DateTime Landed = DateTime.MinValue;   // when the last file came: Germu is pleased for a while
     static Window win; static PhoneFx fx; static DateTime began; static int landed; static string lastName;
     public static void Play(ImageSource photo)
     {
@@ -38,7 +39,7 @@ class PhoneFx : FrameworkElement
     // A file is on the PC (checked): it joins the show, and when it was the last one the notch says so.
     public static void Land(ImageSource photo, string name, int left)
     {
-        landed++; lastName = name;
+        landed++; lastName = name; Landed = DateTime.Now;
         if (win == null) Play(photo); else if (fx.Photo == null) fx.Photo = photo;
         if (left > 0) return;
         int n = landed; landed = 0;
@@ -76,7 +77,9 @@ class PhoneFx : FrameworkElement
     {
         if (p < 0 || p >= 1) return;
         double end = 1 - Clamp((p - .92) / .08); c.PushOpacity(end);
-        if (name == "Portal") Portal(c, W, H, p, t, pic); else if (name == "Volcano") Volcano(c, W, H, p, t, pic); else if (name == "Goal") Goal(c, W, H, p, t, pic); else Rainbow(c, W, H, p, t, pic);
+        if (name == "Portal") Portal(c, W, H, p, t, pic); else if (name == "Volcano") Volcano(c, W, H, p, t, pic); else if (name == "Goal") Goal(c, W, H, p, t, pic);
+        else if (name == "Aurora") Aurora(c, W, H, p, t, pic); else if (name == "Meteor") Meteor(c, W, H, p, t, pic); else if (name == "Wave") Wave(c, W, H, p, t, pic); else if (name == "Plane") Plane(c, W, H, p, t, pic);
+        else if (name == "Fetch") Fetch(c, W, H, p, t, pic); else if (name == "Dig") Dig(c, W, H, p, t, pic); else if (name == "Balloons") Balloons(c, W, H, p, t, pic); else Rainbow(c, W, H, p, t, pic);
         c.Pop();
     }
 

@@ -20,7 +20,8 @@ class LayoutEditor : Window
     readonly Canvas canvas = new Canvas();
     readonly double k = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth;   // pixels per DIP
     readonly double W = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width, H = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Height;
-    static readonly Dictionary<string, string> Label = new Dictionary<string, string> { { "clock", "Clock and date" }, { "music", "Music template" }, { "lyric", "Word-by-word lyrics" } };
+    static readonly Dictionary<string, string> Label = new Dictionary<string, string> { { "clock", "Clock and date" }, { "music", "Music template" }, { "lyric", "Word-by-word lyrics" },
+        { "st.clock", "Clock and date" }, { "st.words", "Words" }, { "st.list", "Played recently" }, { "st.cover", "Covers" }, { "st.bar", "Player" } };
 
     public LayoutEditor()
     {

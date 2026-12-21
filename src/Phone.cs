@@ -49,7 +49,7 @@ static class Phone
             for (int i = 2; devices.Any(x => x.Name == name && DateTime.UtcNow - x.Seen < TimeSpan.FromMinutes(10)); i++) name = kind + " " + i;
             devices.Add(d = new Device { Pass = Http.Secret(), Name = name, Seen = DateTime.UtcNow });
         }
-        App.UI.BeginInvoke(new Action(() => Notify.Own("germu.phone.on", name + " connected", "")));
+        App.UI.BeginInvoke(new Action(() => Notify.Own("germu.phone.on", name + " connected", "", Tuple.Create<string, Action>("Disconnect", () => Disconnect(d)))));
         return d;
     }
     public static event Action Changed;

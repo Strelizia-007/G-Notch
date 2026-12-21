@@ -219,6 +219,7 @@ class TodayPanel : DropPanel
 
 class ToolsPanel : DropPanel
 {
+    readonly NetSpeed net = new NetSpeed(); readonly TextBlock down = UI.Text("", 22, UI.White, FontWeights.Light), sent = UI.Text("", 22, UI.White, FontWeights.Light);
     readonly TextBlock cpu = UI.Text("", 22, UI.White, FontWeights.Light), ram = UI.Text("", 22, UI.White, FontWeights.Light);
     readonly DispatcherTimer t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
     static PerformanceCounter cpuCounter;
@@ -234,10 +235,12 @@ class ToolsPanel : DropPanel
         g.Children.Add(Kit.Action("\uE924", "Screenshot", () => "Snip an area", () => { Close(); Process.Start(new ProcessStartInfo("ms-screenclip:") { UseShellExecute = true }); }));
         g.Children.Add(Kit.Action("\uE7F4", "Standby", () => "Full-screen clock", () => { Close(); new Standby().Show(); }));
         g.Children.Add(Kit.Action("\uE713", "Settings", () => App.Name, () => { Close(); App.ShowConfig(); }));
+        g.Children.Add(Kit.Action("\uE767", "App volume", () => "Each app on its own", () => { Close(); App.Open(new MixerPanel()); }));
+        g.Children.Add(Kit.Action("\uE916", "Screen time", () => ScreenTime.On ? ScreenTime.Says(ScreenTime.Day(DateTime.Today).Values.Sum()) + " today" : "Off", () => { Close(); App.Open(new ScreenTimePanel()); }));
         Body.Children.Add(g);
 
         var mon = new UniformGrid { Columns = 2, Margin = new Thickness(0, 4, 0, 0) };
-        mon.Children.Add(Stat("CPU", cpu)); mon.Children.Add(Stat("Memory", ram));
+        mon.Children.Add(Stat("CPU", cpu)); mon.Children.Add(Stat("Memory", ram)); mon.Children.Add(Stat("Download", down)); mon.Children.Add(Stat("Upload", sent));
         Body.Children.Add(mon);
         t.Tick += (s, e) => Sample(); t.Start(); Closed += (s, e) => t.Stop();
         Sample();
@@ -246,11 +249,12 @@ class ToolsPanel : DropPanel
     static UIElement Stat(string label, TextBlock v)
     {
         var p = new StackPanel(); p.Children.Add(UI.Text(label, 12, UI.Grey, FontWeights.SemiBold)); p.Children.Add(v);
-        return new Border { Background = UI.Tile, CornerRadius = new CornerRadius(18), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 8, 0), Child = p };
+        return new Border { Background = UI.Tile, CornerRadius = new CornerRadius(18), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 8, 8), Child = p };
     }
 
     void Sample()
     {
+        net.Look(); down.Text = net.Down; sent.Text = net.Up;
         try { if (cpuCounter == null) { cpuCounter = new PerformanceCounter("Processor Information", "% Processor Utility", "_Total"); cpuCounter.NextValue(); } cpu.Text = Math.Min(100, Math.Round(cpuCounter.NextValue())) + "%"; }
         catch (Exception) { cpu.Text = "–"; }
         var m = new MEM { dwLength = (uint)Marshal.SizeOf(typeof(MEM)) };

@@ -17,14 +17,21 @@ Choose photos, videos or files on the phone, then drag one to the left edge and 
 
 ## Effects
 
-| Effect | What happens |
-|---|---|
-| **Rainbow** | A band of light carries the photo across |
-| **Portal** | It comes out of rings among the stars |
-| **Volcano** | It is thrown out of the fire |
-| **Goal** | It flies between the posts |
+| Group | Effect | What happens |
+|---|---|---|
+| Light | **Rainbow** | A band of light carries the photo across |
+| | **Aurora** | It glides in under northern lights |
+| Space | **Portal** | It comes out of rings among the stars |
+| | **Meteor** | It falls from the sky and lands with a flash |
+| Nature | **Volcano** | It is thrown out of the fire |
+| | **Wave** | It surfs in on a wave |
+| Play | **Goal** | It flies between the posts |
+| | **Plane** | A paper plane carries it through a loop |
+| Germu | **Fetch** | She leaps, catches it and takes it to the notch |
+| | **Dig** | She digs it up |
+| | **Balloons** | She floats up with it |
 
-They play on both screens.
+They play on the PC, and the phone's edge glows in the same colours. Rest the cursor on one in the settings to see it move.
 
 ## Remote
 

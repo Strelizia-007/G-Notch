@@ -23,6 +23,10 @@ Choose the minutes for focus and break. While it runs, a ring and the minutes sh
 
 Set a daily goal and count glasses with **+**. If you fall behind between 9:00 and 21:00, the notch asks whether it is time for one.
 
+## Screen time
+
+Turn on **Count my screen time** to see how long each app was in front of you, per day for a week. It is off at first, stops counting when you are away for two minutes, and is deleted after two weeks. **Delete all** clears it at once.
+
 ## Good to know
 
 - Reminders are checked every 15 seconds while G-Notch runs. After sleep, only the latest missed one shows.

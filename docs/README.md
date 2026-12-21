@@ -5,6 +5,7 @@
 | Page | About |
 |---|---|
 | [Getting started](getting-started.md) | From download to a running notch in a minute. |
+| [Setup](setup.md) | Chrome helper, phone, frame rate and calendar, step by step. |
 | [The notch](notch.md) | One island at the top of the screen, in two styles. |
 | [The dock](dock.md) | An app bar of liquid glass, at the bottom, left or right. |
 | [Wallpaper and clock](desktop.md) | What is behind your icons: a photo, a video or text art, with a clock on top. |

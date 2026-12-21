@@ -48,7 +48,7 @@ partial class Notch : Window
     readonly Ellipse ringTrack = new Ellipse { Width = 14, Height = 14, Stroke = UI.B(0x33FFFFFF), StrokeThickness = 2.2, Margin = new Thickness(0, 0, -14, 0), VerticalAlignment = VerticalAlignment.Center };
     readonly System.Collections.Generic.List<Action> tileUpdaters = new System.Collections.Generic.List<Action>();
     readonly StackPanel nudgeButtons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
-    readonly StackPanel phoneButton = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 6, 0), Visibility = Visibility.Collapsed };   // 6: a pill keeps 6 free below itself
+    readonly StackPanel actButtons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };   // what the card itself brings: Copy, Disconnect, Allow
     readonly StackPanel taskButtons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
     DateTime nextNudge = DateTime.Now.AddMinutes(10);
     const string WaterNudge = "germu.water";
@@ -303,8 +303,7 @@ partial class Notch : Window
         taskButtons.Children.Add(Kit.Pill("Done", () => { if (noteShown != null) Routines.Tick(noteShown.Title); NextNote(true); }));
         taskButtons.Children.Add(Kit.Pill("In 10 min", () => { if (noteShown != null) Routines.Snooze(noteShown.Title); NextNote(true); }));
         foreach (FrameworkElement b in nudgeButtons.Children) b.Margin = new Thickness(0, 0, 6, 0);
-        phoneButton.Children.Add(Kit.Pill("Disconnect", () => { var who = Phone.Devices.FirstOrDefault(x => noteShown != null && noteShown.Title == x.Name + " connected"); if (who != null) Phone.Disconnect(who); NextNote(true); }));
-        DockPanel.SetDock(phoneButton, Dock.Right); d.Children.Add(phoneButton);
+        DockPanel.SetDock(actButtons, Dock.Right); d.Children.Add(actButtons);
         foreach (FrameworkElement b in taskButtons.Children) b.Margin = new Thickness(0, 0, 6, 0);
         DockPanel.SetDock(taskButtons, Dock.Right); d.Children.Add(taskButtons);
         DockPanel.SetDock(nudgeButtons, Dock.Right); d.Children.Add(nudgeButtons);
@@ -314,6 +313,7 @@ partial class Notch : Window
         note.Children.Add(d);
     }
 
+    static double ActsWidth(Notify.Item it) { return it.Acts.Sum(a => 34 + 7.4 * a.Item1.Length); }
     bool NoteShowing { get { return noteShown != null && DateTime.Now < noteUntil; } }
 
     // Shows the next waiting notification for 5 s (longer while the cursor rests on it), or goes back to normal.
@@ -326,14 +326,14 @@ partial class Notch : Window
         noteTitle.Text = it.Title; noteBody.Text = it.Body;
         noteBody.Visibility = it.Body.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         bool own = it.AppId != null && it.AppId.StartsWith("germu.");   // Germu's own cards: a glyph, no app icon
-        var icon = string.IsNullOrEmpty(it.AppId) || own ? null : ShellIcon.Get(AppId.Key(it.AppId), 60);
+        ImageSource icon = own && it.AppId.StartsWith("germu.phone") && Settings.MascotOn ? (ImageSource)Mascot.Get("A", it.AppId == "germu.phone" ? Mood.Treat : Mood.Happy, 0) : string.IsNullOrEmpty(it.AppId) || own ? null : ShellIcon.Get(AppId.Key(it.AppId), 60);   // Germu brings what your phone sends
         noteIcon.Source = icon; noteGlyph.Visibility = icon == null ? Visibility.Visible : Visibility.Collapsed;
         bool nudge = it.AppId == WaterNudge, mine = it.AppId == "germu.task"; taskButtons.Visibility = mine ? Visibility.Visible : Visibility.Collapsed;
-        bool phone = it.AppId == "germu.phone.on"; phoneButton.Visibility = phone ? Visibility.Visible : Visibility.Collapsed;
+        actButtons.Children.Clear(); foreach (var a in it.Acts) { var act = a.Item2; var b = Kit.Pill(a.Item1, () => { NextNote(true); act(); }); b.Margin = new Thickness(0, 0, 6, 0); actButtons.Children.Add(b); }
         noteGlyph.Text = OwnGlyph(it.AppId); nudgeButtons.Visibility = nudge ? Visibility.Visible : Visibility.Collapsed;
         // one line fits the notch; anything longer shows in full in a card at the bottom right, where Windows puts its own
-        if (TextWidth(noteTitle) > (mine ? 260 : 420) || (it.Body.Length > 0 && TextWidth(noteBody) > 420)) { NoteCard.Show(it, icon); NextNote(true); return; }
-        noteUntil = DateTime.Now.AddSeconds(nudge || mine ? 20 : phone ? 8 : 5);   // a nudge or reminder waits longer: it asks for a tap
+        if (TextWidth(noteTitle) > (mine ? 260 : 420 - ActsWidth(it)) || (it.Body.Length > 0 && TextWidth(noteBody) > 420 - ActsWidth(it))) { NoteCard.Show(it, icon); NextNote(true); return; }
+        noteUntil = DateTime.Now.AddSeconds(nudge || mine || it.Acts.Length > 1 ? 20 : it.Acts.Length > 0 ? 9 : 5);   // a nudge or reminder waits longer: it asks for a tap
         if (hidden) { hidden = false; Visibility = Visibility.Visible; }
         Layout();
     }
@@ -770,7 +770,7 @@ partial class Notch : Window
         else if (expanded && mini) { MiniSize(out w, out h); if (tab == Tab.Music) Wave(); }
         else if (expanded) { w = Media.HasSession ? 440 : 400; h = (Media.HasSession ? 286 : 196) + 44 * Math.Min(MostPhones, Phone.Devices.Length); UpdateTiles(); }
         else if (showOsd) { w = OsdWidth(); h = 38; }
-        else if (showNote) { w = Math.Max(300, Math.Min(520, Math.Max(TextWidth(noteTitle), noteBody.Visibility == Visibility.Visible ? TextWidth(noteBody) : 0) + 100 + (noteShown.AppId == WaterNudge ? 150 : noteShown.AppId == "germu.task" ? 160 : noteShown.AppId == "germu.phone.on" ? 110 : 0))); h = 54; }
+        else if (showNote) { w = Math.Max(300, Math.Min(520, Math.Max(TextWidth(noteTitle), noteBody.Visibility == Visibility.Visible ? TextWidth(noteBody) : 0) + 100 + (noteShown.AppId == WaterNudge ? 150 : noteShown.AppId == "germu.task" ? 160 : ActsWidth(noteShown)))); h = 54; }
         else if (play) { w = Math.Min(470, 600 / zoom.ScaleX); h = 30; }
         else if (minimal) { w = 120; h = 10; }
         else if (lyricMode) { w = Math.Min(500, TextWidth(lyricLine) + 64); h = 34; }

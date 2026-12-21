@@ -61,19 +61,19 @@ class ConfigWindow : Window
         Closed += (s, e) => { SystemEvents.UserPreferenceChanged -= mode; Theme.Changed -= tint; if (leave != null) leave(); leave = null; };
 
         Action<string, string, string, bool, string, Action<StackPanel>> add = (g, t, sub, screen, words, build) => sections.Add(new Section { Glyph = g, Title = t, Sub = sub, Screen = screen, Words = words, Build = build });
-        add("\uE80F", "General", "", false, "startup battery charger on off guide data", General);
+        add("\uE80F", "General", "", false, "startup battery charger on off guide data update version download new release", General);
         add("\uE790", "Appearance", "Your colour and the notch's surface.", false, "theme surface glass acrylic white black graphite rose lavender peach sakura candy colour color accent wheel brightness", Appearance);
         add("\uE8D6", "Music and lyrics", "What plays along on your desktop and in the notch.", false, "template orbit edge glow microdots vinyl half record cascade stage video youtube lyrics kinetic fisheye code messages constellation clock highlighter poster liked favourite songs spotify chrome helper extension layout", MusicPage);
-        add("\uE8EA", "Phone sharing", "Send photos and files from your phone, or use it as a remote.", false, "iphone android wifi qr code remote trackpad effects rainbow portal volcano goal firewall", PhonePage);
+        add("\uE8EA", "Phone sharing", "Send photos and files from your phone, or use it as a remote.", false, "iphone android wifi qr code remote trackpad effects rainbow aurora portal meteor volcano wave goal plane germu fetch dig balloons firewall", PhonePage);
         add("\uE737", "Notch", "The island at the top of your screen.", true, "classic minimal style germu mascot size floating thin alerts volume notifications privacy camera microphone meeting calendar downloads headphones call game", Notch);
         add("\uE71D", "Dock", "The app bar on the edge of your screen.", true, "taskbar glass zoom icon size position recent autohide", Dock);
         add("\uE8A9", "Widgets", "Cards on your desktop, under your apps.", true, "widget system monitor calendar weather clock music quick actions notes battery custom html web", WidgetsPage);
         add("\uE91B", "Wallpaper and clock", "What is behind your icons.", true, "wallpaper photo live video wikimedia ascii date time clock crystal flip analog stacked words ring neon month layout drag resize", Looks);
-        add("\uE916", "Focus and health", "Timer, water, reminders and daily tasks.", true, "pomodoro break water glasses reminder reminders daily task tasks routine repeat", Focus);
+        add("\uE916", "Focus and health", "Timer, water, reminders and daily tasks.", true, "screen time apps used today pomodoro break water glasses reminder reminders daily task tasks routine repeat", Focus);
         add("\uE765", "Shortcuts", "", true, "keys keyboard mouse hotkeys", Keys);
         add("\uE946", "About", "", true, "version services remove undo", About);
 
-        Resources["bar"] = Skin.Track; Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = System.Windows.Markup.XamlReader.Parse(ThinBar);
+        ThinBars(this);
         var root = new Grid();
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(222) }); root.ColumnDefinitions.Add(new ColumnDefinition());
         root.Children.Add(Glow(1, 0, .75, .65, .26)); root.Children.Add(Glow(0, 1, .6, .6, .16));   // your colour, softly in two corners
@@ -108,9 +108,16 @@ class ConfigWindow : Window
     // a thin rounded scroll bar in the window's own colours
     const string ThinBar = "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ScrollBar'><Setter Property='Width' Value='10'/><Setter Property='MinWidth' Value='10'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ScrollBar'>"
         + "<Grid Background='Transparent'><Track x:Name='PART_Track' IsDirectionReversed='True'><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='Thumb'><Border Background='{DynamicResource bar}' CornerRadius='3' Margin='2,3'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track></Grid></ControlTemplate></Setter.Value></Setter></Style>";
-    void TitleBar()
+    // its brush is a copy: a style freezes the brush it is given, and a frozen Skin.Track made every later colour change fail
+    internal static void ThinBars(Window w)
     {
-        var h = new WindowInteropHelper(this).Handle; if (h == IntPtr.Zero) return;
+        Action bar = () => w.Resources["bar"] = new SolidColorBrush(Skin.Track.Color); bar(); Skin.Changed += bar; w.Closed += (s, e) => Skin.Changed -= bar;
+        w.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = System.Windows.Markup.XamlReader.Parse(ThinBar);
+    }
+    void TitleBar() { TitleBar(this); }
+    internal static void TitleBar(Window w)
+    {
+        var h = new WindowInteropHelper(w).Handle; if (h == IntPtr.Zero) return;
         int on = Skin.Dark ? 1 : 0; DwmSetWindowAttribute(h, 20, ref on, 4); var c = Skin.Back.Color; int bgr = c.R | c.G << 8 | c.B << 16; DwmSetWindowAttribute(h, 35, ref bgr, 4);   // the title bar joins the window
     }
 
@@ -188,7 +195,8 @@ class ConfigWindow : Window
         Set.Row(c, "Keep everything running on battery", "Wallpaper, music and lyrics on the desktop go on when the charger is out. Uses a little more battery.", Set.Switch(Wallpaper.KeepsRunning(), Wallpaper.KeepRunning));
         p.Children.Add(Set.Head("Help and data")); c = Set.Card(p);
         Set.Row(c, "Guide", "Every feature, explained.", Set.Button("Open", () => Open(Path.Combine(Wallpaper.Root, "README.md"))));
-        Set.Row(c, "What's new", "Changes by date.", Set.Button("Open", () => Open(Path.Combine(Wallpaper.Root, "CHANGELOG.md"))));
+        Set.Row(c, "Check for updates", App.Name + " " + App.Version + ". See what changed, and get the newest version.", Set.Button("Check", UpdateWindow.Open, true));
+        Set.Row(c, "All changes", "Every version, by date.", Set.Button("Open", () => Open(Path.Combine(Wallpaper.Root, "CHANGELOG.md"))));
         Set.Row(c, "Your data", "Tasks, notes, reminders and settings, on this PC only.", Set.Button("Open folder", () => Open(Settings.DataDir)));
         p.Children.Add(Set.Head("Danger zone")); c = Set.Card(p);
         Set.Row(c, "Terminate", "Deletes " + App.FullName + " and everything in it from this PC: the app, your settings, tasks, notes, wallpapers and the start-up entry. Windows gets back its own taskbar, wallpaper and colours. You are asked once more first.", Set.DangerButton("Terminate", () =>
@@ -331,7 +339,11 @@ class ConfigWindow : Window
         Set.SlideRow(c, "Send zone", "How close to the left edge of the phone you let go of a photo.", "phone.zone", Settings.Num("phone.zone", 60), 30, 140, 5, x => x < 50 ? "Small" : x < 95 ? "Medium" : "Large", null);
         p.Children.Add(Set.Head("Effect")); c = Set.Card(p);
         Set.SwitchRow(c, "Play an effect when something arrives", "On both screens. Rest the cursor on one to see it move.", "phone.fxon", Settings.Bool("phone.fxon", true));
-        Set.Gallery(p, 2, PhoneFx.Names.Select((n, i) => n + ": " + PhoneFx.Says[i].ToLowerInvariant()).ToArray(), i => new FxPicture(PhoneFx.Names[i]), Math.Max(0, Array.IndexOf(PhoneFx.Names, Settings.Get("phone.fx", "Rainbow"))), n => { Settings.Set("phone.fx", PhoneFx.Names[n]); PhoneFx.Play(null); });
+        foreach (var g in PhoneFx.Groups)
+        {
+            var names = g.Item2; p.Children.Add(Set.Note(g.Item1 == "Germu" ? "With Germu" : g.Item1));
+            Set.Gallery(p, names.Length == 3 ? 3 : 2, names.Select(n => n + ": " + PhoneFx.Says[Array.IndexOf(PhoneFx.Names, n)].ToLowerInvariant()).ToArray(), i => new FxPicture(names[i]), Array.IndexOf(names, Settings.Get("phone.fx", "Rainbow")), i => { Settings.Set("phone.fx", names[i]); PhoneFx.Play(null); Again(); });
+        }
     }
 
     void Notch(StackPanel p)
@@ -357,6 +369,7 @@ class ConfigWindow : Window
         p.Children.Add(Set.Head("Alerts")); c = Set.Card(p);
         Set.SwitchRow(c, "Volume, brightness, battery and microphone", "In place of Windows' own volume pop-up.", "notch.osd", Settings.Osd);
         Set.SwitchRow(c, "Windows notifications", "Turns on Do not disturb while it is on, so nothing pops up twice. Everything still waits in the notification centre (Win+N).", "notch.notify", Settings.NotifyOn);
+        Set.SwitchRow(c, "Copy codes from messages", "A one-time code in a notification gets a Copy button.", "notch.codes", Settings.Bool("notch.codes", true));
         Set.SwitchRow(c, "Meetings", "A countdown from 30 minutes before, and a card one minute before.", "meet.on", Settings.Bool("meet.on", true));
         Set.SwitchRow(c, "Downloads", "How much has arrived, and a card when it is done.", "downloads.on", Settings.Bool("downloads.on", true));
         Set.SwitchRow(c, "Bluetooth headphones", "Their battery next to yours, and a card when they connect or run low.", "earbuds.on", Settings.Bool("earbuds.on", true));
@@ -365,9 +378,10 @@ class ConfigWindow : Window
         {
             Set.SwitchRow(c, "Call timer and mute", "While an app uses your microphone.", "call.on", Settings.Bool("call.on", true));
             Set.SwitchRow(c, "Game strip", "Processor, graphics, memory and time in a full-screen game.", "game.strip", Settings.Bool("game.strip", true));
-            bool ready = Fps.Ready, given = ready || Fps.Granted;
-            Set.Row(c, "Frame rate in the game strip", ready ? "On, for DirectX games." : given ? "Allowed. Sign out of Windows and in again once, and it shows." : "Windows shows it only to administrators and to one group, Performance Log Users. Allow adds your account to that group: Windows asks you to confirm, then you sign out and in once.",
-                given ? null : Set.Button("Allow", () => { Fps.Ask(); }, true));
+            Border fps = null; TextBlock state = null; Action tell = () => state.Text = !Fps.On ? "Off. When you turn it on, Windows asks you to confirm once: only administrators and the group Performance Log Users may read it."
+                : Fps.Ready ? "On, for DirectX games." : Fps.Granted ? "Allowed. Sign out of Windows and in again once, and it shows." : "Not allowed yet. Turn it off and on to be asked again.";
+            fps = Set.Switch(Fps.On, on => { Fps.Switch(on); tell(); var later = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) }; later.Tick += (s, e) => { later.Stop(); tell(); }; later.Start(); });
+            var fr = (DockPanel)Set.Row(c, "Frame rate in games", " ", fps); state = (TextBlock)((StackPanel)fr.Children[1]).Children[1]; tell();
         }
         c = Set.Card(p); var ics = Set.Input("https://\u2026 .ics", Settings.Get("meet.ics", ""), 250); Border save = null; TextBlock done = null;
         save = Set.Button("Save", () =>
@@ -432,7 +446,7 @@ class ConfigWindow : Window
             var tile = Set.Press(col, 15, () => DeskWidgets.Add(kind, ""), "Add " + DeskWidgets.Names[i]); tile.Background = Skin.Card; tile.BorderBrush = Skin.Line; tile.BorderThickness = new Thickness(1); tile.Margin = new Thickness(5);
             grid.Children.Add(tile);
         }
-        p.Children.Add(grid); p.Children.Add(Set.Note("Each click adds one. Hold a widget and drag it anywhere; right-click it to remove it."));
+        p.Children.Add(grid); p.Children.Add(Set.Note("Each click adds one. Hold a widget and drag it anywhere. Drag the dot at its corner, or Ctrl + scroll, to change its size. Right-click it to remove it."));
         p.Children.Add(Set.Head("Your own")); var c = Set.Card(p); var url = Set.Input("https://example.com", "", 230); url.Margin = new Thickness(0, 0, 8, 0); var box = Set.Box(url);
         Action add = () => { if (box.Text.Trim().Length == 0) return; DeskWidgets.Add("web", box.Text.Trim()); box.Text = ""; };
         Set.Row(c, "Web page", "Uses Windows' older web engine, so very new sites may look wrong.", Set.Side(url, Set.Button("Add", add)));
@@ -514,6 +528,8 @@ class ConfigWindow : Window
         Set.SlideRow(c, "Focus", null, "focus.work", Settings.PomodoroWork, 5, 60, 1, x => x + " min", null);
         Set.SlideRow(c, "Break", null, "focus.break", Settings.PomodoroBreak, 1, 30, 1, x => x + " min", null);
         Set.Row(c, "Start focusing", "A ring and the minutes show beside the battery.", Set.Button("Start", FocusTimer.StartPomodoro));
+        p.Children.Add(Set.Head("Screen time")); c = Set.Card(p);
+        Set.Row(c, "Count my screen time", "How long each app is in front of you. Only on this PC, deleted after two weeks.", Set.Side(Set.Button("Show", () => App.Open(new ScreenTimePanel())), Set.Button("Delete all", ScreenTime.Clear), Set.Switch(ScreenTime.On, on => Settings.Set("screentime.on", on))));
         p.Children.Add(Set.Head("Water")); c = Set.Card(p);
         Set.SlideRow(c, "Daily goal", null, "water.goal", Settings.WaterGoal, 4, 16, 1, x => x + " glasses", null);
         Set.SwitchRow(c, "Remind me when I fall behind", "Between 9:00 and 21:00.", "water.nudge", Settings.Bool("water.nudge", true));

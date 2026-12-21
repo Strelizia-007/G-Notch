@@ -14,7 +14,7 @@ static class App
 {
     static readonly string LogFile = Path.Combine(Wallpaper.Root, "germu.log");
     static readonly string DockOff = Path.Combine(Wallpaper.Root, "dock.off");
-    public const string FullName = "Germu Notch", Name = "G-Notch", Version = "v1.7";   // raise the version with every update, and add it to CHANGELOG.md
+    public const string FullName = "Germu Notch", Name = "G-Notch", Version = "v1.8";   // raise the version with every update, and add it to CHANGELOG.md
     public static Dispatcher UI;
     static WF.NotifyIcon tray;
     static DockBar dock;
@@ -41,6 +41,10 @@ static class App
     {
         if (args.Contains("--selftest")) return SelfTest.Run();
         if (args.Length == 2 && args[0] == "--remove-files") { Remove.Files(args[1], 0).WaitForExit(); return 0; }   // for testing on a copy
+        int old; if (args.Length == 3 && args[0] == "--install" && int.TryParse(args[1], out old))   // this is the new version, still in its download folder
+        {
+            int r = Update.Finish(Wallpaper.Root, args[2], old); Process.Start(new ProcessStartInfo(Path.Combine(args[2], "GermuNotch.exe"), "--quiet") { UseShellExecute = false, WorkingDirectory = args[2] }); return r;
+        }
         if (args.Length == 2 && args[0] == "--render") return RenderPanels(args[1]);
         if (args.Length == 6 && args[0] == "--zoomtest") return ZoomTest(args);
         Native.FullSpeed();
@@ -93,6 +97,8 @@ static class App
         then(Liked.Start);
         then(Desk.Start);
         then(DeskWidgets.Start);
+        then(ScreenTime.Start);
+        then(() => Task.Delay(8000).ContinueWith(x => { try { Update.Clear(); } catch (Exception) { } }));   // an update's leftovers, once its installer has closed
         if (cur != null) Task.Run(() => Theme.FromWallpaper(cur, false));
         if (!signIn && !quiet) then(ShowConfig);   // opened by hand (not the sign-in autostart): show the configure window
         // New wallpaper at every sign-in (after a restart or shutdown) or when none is set yet.
@@ -180,18 +186,23 @@ static class App
             t.Tick += (a, b) =>
             {
                 t.Stop();
-                ConfigWindow.Pictures(dir, Snap); if (File.Exists(Path.Combine(dir, "only-settings"))) { app.Shutdown(); return; }
+                ConfigWindow.Pictures(dir, Snap); foreach (bool dark in new[] { false, true }) { Skin.Force = dark; Snap(new UpdateWindow(), 430, Path.Combine(dir, "settings-" + (dark ? "dark" : "light") + "-update.png")); } Skin.Force = null; if (File.Exists(Path.Combine(dir, "only-settings"))) { app.Shutdown(); return; }
                 Snap(new ControlCenter(), 376, Path.Combine(dir, "control-center.png")); Snap(ControlCenter.InEditMode(), 376, Path.Combine(dir, "control-center-edit.png"));
                 Snap(new Widgets(), 760, Path.Combine(dir, "widgets.png"));
                 Snap(new Notch(), 540, Path.Combine(dir, "notch.png"));
                 Snap(new TodayPanel(), 420, Path.Combine(dir, "today.png"));
                 Snap(new FocusPanel(), 360, Path.Combine(dir, "focus.png"));
                 Snap(new ToolsPanel(), 380, Path.Combine(dir, "tools.png"));
-        Snap(new BgApps(), 400, Path.Combine(dir, "bgapps.png"));
+        Snap(new BgApps(), 400, Path.Combine(dir, "bgapps.png")); Snap(new MixerPanel(), 400, Path.Combine(dir, "mixer.png")); Snap(new ScreenTimePanel(), 400, Path.Combine(dir, "screentime.png"));
                 Snap(new ClipboardPanel(), 380, Path.Combine(dir, "clipboard.png"));
                 Snap(new ShelfPanel(), 400, Path.Combine(dir, "shelf.png"));
                 Snap(new StartPanel(500, 900), 460, Path.Combine(dir, "start.png"));
                 try { Snap(new LayoutEditor(), SystemParameters.PrimaryScreenWidth, Path.Combine(dir, "layout-editor.png")); } catch (Exception ex) { Log("render layout editor: " + ex); }
+                var shows = new System.Windows.Controls.Primitives.UniformGrid { Columns = 6 };   // every phone effect at six moments
+                foreach (var n in PhoneFx.Names) foreach (double at in new[] { .1, .25, .42, .58, .74, .88 }) shows.Children.Add(new System.Windows.Controls.Border { Background = System.Windows.Media.Brushes.SteelBlue, Margin = new Thickness(2), Child = new PhoneFx { Name_ = n, P = at, T = at * 2600, Width = 250, Height = 141 } });
+                Snap(new Window { Content = shows }, 6 * 254, Path.Combine(dir, "effects.png"));
+                foreach (var n in new[] { "Fetch", "Wave" }) for (int f = 0; f < 40; f++)   // two effects as pictures of a film, for the README
+                    Snap(new Window { Content = new System.Windows.Controls.Border { Background = new System.Windows.Media.LinearGradientBrush(System.Windows.Media.Color.FromRgb(32, 35, 92), System.Windows.Media.Color.FromRgb(240, 162, 124), 50), Child = new PhoneFx { Name_ = n, P = f / 40.0, T = f * 65, Width = 780, Height = 440 } } }, 780, Path.Combine(dir, "film-" + n + "-" + f.ToString("00") + ".png"));
                 // every dog in every mood: idle, look left, look right, blink, happy, sleep, charge
                 var sheet = new System.Windows.Controls.WrapPanel { Background = System.Windows.Media.Brushes.Black };
                 foreach (var act in Mascot.DayActs.Concat(Mascot.NightActs))   // the acts: day set, then night set
@@ -249,9 +260,9 @@ static class SelfTest
 
         var red = Theme.Dominant(img(Color.FromArgb(200, 30, 40)));
         check("red wallpaper -> red accent", red.R > 150 && red.G < 90 && red.B < 90);
-        var wsp = DeskWidgets.Parse(DeskWidgets.Format(new DeskWidgets.Spec { Kind = "web", X = 12.5, Y = 300, Arg = "https://example.com/a" }));
+        var wsp = DeskWidgets.Parse(DeskWidgets.Format(new DeskWidgets.Spec { Kind = "web", X = 12.5, Y = 300, S = 1.4, Arg = "https://example.com/a" }));
         check("widgets: saved line reads back", wsp != null && wsp.Kind == "web" && wsp.X == 12.5 && wsp.Y == 300 && wsp.Arg == "https://example.com/a"
-            && DeskWidgets.Parse("nonsense\t1\t2") == null && DeskWidgets.Parse("clock\tx\t2") == null);
+            && wsp.S == 1.4 && DeskWidgets.Parse("clock\t1\t2").S == 1 && DeskWidgets.Parse("nonsense\t1\t2") == null && DeskWidgets.Parse("clock\tx\t2") == null);
         check("commons: only big WebM uploads are used",
             Scene.Pick("https://upload.wikimedia.org/a.webm", "video/webm", 5000000, 1920) && !Scene.Pick("https://upload.wikimedia.org/a.webm", "video/webm", 5000000, 640) && !Scene.Pick("https://upload.wikimedia.org/a.webm", "video/webm", 5000000, 3840)
             && !Scene.Pick("https://evil.example/a.webm", "video/webm", 5000000, 1920) && !Scene.Pick("https://upload.wikimedia.org/a.ogv", "video/ogg", 5000000, 1920)
@@ -368,6 +379,21 @@ static class SelfTest
         check("liked mark: only an extension may report, and only for the song that plays", Liked.Allowed("chrome-extension://abc") && !Liked.Allowed("https://evil.example") && !Liked.Allowed(null) && Liked.SameSong("Harbour", "harbour ") && !Liked.SameSong("", "x") && !Liked.SameSong("One", "Two"));
         double px = 172, pv = 0, top = 0; for (int i = 0; i < 90; i++) { Notch.Step(ref px, ref pv, 420, 1 / 60.0); top = Math.Max(top, px); }
         check("notch spring: overshoots a little, then settles", top > 422 && top < 450 && Math.Abs(px - 420) < 0.5);
+        check("codes: found in messages", Notify.CodeIn("Your verification code is 482913. Do not share it.") == "482913" && Notify.CodeIn("G-551204 is your Google code") == "551204" && Notify.CodeIn("Use OTP 123-456 to pay Rs 5000") == "123456");
+        check("codes: not in other messages", Notify.CodeIn("Rs 5000 was paid at 18:30 on 21-12-2026") == null && Notify.CodeIn("Code review at 14:30") == null && Notify.CodeIn("Call me on 9876543210 about the code") == null && Notify.CodeIn("") == null);
+        var log8 = Update.Section("# C\n\n## 2026-12-21\n\n### v1.10\n\n#### Added\n- **Notch:** new `thing`.\n- plain\n\n### v1.9\n- old", "v1.10");
+        check("update: this version's notes and date", log8.Date == "2026-12-21" && log8.News.Count == 2 && log8.News[0][0] == "Notch" && log8.News[0][1] == "New thing." && log8.News[1][0] == "" && Update.Section("", "v1").News.Count == 0);
+        check("update: versions in order", Update.Code("v1.10") > Update.Code("v1.9") && Update.Code("v2.0") > Update.Code("v1.99") && Update.Code("1.x") == 0 && Update.Code(App.Version) > 0);
+        string rel = "{\"tag_name\":\"v9.1\",\"body\":\"- **A:** b\",\"published_at\":\"2027-01-02T10:00:00Z\",\"assets\":[{\"name\":\"x.zip\",\"size\":5,\"digest\":\"sha256:ab\",\"browser_download_url\":\"https://evil.example/x.zip\"},{\"name\":\"G-Notch.zip\",\"size\":7,\"digest\":\"sha256:cd\",\"browser_download_url\":\"https://github.com/Strelizia-007/G-Notch/releases/download/v9.1/G-Notch.zip\"}]}";
+        var got = Update.Read(rel); check("update: only this project's own file", got.Version == "v9.1" && got.Size == 7 && got.Sha == "cd" && got.Url.EndsWith("G-Notch.zip") && got.News.Count == 1);
+        string up = Path.Combine(dir, "up"); if (Directory.Exists(up)) Directory.Delete(up, true); string fresh = Path.Combine(up, "update", "new"), home = Path.Combine(up, "home"); Directory.CreateDirectory(Path.Combine(fresh, "phone")); Directory.CreateDirectory(Path.Combine(fresh, "data")); Directory.CreateDirectory(Path.Combine(home, "data"));
+        File.WriteAllText(Path.Combine(fresh, "a.txt"), "new"); File.WriteAllText(Path.Combine(fresh, "phone", "b.txt"), "new"); File.WriteAllText(Path.Combine(fresh, "data", "settings.txt"), "new"); File.WriteAllText(Path.Combine(home, "a.txt"), "old"); File.WriteAllText(Path.Combine(home, "data", "settings.txt"), "mine");
+        int moved8 = Update.Finish(fresh, home, 0); check("update: files in place, your settings untouched", moved8 == 0 && File.ReadAllText(Path.Combine(home, "a.txt")) == "new" && File.Exists(Path.Combine(home, "phone", "b.txt")) && File.ReadAllText(Path.Combine(home, "data", "settings.txt")) == "mine");
+        File.WriteAllText(Path.Combine(home, "a.txt"), "old"); Directory.CreateDirectory(Path.Combine(home, "z.txt")); File.WriteAllText(Path.Combine(fresh, "z.txt"), "new");   // a folder is in the way of the last file
+        moved8 = Update.Finish(fresh, home, 0); check("update: all or nothing", moved8 == 1 && File.ReadAllText(Path.Combine(home, "a.txt")) == "old");
+        check("network speed in words", NetSpeed.Says(2048) == "2 KB/s" && NetSpeed.Says(1572864) == "1.5 MB/s");
+        var st8 = new Dictionary<string, Dictionary<string, int>>(); ScreenTime.Add(st8, "d", "a", 5); ScreenTime.Add(st8, "d", "a", 5); check("screen time adds up", st8["d"]["a"] == 10 && ScreenTime.Says(3900) == "1 h 5 min" && ScreenTime.Says(59) == "0 min");
+        check("phone effects: every one has a group and words", PhoneFx.Groups.SelectMany(g => g.Item2).OrderBy(x => x).SequenceEqual(PhoneFx.Names.OrderBy(x => x)) && PhoneFx.Says.Length == PhoneFx.Names.Length);
         check("fps: 61 pictures in one second", Fps.Rate(61, 0, 10000000) == "60" && Fps.Rate(1, 5, 5) == "\u2013");
         check("stage: only song clips from Spotify and Apple are opened", Stage.ClipAllowed("https://canvaz.scdn.co/a.mp4") && !Stage.ClipAllowed("http://canvaz.scdn.co/a.mp4") && !Stage.ClipAllowed("https://scdn.co.evil.example/a.mp4") && !Stage.ClipAllowed("file:///c:/x.mp4") && !Stage.ClipAllowed(null));
         check("stage: search words can't leave the address", !Stage.Address("a&b=c #d", "").Contains("&b=") && !Stage.Address("a&b=c #d", "").Contains("#"));

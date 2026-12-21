@@ -37,14 +37,23 @@ static class Fps
         }
     }
     internal static string Command(bool on) { using (var me = WindowsIdentity.GetCurrent()) return (on ? "Add" : "Remove") + "-LocalGroupMember -SID '" + Group + "' -Member '" + me.User.Value + "' -ErrorAction SilentlyContinue;"; }
-    public static void Ask() { Admin.Run(Command(true)); }
+    public static bool On { get { return Settings.Bool("fps.on", false); } }
+    // Off until you say yes, in the notch (asked when a game opens) or in the settings. Windows then asks once itself.
+    public static void Switch(bool on) { Settings.Set("fps.on", on); if (!on) { Stop(); return; } if (!Ready && !Granted) Admin.Run(Command(true)); }
+    static bool asked;
+    static void Offer()
+    {
+        if (asked || Settings.Get("fps.on", "").Length > 0) return; asked = true;
+        Notify.Own("germu.fps", "Count this game's frames per second?", "Only reads what Windows reports", Tuple.Create<string, Action>("Allow", () => { Switch(true); if (!Ready) Notify.Own("germu.fps", "Sign out and in again once", "Then the frame rate shows in games"); }), Tuple.Create<string, Action>("No", () => Switch(false)));
+    }
 
     // ---- counting ----
     static int pid; static ulong session, reader; static IntPtr props, log; static OnEvent keep; static int count; static long first, last; static bool failed;
 
-    // called every 2 s while a game is in front; "" when it isn't allowed yet
+    // called every 2 s while a game is in front; "" when it is off or not allowed yet
     public static string Of(int game)
     {
+        if (!On) { Offer(); return ""; }
         if (!Ready) return "";
         if (game != pid) { Stop(); if (game != 0) try { Start(game); } catch (Exception e) { failed = true; App.Log("fps: " + e.Message); } }
         if (failed || pid == 0) return "\u2013";

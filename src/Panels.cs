@@ -123,7 +123,8 @@ class ControlCenter : DropPanel
                 volume.Icon = Audio.Muted ? "\uE74F" : "\uE767";
                 volume.Changed += v => { Audio.Volume = v; volume.Icon = "\uE767"; };
                 volume.IconClick = () => { bool m = !Audio.Muted; Audio.Muted = m; volume.Icon = m ? "\uE74F" : "\uE767"; volume.Value = m ? 0 : Audio.Volume; };
-                return Labeled("Sound", volume);
+                var per = Kit.Pill("Each app", () => { Close(); App.Open(new MixerPanel()); }); per.HorizontalAlignment = HorizontalAlignment.Left; per.Margin = new Thickness(0, 8, 0, 0);
+                return Labeled("Sound", new StackPanel { Children = { volume, per } });
             default: // media
                 if (!Media.HasSession) return null;
                 var row = new DockPanel();

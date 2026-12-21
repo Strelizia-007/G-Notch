@@ -46,7 +46,7 @@ function applyScene() {
   else { asc.style.display = 'none'; grid = null; asciiId = ''; cells = []; lit = null; stillKey = ''; asc.width = asc.height = fx.width = fx.height = 0; }
   window.GERMU_COVERED = !!(sc.video || sc.ascii);   // the glass clock stops cutting the photo when something else is behind it
   showPhoto(); draw(); setClockStyle(sc.clock); listen(sc.beat || '');
-  document.body.dataset.tpl = sc.template || 'off'; document.body.classList.toggle('dock-low', !!sc.low); document.body.dataset.sty = sc.style || 'off';
+  document.body.dataset.tpl = sc.template || 'off'; document.body.dataset.sty = sc.style || 'off';
   buildTemplate(); lineAt = -2;
 }
 
@@ -139,17 +139,24 @@ function buildTemplate() {
     t === 'half' ? '<div class="rec"><div class="sheen spin"></div><div class="rim spin"></div><div class="lab spin"><img class="art"><i></i></div></div><div class="ws"></div>' :
     t === 'cascade' ? '<div class="cw"></div>' :
     t === 'stage' ? '<div class="sbg"><canvas width="384" height="216"></canvas></div><video class="sv" muted playsinline autoplay></video><div class="shade"></div><div class="runs"><div class="run rt"><i></i></div><div class="run rr"><i></i></div><div class="run rb"><i></i></div><div class="run rl"><i></i></div></div>'
-      + '<div class="sck"><span></span><b></b></div><div class="say"></div><div class="glas list"></div><div class="cov"></div>'
-      + '<div class="glas bar">' + icon('prev', 'prev') + icon('play', 'play') + icon('next', 'next') + '<div class="m"><b class="t"></b><small class="a"></small><div class="sk" data-z="seek"><i><em></em></i></div></div><div class="find" data-z="search">' + icon('find') + '<span>Search music</span></div></div>' :
+      + '<div class="pl sck" data-p="clock"><span></span><b></b></div><div class="pl say" data-p="words"></div><div class="pl" data-p="list"><div class="glas list"></div></div><div class="pl cov" data-p="cover"></div>'
+      + '<div class="pl glas bar" data-p="bar">' + icon('prev', 'prev') + icon('play', 'play') + icon('next', 'next') + '<div class="m"><b class="t"></b><small class="a"></small><div class="sk" data-z="seek"><i><em></em></i></div></div><div class="find" data-z="search">' + icon('find') + '<span>Search music</span></div></div>' :
     t === 'edge' ? meta : '';
   box.innerHTML = (t === 'cascade' ? '<canvas class="cbg" width="64" height="36"></canvas><canvas class="dust" width="960" height="540"></canvas>' : '') + (inner ? '<div class="stage">' + inner + '</div>' : '');
   own = { line: -2, cur: -1, ws: [], ts: [], live: [] };
   const st = box.querySelector('.stage');
   if (st) { st.style.width = STAGE[t][0] + 'vw'; st.style.height = STAGE[t][1] + 'vw'; }
   dotsShown = ''; edgeStill = false; loops = null; endFilm(); fillMeta();
-  if (t === 'stage') { tell('new'); recentSongs(); }
+  if (t === 'stage') { tell('new'); placeStage(); recentSongs(); }
 }
 
+// Stage's own pieces; Germu clicks for the page, so it hears where the buttons went once a move is over
+let zonesDue = 0;
+function placeStage() {
+  const at = layout && layout.stage; if (!at) return;
+  for (const e of box.querySelectorAll('.pl')) { const q = at[e.dataset.p]; e.style.left = q.x * 100 + 'vw'; e.style.top = q.y * 100 + 'vh'; e.style.transform = 'scale(' + q.s + ')'; }
+  clearTimeout(zonesDue); if (!layout.editing) zonesDue = setTimeout(zones, 60);
+}
 function setVars(o) { for (const k in o) document.documentElement.style.setProperty(k, o[k]); }
 function applyLayout() {
   const g = window.GERMU_LAYOUT; if (!g || JSON.stringify(g) === JSON.stringify(layout)) return;
@@ -158,6 +165,7 @@ function applyLayout() {
   if (g.clock.x !== pos.x || g.clock.y !== pos.y || g.clock.s !== pos.s) { const same = g.clock.s === pos.s; pos = g.clock; if (g.editing && same && slideClock()) slid = true; else { slid = false; draw(); } }
   else if (slid && !g.editing) { slid = false; draw(); }
   setVars({ '--mx': g.music.x, '--my': g.music.y, '--ms': g.music.s, '--lx': g.lyric.x, '--ly': g.lyric.y, '--ls': g.lyric.s });
+  placeStage();
 }
 
 function fillMeta() {

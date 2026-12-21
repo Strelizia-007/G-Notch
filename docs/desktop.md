@@ -18,7 +18,7 @@ Eight looks: Crystal, Flip cards, Analog, Stacked, In words, Seconds ring, Neon 
 
 ## Place and size
 
-Hold the clock, the music or the lyrics on the desktop and drag. **Ctrl + scroll** changes the size. **Edit layout** shows a frame around each piece.
+Hold the clock, the music or the lyrics on the desktop and drag. **Ctrl + scroll** changes the size. In the **Stage** scene the clock, words, song list, covers and player move and resize one by one. **Edit layout** shows a frame around each piece, and **Reset** puts the ones you see back.
 
 ## Colours
 
@@ -26,7 +26,7 @@ With the colour set to **Automatic**, the notch, dock, icon and Windows accent t
 
 ## Desktop widgets
 
-**Settings > Widgets** adds cards that stay under your apps: system monitor, calendar, weather, clock, music, quick actions, notes and battery, plus any web page or HTML file.
+**Settings > Widgets** adds cards that stay under your apps: system monitor, calendar, weather, clock, music, quick actions, notes and battery, plus any web page or HTML file. Drag one to move it; drag the dot at its corner, or **Ctrl + scroll**, to resize it.
 
 ## Good to know
 

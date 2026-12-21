@@ -36,18 +36,20 @@ Scroll over the open notch, or click an icon, to change page.
 | Quick | Volume, brightness, Wi-Fi, Bluetooth, phone sharing |
 | Notifications | The latest ones, click to open |
 | Call | Time on the microphone, and one mute button for every app |
-| Phone | The code to connect your phone, and the phones that are connected |
+| Phone | The code to connect your phone, the phones that are connected, and Germu: asleep while sharing is off, curious while she waits, pleased when a phone or a file arrives |
 | More | All the other panels |
 
 In a full-screen game it becomes a thin strip with processor, graphics, memory and time.
 
 ### Frame rate
 
-Windows shows other programs' frame rate only to administrators and to its **Performance Log Users** group. In **Notch > Alerts > Frame rate in the game strip**, click **Allow**: Windows asks you to confirm, your account joins that group, and after you sign out and in once, the strip shows FPS. It never asks again, and nothing is put into the game. It counts DirectX games; Vulkan and OpenGL games show a dash.
+In the first full-screen game the notch asks **Count this game's frames per second?** Click **Allow**, or use the switch in **Notch > Alerts > Frame rate in games**. Windows shows other programs' frame rate only to administrators and to its **Performance Log Users** group, so it asks you to confirm; your account joins that group, and after you sign out and in once, the strip shows FPS. It needs a DirectX 9 to 12 game. Nothing is put into the game: G-Notch counts the pictures Windows reports.
 
 ## Alerts
 
-Each has its own switch in **Notch > Alerts**: volume, brightness, battery and microphone; Windows notifications; meetings; downloads; Bluetooth headphones; camera and microphone in use; call timer; game strip.
+Each has its own switch in **Notch > Alerts**: volume, brightness, battery and microphone; Windows notifications; meetings; one-time codes; downloads; Bluetooth headphones; camera and microphone in use; call timer; game strip.
+
+When a notification brings a one-time code, the card has a **Copy** button. The code is not kept in the clipboard history.
 
 ## Good to know
 
@@ -56,4 +58,4 @@ Each has its own switch in **Notch > Alerts**: volume, brightness, battery and m
 
 ---
 
-[← Getting started](getting-started.md) &nbsp;|&nbsp; [All pages](README.md) &nbsp;|&nbsp; [The dock →](dock.md)
+[← Setup](setup.md) &nbsp;|&nbsp; [All pages](README.md) &nbsp;|&nbsp; [The dock →](dock.md)

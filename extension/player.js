@@ -8,7 +8,7 @@ const main = () => $('video.html5-main-video');
 const SITES = {
   'open.spotify.com': {
     song() {
-      const bar = $('[data-testid="now-playing-widget"]'), b = bar && bar.querySelector('button[aria-checked]');
+      const bar = $('[data-testid="now-playing-widget"], [data-testid="now-playing-widget-v2"]'), b = bar && bar.querySelector('button[aria-checked]');
       return bar && { title: (bar.querySelector('[data-testid="context-item-link"]') || bar.querySelector('a') || {}).textContent, button: b, liked: b ? on(b) : null };
     },
     video: () => [...document.querySelectorAll('aside video, [data-testid*="now-playing"] video, [data-testid*="canvas"] video')].find(seen),   // the moving picture beside the song, not previews elsewhere

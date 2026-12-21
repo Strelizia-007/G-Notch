@@ -215,7 +215,7 @@ static class Lyrics
             var q = Clean(title, artist);
             using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })
             {
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("G-Notch/1.7");
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("G-Notch/1.8");
                 var json = new JavaScriptSerializer();
                 string lrc = null;
                 // exact match first; then a search, since browsers and YouTube give titles like "Song (Official Video)"

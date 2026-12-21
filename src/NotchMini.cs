@@ -143,7 +143,7 @@ partial class Notch
             case Tab.Quick: w = 430; h = 164; break;
             case Tab.Notes: w = 420; h = history.Count == 0 ? 96 : 40 + Math.Min(4, history.Count) * 42 + 30; break;
             case Tab.Call: w = 340; h = 118; break;
-            case Tab.Phone: w = 410; h = 196; break;
+            case Tab.Phone: w = 440; h = 196; break;
             default: w = 420; h = 92; break;
         }
     }
@@ -444,7 +444,18 @@ partial class Notch
         pHead.TextWrapping = pSay.TextWrapping = TextWrapping.Wrap; pSay.Margin = new Thickness(0, 6, 0, 10);
         pOn = Kit.Pill("Turn on", () => { Settings.Set("phone.on", true); PaintPhone(); });
         var b = new WrapPanel(); b.Children.Add(pOn); b.Children.Add(Kit.Pill("Phone settings", () => { Expand(false); ConfigWindow.OpenPage("Phone sharing"); }));
-        var t = new StackPanel { Margin = new Thickness(18, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }; t.Children.Add(pHead); t.Children.Add(pSay); t.Children.Add(pList); t.Children.Add(b); d.Children.Add(t); return d;
+        var t = new StackPanel { Margin = new Thickness(18, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }; t.Children.Add(pHead); t.Children.Add(pSay); t.Children.Add(pList); t.Children.Add(b); d.Children.Add(t);
+        pDog.RenderTransform = pHop; pDog.MouseLeftButtonUp += (s, e) => { patted = DateTime.Now; PaintDog(); };
+        return new Grid { Children = { d, pDog } };
+    }
+    // Germu looks over the edge: asleep while sharing is off, curious while she waits, pleased when a phone is there, and a treat when something lands.
+    readonly Image pDog = new Image { Width = 74, Height = 61, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 16, -3), Cursor = System.Windows.Input.Cursors.Hand, ToolTip = "Germu" }; readonly TranslateTransform pHop = new TranslateTransform(); Mood pMood; DateTime patted;
+    void PaintDog()
+    {
+        if (!Show(pDog, Settings.MascotOn) && !Settings.MascotOn) return; var now = DateTime.Now; bool here = Phone.Connected;
+        var m = now - patted < TimeSpan.FromSeconds(3) ? Mood.Love : now - PhoneFx.Landed < TimeSpan.FromSeconds(12) ? Mood.Treat : !Phone.On ? Mood.Sleep : now.Second % 5 == 0 ? Mood.Blink : here ? now.Second % 20 < 12 ? Mood.Happy : Mood.Love : now.Second % 16 < 6 ? Mood.Tilt : Mood.Idle;
+        pDog.Source = Mascot.Get("L", m, m == Mood.Idle ? -2 : 0); bool glad = m != pMood && (m == Mood.Treat || m == Mood.Love || m == Mood.Happy && pMood == Mood.Tilt); pMood = m;   // looking at the code
+        if (glad && SystemParameters.ClientAreaAnimation) pHop.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimationUsingKeyFrames { KeyFrames = { new SplineDoubleKeyFrame(-13, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(130))), new SplineDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(270))), new SplineDoubleKeyFrame(-7, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(380))), new SplineDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(500))) } });
     }
     void PaintPhone()
     {
@@ -454,6 +465,7 @@ partial class Notch
         pSay.Text = !Phone.On ? "Send photos and files from an iPhone or Android over your own Wi-Fi." : !ready ? Phone.Problem : "On the same Wi-Fi. Files land in Downloads, From phone.";
         int n = Phone.Devices.Length; Show(pList, n > 0); Show(pSay, n == 0); if (n > 0) pHead.Text = n == 1 ? "Phone connected" : n + " phones connected";
         string now = PhoneKey(); if (now != pHad) { pHad = now; PhoneRows(pList, 4); }
+        PaintDog();
     }
     // One row per phone, used by both styles: its name, whether its page is open right now, and Disconnect.
     const int MostPhones = 2;   // that fit; the settings window lists them all
@@ -489,7 +501,7 @@ partial class Notch
         bool call = InCall;
         if (call) { string t = Fmt(now - micSince); bool longer = t.Length != callTime.Text.Length; callTime.Text = t; if (now.Second % 2 == 0) callGlyph.Text = Mic.Muted ? "\uF781" : "\uE720"; if (longer) Layout(); }
         if (call != (callBox.Visibility == Visibility.Visible)) Layout();
-        if (expanded && tab == Tab.Call) PaintCall();
+        if (expanded && tab == Tab.Call) PaintCall(); if (expanded && tab == Tab.Phone) PaintDog();
         bool play = Settings.Bool("game.strip", true) && Game.InFront(); if (play != game) { game = play; if (!game) Fps.Stop(); Layout(); }
         if (!game) return;
         if (now.Second % 2 == 0) { string f = Fps.Of(Game.Pid); Show(fpsBox, f.Length > 0); stat[4].Text = f; }
@@ -518,7 +530,7 @@ class UpBar : Border
     void Lay(int ms) { double h = Math.Max(0, ActualHeight * v); if (ms == 0) { fill.BeginAnimation(HeightProperty, null); fill.Height = h; } else UI.Animate(fill, HeightProperty, h, ms); }
 }
 
-// Is a game filling the screen, and how hard is the PC working? Frame rates need administrator rights to read, so they aren't shown.
+// Is a game filling the screen, and how hard is the PC working? The frame rate is in Fps.cs.
 static class Game
 {
     [System.Runtime.InteropServices.DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);

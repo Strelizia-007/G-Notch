@@ -9,7 +9,7 @@ Open it with **Alt+Space**, from the notch, or with a left click on the tray ico
 | Part | Holds |
 |---|---|
 | **Switches** | Wi-Fi, Bluetooth, dark mode, power mode, airplane, microphone, night light, focus |
-| **Sliders** | Brightness and volume |
+| **Sliders** | Brightness and volume, with **Each app** for one app at a time |
 | **Bottom row** | Edit, lock, sleep, screenshot, Task Manager, settings |
 
 The pencil lets you drag tiles, hide them and set the transparency.
@@ -23,7 +23,7 @@ The pencil lets you drag tiles, hide them and set the transparency.
 | **Timer** | Pomodoro, quick timers, stopwatch |
 | **Clipboard** | The last 30 texts and images, in memory only |
 | **Shelf** | Drop files on the notch, drag them out later |
-| **Tools** | Colour picker, screenshot, standby clock, processor and memory |
+| **Tools** | Colour picker, screenshot, standby clock, app volume, screen time, processor, memory and network speed |
 | **Background apps** | Everything in Windows' tray with its processor and memory use, heaviest first |
 
 ## Good to know

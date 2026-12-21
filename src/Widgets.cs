@@ -21,7 +21,7 @@ static class DeskWidgets
     static readonly string File_ = Path.Combine(Settings.DataDir, "widgets.txt");
     static readonly List<DeskWidget> open = new List<DeskWidget>();
 
-    public class Spec { public string Kind, Arg = ""; public double X, Y; }
+    public class Spec { public string Kind, Arg = ""; public double X, Y, S = 1; }
 
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
@@ -59,9 +59,10 @@ static class DeskWidgets
         double x, y;
         if (p.Length < 3 || !double.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out x) || !double.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out y)) return null;
         if (Array.IndexOf(Kinds, p[0]) < 0 && p[0] != "web") return null;
-        return new Spec { Kind = p[0], X = x, Y = y, Arg = p.Length > 3 ? p[3] : "" };
+        return new Spec { Kind = p[0], X = x, Y = y, Arg = p.Length > 3 ? p[3] : "", S = p.Length > 4 ? Size(p[4]) : 1 };
     }
-    internal static string Format(Spec s) { return string.Join("\t", s.Kind, s.X.ToString(CultureInfo.InvariantCulture), s.Y.ToString(CultureInfo.InvariantCulture), (s.Arg ?? "").Replace("\t", " ")); }
+    static double Size(string t) { double s; return double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out s) ? Math.Max(.6, Math.Min(2.5, s)) : 1; }
+    internal static string Format(Spec s) { return string.Join("\t", s.Kind, s.X.ToString(CultureInfo.InvariantCulture), s.Y.ToString(CultureInfo.InvariantCulture), (s.Arg ?? "").Replace("\t", " "), s.S.ToString("0.##", CultureInfo.InvariantCulture)); }
 
     public static void Add(string kind, string arg)
     {
@@ -94,7 +95,14 @@ class DeskWidget : Window
         ShowInTaskbar = false; ShowActivated = false; SizeToContent = SizeToContent.WidthAndHeight; FontFamily = UI.Font; Foreground = UI.White;
         Left = spec.X; Top = spec.Y;
         card = new Border { Background = UI.Panel, CornerRadius = new CornerRadius(20), Padding = new Thickness(16), BorderBrush = UI.B(0x22FFFFFF), BorderThickness = new Thickness(1), Child = Build() };
-        Content = card;
+        // the dot at the corner shows while the cursor is on the widget: drag it, or Ctrl + scroll, to change the size
+        var dot = new System.Windows.Controls.Primitives.Thumb { Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Cursor = Cursors.SizeNWSE, Opacity = 0, ToolTip = "Drag to resize" };
+        var look = new FrameworkElementFactory(typeof(System.Windows.Shapes.Ellipse)); look.SetValue(System.Windows.Shapes.Shape.FillProperty, Brushes.White); look.SetValue(System.Windows.Shapes.Shape.StrokeProperty, UI.Accent); look.SetValue(System.Windows.Shapes.Shape.StrokeThicknessProperty, 3.0);
+        dot.Template = new ControlTemplate(typeof(System.Windows.Controls.Primitives.Thumb)) { VisualTree = look };
+        var all = new Grid(); all.Children.Add(card); all.Children.Add(dot); Content = all; Scale();
+        MouseEnter += (s, e) => dot.Opacity = 1; MouseLeave += (s, e) => { if (!dot.IsDragging) dot.Opacity = 0; };
+        dot.DragDelta += (s, e) => { Spec.S *= Math.Max(.5, (card.ActualWidth * Spec.S + e.HorizontalChange) / Math.Max(1, card.ActualWidth * Spec.S)); Scale(); }; dot.DragCompleted += (s, e) => DeskWidgets.Save();
+        PreviewMouseWheel += (s, e) => { if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return; Spec.S *= e.Delta > 0 ? 1.08 : 1 / 1.08; Scale(); DeskWidgets.Save(); e.Handled = true; };
         if (!Settings.Enabled) Visibility = Visibility.Hidden;
         // A normal (not topmost) window: apps you open cover it. Never owned by Explorer's desktop window: that ties our UI
         // thread to Explorer's, and Show desktop (Win+D) then froze Germu's whole interface.
@@ -127,6 +135,13 @@ class DeskWidget : Window
         SetWindowPos(hwnd, (IntPtr)(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040);   // HWND_TOPMOST, show, no size/move/activate
         SetWindowPos(hwnd, (IntPtr)(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);            // HWND_NOTOPMOST
     }
+
+    void Scale()
+    {
+        Spec.S = Math.Max(.6, Math.Min(2.5, Spec.S));
+        if (web != null) { web.Width = 320 * Spec.S; web.Height = 240 * Spec.S; } else card.LayoutTransform = new ScaleTransform(Spec.S, Spec.S);   // a web page is Windows' own surface: it takes a size, not a transform
+    }
+    WebBrowser web;
 
     static bool FindButton(DependencyObject d)
     {
@@ -191,13 +206,14 @@ class DeskWidget : Window
             case "system":
             {
                 var cpuBar = Bar(); var ramBar = Bar(); var cpuT = T("", 12.5, UI.White, FontWeights.Normal); var ramT = T("", 12.5, UI.White, FontWeights.Normal);
-                p.Children.Add(cpuT); p.Children.Add(cpuBar.Item1); p.Children.Add(ramT); p.Children.Add(ramBar.Item1); p.Width = 210;
+                p.Children.Add(cpuT); p.Children.Add(cpuBar.Item1); p.Children.Add(ramT); p.Children.Add(ramBar.Item1); p.Width = 210; var net = new NetSpeed(); var netT = T("", 12.5, UI.White, FontWeights.Normal); p.Children.Add(netT);
                 PerformanceCounter cpu = null;
                 try { cpu = new PerformanceCounter("Processor", "% Processor Time", "_Total"); cpu.NextValue(); } catch (Exception) { }
                 tick = () =>
                 {
                     double c = cpu != null ? cpu.NextValue() : 0;
                     var m = new MemStatus { Length = 64 }; GlobalMemoryStatusEx(ref m);
+                    net.Look(); netT.Text = "\u2193 " + net.Down + "    \u2191 " + net.Up;
                     cpuT.Text = "Processor  " + Math.Round(c) + "%"; cpuBar.Item2.Width = 178 * c / 100;
                     ramT.Text = "Memory  " + m.Load + "%  (" + Math.Round((m.Total - m.Avail) / 1073741824.0, 1) + " of " + Math.Round(m.Total / 1073741824.0) + " GB)"; ramBar.Item2.Width = 178 * m.Load / 100.0;
                 };
@@ -266,7 +282,7 @@ class DeskWidget : Window
             {
                 // shortcut: WPF's WebBrowser is the old IE11 engine (set to IE11 mode in HKCU), so modern sites may look off; switch to WebView2 if that matters
                 WebMode();
-                var web = new WebBrowser { Width = 320, Height = 240 };
+                web = new WebBrowser { Width = 320, Height = 240 };
                 string a = Spec.Arg ?? "";
                 try { if (a.Length > 0) web.Navigate(File.Exists(a) ? new Uri(Path.GetFullPath(a)) : new Uri(a.Contains("://") ? a : "https://" + a)); } catch (Exception e) { App.Log("web widget: " + e.Message); }
                 var head = T(a.Length > 0 ? Path.GetFileName(a.TrimEnd('/')) : "Web widget", 12, UI.Grey, FontWeights.Normal); head.Margin = new Thickness(2, 0, 0, 6); head.Cursor = Cursors.SizeAll;

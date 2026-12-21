@@ -128,7 +128,8 @@ function grab(it) {
 }
 
 /* the edge lights up as you come near, in the colours of the effect chosen on the PC */
-let runAt = -1e9, glow = 0; const G = $('#glow'), g2 = G.getContext('2d'), HUES = { Rainbow: ['255,110,150', '130,190,255'], Portal: ['224,33,138', '122,31,208'], Volcano: ['255,120,40', '255,60,20'], Goal: ['60,190,90', '255,210,60'] };
+let runAt = -1e9, glow = 0; const G = $('#glow'), g2 = G.getContext('2d'), HUES = { Rainbow: ['255,110,150', '130,190,255'], Portal: ['224,33,138', '122,31,208'], Volcano: ['255,120,40', '255,60,20'], Goal: ['60,190,90', '255,210,60'],
+  Aurora: ['60,245,160', '166,107,255'], Meteor: ['255,154,46', '224,52,43'], Wave: ['35,160,216', '11,60,116'], Plane: ['230,236,247', '120,160,220'], Fetch: ['46,155,87', '217,149,79'], Dig: ['138,90,48', '94,158,58'], Balloons: ['255,92,122', '76,201,255'] };
 function frame(t) {
   requestAnimationFrame(frame);
   const p = (t - runAt) / 1300, near = hold ? clamp(1 - (hold.x - st.zone * .4) / 110) : 0; glow += ((p >= 0 && p < 1 ? 1 - p : near) - glow) * .16;
