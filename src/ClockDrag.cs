@@ -1,0 +1,244 @@
+using System.Collections.Generic;
+using System;
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Shapes;
+
+// Where the desktop pieces sit and how big they are: the clock (with its date), the music template and the
+// word-by-word lyrics. Fractions of the screen plus a size factor, saved in settings, written to layout.js
+// for the wallpaper page. Every new song reuses them.
+static class DeskLayout
+{
+    public static readonly string[] Pieces = { "music", "lyric", "clock" };   // hit-test order: the music template's box is exact, the lyrics' box is wide and mostly empty, so music wins where they overlap
+    static readonly double[] DefX = { 0.05, 0.5, 0.5 }, DefY = { 0.40, 0.70, 0.205 };
+
+    // Base box of each music template in vw (hundredths of the screen width), before the size factor.
+    // Keep in step with STAGE in lively\scene-view.js.
+    public static Size MusicBase(string tpl)
+    {
+        switch (tpl)
+        {
+            case "orbit": return new Size(22, 31);
+            case "vinyl": return new Size(44, 20);
+            case "dots": return new Size(38, 17);
+            case "edge": return new Size(26, 8);
+            case "half": return new Size(50, 32);   // the part of the record you can see
+            case "cascade": return new Size(70, 30);
+            default: return new Size(0, 0);
+        }
+    }
+
+    // Box of each clock template, in units of the clock's size (centred on x, top at y). Keep in step with the page's ck- styles.
+    static Size ClockBase(string style)
+    {
+        switch (style)
+        {
+            case "flip": return new Size(2.2, 1.3);
+            case "analog": return new Size(1.7, 1.95);
+            case "stack": return new Size(1.45, 1.75);
+            case "words": return new Size(1.9, 1.2);
+            case "ring": return new Size(1.75, 1.75);
+            case "neon": return new Size(2.7, 1.2);
+            default: return new Size(2.7, 1.15);   // month
+        }
+    }
+
+    static int Index(string piece) { return Array.IndexOf(Pieces, piece); }
+    // The two whole-scene music templates keep a place of their own, so trying one never moves your other template.
+    static string Key(string p) { return p == "music" && Scene.OwnWords ? Settings.Get("music.tpl", "off") : p; }
+    static double DefaultX(string p) { return p == "music" && Scene.OwnWords ? (Key(p) == "half" ? 0.25 : 0.15) : DefX[Index(p)]; }
+    static double DefaultY(string p) { return p == "music" && Scene.OwnWords ? (Key(p) == "half" ? 0.42 : 0.40) : DefY[Index(p)]; }
+    public static double X(string p) { return Live(p, 0, Settings.Num(Key(p) + ".x", DefaultX(p))); }
+    public static double Y(string p) { return Live(p, 1, Settings.Num(Key(p) + ".y", DefaultY(p))); }
+    public static double S(string p) { return Live(p, 2, Settings.Num(Key(p) + ".s", 1)); }
+
+    // Is the piece on the desktop right now (so it can be grabbed)?
+    public static bool Shown(string p) { return Used(p) && (p == "clock" || Media.HasSession); }
+
+    // Is the piece turned on at all (the layout editor shows it even before a song plays)?
+    public static bool Used(string p)
+    {
+        if (p == "clock") return true;
+        if (p == "music") return Settings.Get("music.tpl", "off") != "off";
+        string sty = Settings.Get("music.style", "off");
+        return sty != "off" && sty != "clock" && !Scene.OwnWords;   // "clock line" lyrics ride under the clock
+    }
+
+    // The piece's box in screen pixels.
+    public static Rect Box(string p, double W, double H)
+    {
+        double x = X(p) * W, y = Y(p) * H, s = S(p);
+        if (p == "clock")
+        {
+            string ck = Settings.Get("clock.style", "glass");
+            if (ck == "glass" || Array.IndexOf(Scene.Clocks, ck) < 0) return ClockRect(X(p), Y(p), s, W, H);
+            var c = ClockBase(ck); double em = 0.125 * W * s;
+            return new Rect(x - c.Width * em / 2, y, c.Width * em, c.Height * em);
+        }
+        if (p == "music") { var b = MusicBase(Settings.Get("music.tpl", "off")); return new Rect(x, y, b.Width / 100 * W * s, b.Height / 100 * W * s); }
+        double lw = 0.64 * W * s, lh = 0.09 * W * s;   // lyric: centred on x, top at y
+        return new Rect(x - lw / 2, y, lw, lh);
+    }
+
+    // the page draws the digits W x 0.125 x s tall with their top at y; the date sits above them
+    public static Rect ClockRect(double fx, double fy, double s, double W, double H)
+    {
+        double x = fx * W, y = fy * H, size = W * 0.125 * s;
+        return new Rect(x - size * 1.15, y - H * 0.075 * s, size * 2.3, H * 0.075 * s + size * 0.9);
+    }
+
+    public static string Hit(double px, double py, double W, double H)
+    {
+        foreach (var p in Pieces) if (Shown(p) && Box(p, W, H).Contains(px, py)) return p;
+        return null;
+    }
+
+    static double[] Clamp(double x, double y, double s) { return new[] { Math.Round(Math.Min(0.97, Math.Max(0.0, x)), 4), Math.Round(Math.Min(0.95, Math.Max(0.0, y)), 4), Math.Round(Math.Min(2.5, Math.Max(0.5, s)), 3) }; }
+
+    public static void Set(string p, double x, double y, double s)
+    {
+        var v = Clamp(x, y, s);
+        Settings.Set(Key(p) + ".x", v[0], Key(p) + ".y", v[1], Key(p) + ".s", v[2]);
+        Write();
+    }
+
+    // While you move or resize a piece, the page is told its newest place directly (no file) and it is saved once, when
+    // you let go. A file per mouse step queued up faster than it was read: the piece trailed for seconds after the mouse.
+    static readonly Dictionary<string, double[]> moving = new Dictionary<string, double[]>();
+    public static bool Moving { get { lock (moving) return moving.Count > 0; } }   // the mouse hook thread reads positions too
+    public static void Preview(string p, double x, double y, double s) { lock (moving) moving[p] = Clamp(x, y, s); Desk.Latest("layout", "window.germuPlace&&germuPlace(" + Js() + ")"); }
+    public static volatile string Held;   // the piece being dragged on the desktop: the page draws a dashed line around it
+    public static void Commit(string p)
+    {
+        double[] v;
+        lock (moving) { if (!moving.TryGetValue(p, out v)) return; moving.Remove(p); }
+        Set(p, v[0], v[1], v[2]);
+    }
+    static double Live(string p, int i, double saved) { double[] v; lock (moving) return moving.TryGetValue(p, out v) ? v[i] : saved; }
+
+    public static void Reset() { foreach (var p in Pieces) Set(p, DefaultX(p), DefaultY(p), 1); }
+
+    static string Js()
+    {
+        var c = CultureInfo.InvariantCulture; string h = Held;
+        var scr = System.Windows.Forms.Screen.PrimaryScreen.Bounds; var b = h == null ? new Rect() : Box(h, scr.Width, scr.Height);
+        Func<string, string> js = p => string.Format(c, "{{ x: {0}, y: {1}, s: {2} }}", X(p), Y(p), S(p));
+        return "{ music: " + js("music") + ", lyric: " + js("lyric") + ", clock: " + js("clock") + ", editing: " + (LayoutEditor.IsOpen || Moving ? "true" : "false")
+            + (h == null ? "" : string.Format(c, ", held: [{0:0.####}, {1:0.####}, {2:0.####}, {3:0.####}]", b.X / scr.Width, b.Y / scr.Height, b.Width / scr.Width, b.Height / scr.Height)) + " }";
+    }
+
+    // The file is what the page reads when it starts; a page that is already open is told directly.
+    public static void Write()
+    {
+        string js = Js();
+        try { File.WriteAllText(System.IO.Path.Combine(Wallpaper.Live, "layout.js"), "window.GERMU_LAYOUT = " + js + ";"); }
+        catch (IOException) { }   // the page is reading it; the next change writes again
+        Desk.Latest("layout", "window.germuPlace&&germuPlace(" + js + ")");
+    }
+}
+
+// Hold a desktop piece and drag it; Ctrl + scroll over it to resize. The page is behind the icons and gets no mouse,
+// so Germu watches the mouse (on its own thread, so a busy Germu window never delays the mouse; the hook itself only
+// reads numbers). While you drag, the piece follows the mouse (with a dashed outline) and it is saved when you let go.
+static class ClockDrag
+{
+    delegate IntPtr Proc(int n, IntPtr w, IntPtr l);
+    [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] struct MSLL { public POINT pt; public uint data, flags, time; public IntPtr extra; }
+    [StructLayout(LayoutKind.Sequential)] struct MSG { public IntPtr h; public uint msg; public IntPtr w, l; public uint time; public POINT pt; }
+    [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int id, Proc p, IntPtr mod, uint thread);
+    [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int n, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern int GetMessage(out MSG m, IntPtr h, uint a, uint b);
+    [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string n);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+
+    const int WH_MOUSE_LL = 14, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_MOUSEWHEEL = 0x20A;
+    static readonly Proc proc = Hook;   // kept alive: the hook calls it for as long as Germu runs
+    static bool down, live; static POINT start; static string piece; static double x0, y0;
+
+    public static void Start()
+    {
+        DeskLayout.Write();
+        var t = new Thread(() =>
+        {
+            if (SetWindowsHookEx(WH_MOUSE_LL, proc, GetModuleHandle(null), 0) == IntPtr.Zero) { App.Log("desktop drag hook failed"); return; }
+            MSG m; while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0) { }
+        }) { IsBackground = true, Name = "desk-drag" };
+        t.Start();
+    }
+
+    static string Class(IntPtr h) { var sb = new StringBuilder(64); GetClassName(h, sb, 64); return sb.ToString(); }
+    static bool IsDesktop(string c) { return c == "WorkerW" || c == "Progman"; }
+
+    // A press on the bare desktop makes the desktop the active window (a press on an app makes that app active),
+    // so by the time the cursor has moved a few pixels this says where the press landed.
+    static bool DesktopActive() { return IsDesktop(Class(GetForegroundWindow())); }
+    // The wheel doesn't move focus, so for Ctrl + scroll ask what is under the cursor instead.
+    static bool DesktopUnder(POINT p) { return IsDesktop(Class(GetAncestor(WindowFromPoint(p), 2))); }
+
+    static IntPtr Hook(int n, IntPtr w, IntPtr l)
+    {
+        if (n >= 0 && Settings.Enabled)
+        {
+            int msg = (int)w;
+            var m = (MSLL)Marshal.PtrToStructure(l, typeof(MSLL));
+            var p = m.pt;
+            var b = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+            if (msg == WM_LBUTTONDOWN && !LayoutEditor.IsOpen)
+            {
+                piece = DeskLayout.Hit(p.X, p.Y, b.Width, b.Height);
+                down = piece != null; live = false; start = p;
+                if (down) { x0 = DeskLayout.X(piece); y0 = DeskLayout.Y(piece); }
+            }
+            else if (msg == WM_MOUSEMOVE && down)
+            {
+                int dx = p.X - start.X, dy = p.Y - start.Y;
+                if (!live && dx * dx + dy * dy > 36) { if (!DesktopActive()) { down = false; return CallNextHookEx(IntPtr.Zero, n, w, l); } live = true; DeskLayout.Held = piece; }   // a click is not a drag
+                if (live) DeskLayout.Preview(piece, x0 + (double)dx / b.Width, y0 + (double)dy / b.Height, DeskLayout.S(piece));   // the piece itself follows the mouse, straight from here: a busy Germu window can't hold it up
+            }
+            else if (msg == WM_LBUTTONUP && down)
+            {
+                down = false;
+                if (live) { string pc = piece; double fx = x0 + (double)(p.X - start.X) / b.Width, fy = y0 + (double)(p.Y - start.Y) / b.Height; App.UI.BeginInvoke(new Action(() => Drop(pc, fx, fy))); }
+            }
+            else if (msg == WM_MOUSEWHEEL && (GetAsyncKeyState(0x11) & 0x8000) != 0 && !LayoutEditor.IsOpen && DesktopUnder(p))
+            {
+                string pc = DeskLayout.Hit(p.X, p.Y, b.Width, b.Height);
+                if (pc != null)
+                {
+                    int delta = (short)(m.data >> 16);
+                    App.UI.BeginInvoke(new Action(() => Resize(pc, delta > 0 ? 1.08 : 1 / 1.08)));
+                    return (IntPtr)1;   // handled: otherwise Windows would also resize the desktop icons
+                }
+            }
+        }
+        return CallNextHookEx(IntPtr.Zero, n, w, l);
+    }
+
+    static void Drop(string p, double fx, double fy)
+    {
+        DeskLayout.Held = null;
+        DeskLayout.Preview(p, fx, fy, DeskLayout.S(p)); DeskLayout.Commit(p);
+    }
+
+    // Ctrl + scroll: each notch shows at once; saved 0.6 s after the last one
+    static readonly System.Windows.Threading.DispatcherTimer settle = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+    static string resized;
+    static void Resize(string p, double f)
+    {
+        if (resized != null && resized != p) DeskLayout.Commit(resized);
+        resized = p;
+        DeskLayout.Preview(p, DeskLayout.X(p), DeskLayout.Y(p), DeskLayout.S(p) * f);
+        settle.Stop(); settle.Tick -= Settle; settle.Tick += Settle; settle.Start();
+    }
+    static void Settle(object s, EventArgs e) { settle.Stop(); if (resized != null) DeskLayout.Commit(resized); resized = null; }
+}

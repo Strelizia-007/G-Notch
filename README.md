@@ -1,1 +1,88 @@
-# GermuNotch
+<h1 align="center">
+  <img src="docs/images/logo.png" alt="" width="112"><br>
+  G-Notch
+</h1>
+
+<p align="center">A free notch, dock and living desktop for Windows 11.</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/version-1.6-FFD60A" alt="Version 1.6">
+  <img src="https://img.shields.io/badge/Windows-11-0A84FF" alt="Windows 11">
+  <img src="https://img.shields.io/badge/channel-beta-FF9F0A" alt="Beta">
+</p>
+
+<p align="center">
+  <a href="docs/getting-started.md">Install</a> &nbsp;|&nbsp;
+  <a href="docs/README.md">Documentation</a> &nbsp;|&nbsp;
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+![Music and lyrics settings](docs/images/settings-music.png)
+
+---
+
+## Features
+
+- **Notch in two styles.** Classic with Germu the dog, or Minimal, which springs between pages for music, timer, quick settings, notifications, calls and your phone.
+- **Liquid glass dock.** The glass swells and lights up under your cursor, and windows minimize into their icons.
+- **Music on the desktop.** Six scenes that move with the real sound, and lyrics word by word in eight styles.
+- **Phone sharing.** Throw photos from an iPhone or Android to your PC with an effect on both screens, or use the phone as a remote.
+- **Liked songs.** See and change the like of the song that is playing.
+- **Living wallpaper.** Daily photo, live video or your photo as moving text, with eight clocks.
+- **Reminders and daily tasks.** Your own, with a focus timer and a water goal.
+- **One colour.** Pick it on a wheel and everything follows, or let the wallpaper decide.
+
+## Installation
+
+1. Download this repository (**Code**, then **Download ZIP**) and unpack it.
+2. Run `GermuNotch.exe`.
+
+You need Windows 11, 64-bit. There is no installer. See [Getting started](docs/getting-started.md) for updates and removal.
+
+> [!IMPORTANT]
+> `beta` is the test branch: new features land here first and can have rough edges.
+
+## Usage
+
+| Do this | To |
+|---|---|
+| Rest the cursor on the notch | Open it |
+| Press **Alt+Space** | Open Control Center |
+| Click the G-Notch icon | Open the settings |
+| Drag the clock, music or lyrics on the desktop | Move them; **Ctrl + scroll** resizes |
+
+## Documentation
+
+| Page | About |
+|---|---|
+| [Getting started](docs/getting-started.md) | From download to a running notch in a minute. |
+| [The notch](docs/notch.md) | One island at the top of the screen, in two styles. |
+| [The dock](docs/dock.md) | An app bar of liquid glass, at the bottom, left or right. |
+| [Wallpaper and clock](docs/desktop.md) | What is behind your icons: a photo, a video or text art, with a clock on top. |
+| [Music and lyrics](docs/music-and-lyrics.md) | Scenes on the desktop that move with the real sound, and words as they are sung. |
+| [Phone sharing](docs/phone-sharing.md) | Throw photos and files from an iPhone or Android to your PC, or use the phone as a remote. |
+| [Control Center and panels](docs/control-center.md) | Quick switches, tasks, timers, clipboard, shelf and tools. |
+| [Focus, water and reminders](docs/focus-and-reminders.md) | Your own reminders and daily tasks, a focus timer and a water goal. |
+| [Settings](docs/settings.md) | One window that follows Windows' light or dark mode and your colour. |
+| [Privacy](docs/privacy.md) | What leaves your PC, what stays, and who can reach it. |
+| [How it works](docs/how-it-works.md) | The parts of the program and how they stay light. |
+| [Building from source](docs/building.md) | One script, no SDK. |
+| [Troubleshooting](docs/troubleshooting.md) | Common problems and what to do. |
+
+## Building from source
+
+```powershell
+.\build.ps1
+```
+
+It uses the C# compiler that ships with Windows. More in [Building from source](docs/building.md).
+
+## Contributing
+
+Open an issue with what you did, what you expected and what happened. For a change, branch from `beta`, run the self-test, and add a line to the [changelog](CHANGELOG.md).
+
+## Acknowledgments
+
+- [Microsoft Edge WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2), © Microsoft Corporation. Its two DLLs are included under [its own licence](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3595.46/License).
+- [LRCLIB](https://lrclib.net) for lyrics, [Open-Meteo](https://open-meteo.com) for weather, [Wikimedia Commons](https://commons.wikimedia.org) for videos.
+- [boring.notch](https://github.com/TheBoredTeam/boring.notch) and [MewNotch](https://github.com/monuk7735/mew-notch), whose READMEs were the model for this one. No code is shared.

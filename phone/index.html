@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>G-Notch</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#0b0b10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root { --ink: #fff; --on: #111; --ease: cubic-bezier(.2,.9,.25,1); color-scheme: dark; font-family: -apple-system, "SF Pro Display", Roboto, system-ui, sans-serif; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0b10; color: #f3f3f5; user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
+body::before { content: ''; position: fixed; inset: 0; background: radial-gradient(80% 50% at 100% 0, color-mix(in srgb, var(--ink) 26%, transparent), transparent 70%), radial-gradient(70% 45% at 0 100%, color-mix(in srgb, var(--ink) 14%, transparent), transparent 70%); }
+main { position: fixed; inset: 0; display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 14px); }
+header { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; } h1 { font-size: 26px; margin: 0 auto 0 4px; letter-spacing: -.02em; }
+.seg { display: flex; background: #ffffff14; border-radius: 99px; padding: 3px; } button { font: 600 15px inherit; font-family: inherit; color: inherit; background: none; border: 0; border-radius: 99px; padding: 9px 16px; }
+.seg button.on { background: #ffffff26; } button.big { background: var(--ink); color: var(--on); padding: 15px 20px; font-size: 16px; } button:active { transform: scale(.96); } button:disabled { opacity: .45; }
+section { flex: 1; min-height: 0; display: none; flex-direction: column; gap: 12px; } section.on { display: flex; }
+.hint { color: #a1a1aa; font-size: 14px; line-height: 1.45; margin: 0 4px; }
+#grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; align-content: start; touch-action: pan-y; }
+#grid .it { position: relative; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: #ffffff14; display: grid; place-items: center; font-size: 12px; text-align: center; padding: 0; animation: in .4s var(--ease) backwards; } @keyframes in { from { opacity: 0; transform: scale(.8); } }
+#grid img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; } #grid .n { padding: 8px; word-break: break-word; opacity: .8; }
+#grid .it.sent::after { content: '✓'; position: absolute; right: 7px; top: 7px; width: 22px; height: 22px; line-height: 22px; border-radius: 50%; background: var(--ink); color: var(--on); font-weight: 800; }
+#grid .bar { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 4px; border-radius: 9px; background: #0008; overflow: hidden; } #grid .bar i { display: block; height: 100%; width: 0; background: #fff; }
+.fly { position: fixed; z-index: 9; border-radius: 16px; box-shadow: 0 16px 40px #000a; overflow: hidden; pointer-events: none; } .fly img { width: 100%; height: 100%; object-fit: cover; }
+#glow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 8; }
+.empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; } .empty svg { width: 74px; opacity: .8; }
+.card { background: #ffffff12; border: 1px solid #ffffff14; border-radius: 22px; padding: 14px; }
+.song { display: flex; gap: 14px; align-items: center; } .song img { width: 66px; height: 66px; border-radius: 15px; object-fit: cover; background: #ffffff1c; } .song div { min-width: 0; } .song b, .song span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .song b { font-size: 17px; } .song span { color: #a1a1aa; font-size: 14px; margin-top: 3px; }
+.ctl { display: flex; justify-content: center; align-items: center; gap: 26px; margin: 10px 0 6px; } .ctl button { padding: 10px; } .ctl svg { width: 30px; height: 30px; fill: currentColor; display: block; } .ctl .pp svg { width: 42px; height: 42px; }
+input[type=range] { width: 100%; accent-color: var(--ink); height: 30px; }
+#pad { flex: 1; min-height: 120px; display: grid; place-items: center; color: #ffffff55; touch-action: none; font-size: 14px; }
+.keys { display: flex; gap: 8px; } .keys input { flex: 1; min-width: 0; font: 16px inherit; font-family: inherit; color: inherit; background: #ffffff14; border: 0; border-radius: 16px; padding: 13px 15px; outline: none; } .keys button { background: #ffffff14; padding: 12px 15px; }
+#toast { position: fixed; left: 50%; bottom: 100px; transform: translate(-50%, 20px); background: #000c; padding: 11px 18px; border-radius: 99px; font-size: 14px; opacity: 0; transition: .3s var(--ease); pointer-events: none; z-index: 20; white-space: nowrap; } #toast.on { opacity: 1; transform: translate(-50%, 0); }
+</style></head><body>
+<main>
+  <header><h1>G-Notch</h1><div class="seg"><button id="tSend" class="on">Send</button><button id="tRem">Remote</button></div></header>
+  <section id="send" class="on">
+    <div class="empty" id="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/></svg><p class="hint">Pick photos, videos or files.<br>Then drag one to the left edge to throw it to your PC.</p></div>
+    <div id="grid" style="display:none"></div>
+    <p class="hint" id="say" style="display:none">Drag one to the left edge, or tap Send all.</p>
+    <div style="display:flex;gap:10px"><button class="big" id="pick" style="flex:1">Choose</button><button class="big" id="all" style="flex:1;display:none">Send all</button></div>
+    <input type="file" id="file" multiple hidden accept="image/*,video/*,audio/*,.pdf,.txt,.docx,.xlsx,.pptx,.csv,.zip">
+  </section>
+  <section id="rem">
+    <p class="hint" id="off">The remote is off. On your PC, open G-Notch, then Phone sharing, and turn on "Use my phone as a remote".</p>
+    <div id="ron" style="display:none;flex:1;min-height:0;flex-direction:column;gap:12px">
+      <div class="card"><div class="song"><img id="art" alt=""><div><b id="tt">Nothing playing</b><span id="ar"></span></div></div>
+        <div class="ctl"><button data-do="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button><button class="pp" data-do="play" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path id="pp" d="M8 5v14l11-7z"/></svg></button><button data-do="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button></div>
+        <input type="range" id="vol" min="0" max="1" step=".02" aria-label="Volume"></div>
+      <div class="card" id="pad">Move with one finger, scroll with two, tap to click</div>
+      <div class="keys"><input id="type" placeholder="Type on your PC" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"><button id="ent">Enter</button><button id="esc">Esc</button></div>
+    </div>
+  </section>
+</main>
+<canvas id="glow"></canvas><div id="toast"></div>
+<script>
+const $ = s => document.querySelector(s), clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+let st = { zone: 60, fx: 'Rainbow' }, tab = 'send', items = [];
+const say = s => { const t = $('#toast'); t.textContent = s; t.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => t.classList.remove('on'), 2200); };
+const post = (what, body) => fetch(what, { method: 'POST', body: body || '' });
+
+function show(t) { tab = t; for (const [b, s] of [['#tSend', '#send'], ['#tRem', '#rem']]) { const on = s === '#' + t; $(b).classList.toggle('on', on); $(s).classList.toggle('on', on); } poll(); }
+$('#tSend').onclick = () => show('send'); $('#tRem').onclick = () => show('rem');
+
+/* ---- what the PC is doing ---- */
+let artNow = -1;
+async function poll() {
+  clearTimeout(poll.t);
+  try {
+    st = await (await fetch('state')).json();
+    const h = [1, 3, 5].map(i => parseInt(st.color.substr(i, 2), 16)); document.documentElement.style.setProperty('--ink', st.color);
+    document.documentElement.style.setProperty('--on', .2126 * h[0] + .7152 * h[1] + .0722 * h[2] > 140 ? '#111' : '#fff');
+    $('#off').style.display = st.remote ? 'none' : ''; $('#ron').style.display = st.remote ? 'flex' : 'none';
+    $('#tt').textContent = st.on ? st.title : 'Nothing playing'; $('#ar').textContent = st.on ? st.artist : '';
+    $('#pp').setAttribute('d', st.playing ? 'M7 5h4v14H7zM13 5h4v14h-4z' : 'M8 5v14l11-7z');
+    if (st.art !== artNow) { artNow = st.art; if (st.art) $('#art').src = 'art?' + st.art; else $('#art').removeAttribute('src'); }
+    if (document.activeElement !== $('#vol')) $('#vol').value = st.vol;
+  } catch (e) { say('Not connected to your PC'); }
+  poll.t = setTimeout(poll, document.hidden ? 8000 : tab === 'rem' ? 1000 : 4000);
+}
+document.onvisibilitychange = () => { if (!document.hidden) poll(); };
+
+/* ---- sending ---- */
+$('#pick').onclick = () => $('#file').click();
+$('#file').onchange = e => {
+  for (const f of e.target.files) {
+    const d = document.createElement('div'); d.className = 'it';
+    if (f.type.startsWith('image/')) { const i = new Image(); i.src = URL.createObjectURL(f); d.append(i); } else { const n = document.createElement('div'); n.className = 'n'; n.textContent = f.name; d.append(n); }
+    const it = { f, d, state: '' }; items.push(it); $('#grid').append(d); grab(it);
+  }
+  e.target.value = ''; const any = items.length > 0;
+  $('#empty').style.display = any ? 'none' : ''; $('#grid').style.display = any ? '' : 'none'; $('#say').style.display = $('#all').style.display = any ? '' : 'none'; $('#pick').textContent = 'Add more'; $('#pick').style.background = '#ffffff14'; $('#pick').style.color = 'inherit';
+};
+let line = Promise.resolve(), waiting = 0;
+function send(it) {   // one after another, so a big video never blocks the phone's Wi-Fi with ten uploads at once
+  if (it.state) return; it.state = 'going'; waiting++;
+  const bar = document.createElement('div'); bar.className = 'bar'; bar.innerHTML = '<i></i>'; it.d.append(bar);
+  line = line.then(() => new Promise(done => {
+    const x = new XMLHttpRequest(); waiting--; x.open('POST', 'up?left=' + waiting + '&name=' + encodeURIComponent(it.f.name));
+    x.upload.onprogress = e => bar.firstChild.style.width = e.loaded / e.total * 100 + '%';
+    x.onloadend = () => {
+      bar.remove(); it.state = x.status === 200 ? 'sent' : ''; it.d.classList.toggle('sent', x.status === 200);
+      if (x.status !== 200) say({ 415: "Your PC doesn't take this kind of file", 413: 'Too big (4 GB at most)', 422: 'Blocked by Microsoft Defender', 507: 'Your PC is almost full' }[x.status] || "Couldn't send it"); else if (!waiting) say('On your PC');
+      done();
+    };
+    x.send(it.f);
+  }));
+}
+function launch(it) { runAt = performance.now(); if (navigator.vibrate) navigator.vibrate(18); post('begin'); send(it); }
+$('#all').onclick = () => { const left = items.filter(i => !i.state); if (!left.length) return say('All sent'); runAt = performance.now(); post('begin'); left.forEach(send); };
+
+/* drag to the left edge; a mostly vertical move scrolls the grid instead */
+let hold = null;
+function grab(it) {
+  let x0, y0, id = null;
+  it.d.onpointerdown = e => { x0 = e.clientX; y0 = e.clientY; id = e.pointerId; };
+  it.d.onpointermove = e => {
+    if (id === null || it.state) return;
+    const dx = e.clientX - x0, dy = e.clientY - y0;
+    if (!hold && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+      it.d.setPointerCapture(id); const r = it.d.getBoundingClientRect(), c = document.createElement('div'); c.className = 'fly'; c.style.width = c.style.height = r.width * 1.1 + 'px'; const im = it.d.querySelector('img'); if (im) c.append(im.cloneNode()); else c.style.background = '#444'; document.body.append(c); it.d.style.opacity = .25; hold = { c, r: r.width * .55 };
+    }
+    if (hold) { hold.x = e.clientX; hold.c.style.left = e.clientX - hold.r + 'px'; hold.c.style.top = e.clientY - hold.r + 'px'; }
+  };
+  it.d.onpointerup = it.d.onpointercancel = e => {
+    id = null; it.d.style.opacity = ''; if (!hold) return; const h = hold; hold = null;
+    if (e.type === 'pointerup' && h.x < st.zone) { h.c.animate([{}, { transform: 'translateX(-190px) scale(.6)' }], { duration: 240, easing: 'ease-in' }).onfinish = () => h.c.remove(); launch(it); }
+    else h.c.animate([{}, { opacity: 0, transform: 'scale(.6)' }], 180).onfinish = () => h.c.remove();
+  };
+}
+
+/* the edge lights up as you come near, in the colours of the effect chosen on the PC */
+let runAt = -1e9, glow = 0; const G = $('#glow'), g2 = G.getContext('2d'), HUES = { Rainbow: ['255,110,150', '130,190,255'], Portal: ['224,33,138', '122,31,208'], Volcano: ['255,120,40', '255,60,20'], Goal: ['60,190,90', '255,210,60'] };
+function frame(t) {
+  requestAnimationFrame(frame);
+  const p = (t - runAt) / 1300, near = hold ? clamp(1 - (hold.x - st.zone * .4) / 110) : 0; glow += ((p >= 0 && p < 1 ? 1 - p : near) - glow) * .16;
+  if (glow < .01) { if (G.width) G.width = 0; return; }
+  const w = innerWidth, h = innerHeight; if (G.width !== w) { G.width = w; G.height = h; }
+  const c = HUES[st.fx] || HUES.Rainbow; g2.clearRect(0, 0, w, h); const g = g2.createRadialGradient(0, h / 2, 0, 0, h / 2, h * .5); g.addColorStop(0, 'rgba(' + c[0] + ',' + glow + ')'); g.addColorStop(.5, 'rgba(' + c[1] + ',' + glow * .5 + ')'); g.addColorStop(1, 'rgba(' + c[1] + ',0)'); g2.fillStyle = g; g2.fillRect(0, 0, w, h);
+}
+requestAnimationFrame(frame);
+
+/* ---- remote ---- */
+document.querySelectorAll('[data-do]').forEach(b => b.onclick = () => { post('do', b.dataset.do); setTimeout(poll, 350); });
+let volDue = 0; $('#vol').oninput = e => { clearTimeout(volDue); volDue = setTimeout(() => post('do', 'vol ' + e.target.value), 60); }; $('#vol').onchange = e => e.target.blur();
+/* the trackpad adds up movement and sends it when the message before has arrived, so it can never fall behind */
+let mx = 0, my = 0, sy = 0, busy = false; const fingers = new Map(); let moved = 0, downAt = 0, most = 0;
+async function flush() {
+  if (busy) return; busy = true;
+  try { while (Math.abs(mx) >= 1 || Math.abs(my) >= 1 || Math.abs(sy) >= 1) { const x = Math.trunc(mx), y = Math.trunc(my), s = Math.trunc(sy); mx -= x; my -= y; sy -= s; if (x || y) await post('do', 'move ' + x + ' ' + y); if (s) await post('do', 'scroll ' + s); } } catch (e) { mx = my = sy = 0; }
+  busy = false;
+}
+const pad = $('#pad');
+pad.onpointerdown = e => { pad.setPointerCapture(e.pointerId); if (!fingers.size) { moved = 0; downAt = performance.now(); most = 0; } fingers.set(e.pointerId, [e.clientX, e.clientY]); most = Math.max(most, fingers.size); };
+pad.onpointermove = e => { const f = fingers.get(e.pointerId); if (!f) return; const dx = e.clientX - f[0], dy = e.clientY - f[1]; f[0] = e.clientX; f[1] = e.clientY; moved += Math.abs(dx) + Math.abs(dy); if (fingers.size > 1) sy += dy * 2.4; else { const k = 1.3 + Math.min(2.2, Math.hypot(dx, dy) / 9); mx += dx * k; my += dy * k; } flush(); };
+pad.onpointerup = pad.onpointercancel = e => { fingers.delete(e.pointerId); if (!fingers.size && moved < 9 && performance.now() - downAt < 280) post('do', most > 1 ? 'rclick' : 'click'); };
+const ty = $('#type'); let was = '', typing = Promise.resolve();   // letters go in order, one message after another
+ty.oninput = () => {
+  const v = ty.value; let k = 0; while (k < was.length && k < v.length && was[k] === v[k]) k++;
+  const gone = was.length - k, more = v.slice(k); was = v;
+  typing = typing.then(async () => { for (let i = 0; i < gone; i++) await post('do', 'key Backspace'); if (more) await post('do', 'text ' + more); }).catch(() => {});
+};
+const key = k => typing = typing.then(() => post('do', 'key ' + k)).catch(() => {});
+$('#ent').onclick = () => { key('Enter'); ty.value = was = ''; }; $('#esc').onclick = () => key('Escape'); ty.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#ent').click(); } else if (e.key === 'Backspace' && !ty.value) key('Backspace'); };
+poll();
+</script></body></html>

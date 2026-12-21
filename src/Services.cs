@@ -1,0 +1,190 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Management;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using WF = System.Windows.Forms;
+
+// One hidden window that receives hotkeys and clipboard updates for the whole app.
+static class Services
+{
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
+    [DllImport("user32.dll")] static extern bool AddClipboardFormatListener(IntPtr h);
+    const int WM_HOTKEY = 0x312, WM_CLIPBOARDUPDATE = 0x31D;
+    const uint MOD_ALT = 1, MOD_CONTROL = 2, MOD_SHIFT = 4, MOD_NOREPEAT = 0x4000;
+
+    static HwndSource src;
+
+    public static void Start()
+    {
+        src = new HwndSource(new HwndSourceParameters("GermuServices") { Width = 0, Height = 0, WindowStyle = 0 });
+        src.AddHook(Hook);
+        AddClipboardFormatListener(src.Handle);
+        ApplyHotkeys();
+        Settings.Changed += ApplyHotkeys;
+        Osd.Start();
+        VolumeKeys.Start();
+    }
+
+    static void ApplyHotkeys()
+    {
+        UnregisterHotKey(src.Handle, 1); UnregisterHotKey(src.Handle, 2);
+        if (!Settings.Hotkeys || !Settings.Enabled) return;
+        if (!RegisterHotKey(src.Handle, 1, MOD_ALT | MOD_NOREPEAT, 0x20)) App.Log("Alt+Space is taken by another app");            // Control Center
+        if (!RegisterHotKey(src.Handle, 2, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, 0x4D)) App.Log("Ctrl+Alt+Shift+M is taken by another app"); // mic mute (Ctrl+Alt+M was already taken on this PC)
+    }
+
+    static IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
+    {
+        if (msg == WM_HOTKEY)
+        {
+            if ((int)w == 1) App.ShowControlCenter();
+            if ((int)w == 2) Mic.Toggle();
+            handled = true;
+        }
+        if (msg == WM_CLIPBOARDUPDATE) ClipHistory.Capture();
+        return IntPtr.Zero;
+    }
+}
+
+// Volume keys are handled here instead of by Windows, so only the notch shows (Windows' own pop-up never appears).
+// Low-level hook: if Germu ever stalls, Windows passes the key through after its hook timeout, so keys keep working.
+static class VolumeKeys
+{
+    delegate IntPtr Proc(int code, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int id, Proc p, IntPtr mod, uint thread);
+    [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr w, IntPtr l);
+    [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string name);
+    const int WH_KEYBOARD_LL = 13, WM_KEYDOWN = 0x100, WM_SYSKEYDOWN = 0x104;
+    const int VK_MUTE = 0xAD, VK_DOWN = 0xAE, VK_UP = 0xAF;
+    static readonly Proc proc = Hook;   // kept in a field so the GC never frees the callback
+    static IntPtr hook;
+
+    public static void Start() { hook = SetWindowsHookEx(WH_KEYBOARD_LL, proc, GetModuleHandle(null), 0); if (hook == IntPtr.Zero) App.Log("volume key hook failed"); }
+
+    static IntPtr Hook(int code, IntPtr w, IntPtr l)
+    {
+        if (code >= 0 && Settings.Osd && Settings.Enabled)
+        {
+            int vk = Marshal.ReadInt32(l);
+            if (vk == VK_MUTE || vk == VK_DOWN || vk == VK_UP)
+            {
+                if ((int)w == WM_KEYDOWN || (int)w == WM_SYSKEYDOWN)
+                    App.UI.BeginInvoke(new Action(() => Press(vk)));   // do the audio call after the hook returns
+                return (IntPtr)1;   // swallow down and up
+            }
+        }
+        return CallNextHookEx(hook, code, w, l);
+    }
+
+    // Same 2% step Windows uses; the volume listener in Osd shows the result in the notch.
+    public static void Press(int vk)
+    {
+        try
+        {
+            if (vk == VK_MUTE) Audio.Muted = !Audio.Muted;
+            else Audio.Volume = Math.Round(Audio.Volume * 50 + (vk == VK_UP ? 1 : -1)) / 50;
+        }
+        catch (Exception e) { App.Log("volume key: " + e.Message); }
+    }
+}
+
+// Clipboard history, kept in memory only (gone when Germu quits).
+static class ClipHistory
+{
+    public class Entry { public string Text; public BitmapSource Image; public DateTime At; }
+    public static readonly List<Entry> Items = new List<Entry>();
+    public static bool Ignore;   // set while Germu itself copies, so a re-copy doesn't duplicate
+
+    public static void Capture()
+    {
+        if (Ignore) return;
+        try
+        {
+            Entry e = null;
+            if (Clipboard.ContainsText()) { string t = Clipboard.GetText(); if (t.Trim().Length > 0) e = new Entry { Text = t }; }
+            else if (Clipboard.ContainsImage()) { var img = Clipboard.GetImage(); if (img != null) { img.Freeze(); e = new Entry { Image = img }; } }
+            if (e == null) return;
+            e.At = DateTime.Now;
+            if (e.Text != null) Items.RemoveAll(x => x.Text == e.Text);
+            Items.Insert(0, e);
+            if (Items.Count > 30) Items.RemoveAt(Items.Count - 1);
+        }
+        catch (Exception) { }   // clipboard busy in another app: skip this one
+    }
+
+    public static void Restore(Entry e)
+    {
+        Ignore = true;
+        try { if (e.Text != null) Clipboard.SetText(e.Text); else Clipboard.SetImage(e.Image); }
+        catch (Exception) { }
+        finally { Ignore = false; }
+        Items.Remove(e); Items.Insert(0, e);
+    }
+}
+
+// Default microphone mute (Ctrl+Alt+Shift+M). Same Core Audio interface as volume, capture side.
+static class Mic
+{
+    public static bool Muted { get { return Audio.CaptureMuted; } }
+    public static void Toggle()
+    {
+        bool m = !Audio.CaptureMuted;
+        Audio.CaptureMuted = m;
+        Osd.Show(m ? "\uF781" : "\uE720", m ? "Microphone off" : "Microphone on", -1);
+    }
+}
+
+// Volume / brightness / battery moments shown in the notch instead of a separate pop-up.
+static class Osd
+{
+    public static event Action<string, string, double> Shown;   // glyph, label, level 0..1 (-1 = none)
+    static double lastVol = -1; static bool lastMute; static bool lastPlugged; static bool lowWarned;
+    static readonly DispatcherTimer poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+
+    public static void Show(string glyph, string label, double level) { if (Shown != null) Shown(glyph, label, level); }
+
+    public static void Start()
+    {
+        lastPlugged = WF.SystemInformation.PowerStatus.PowerLineStatus == WF.PowerLineStatus.Online;
+        Audio.Changed += VolumeChanged;
+        Audio.WatchDefault();
+        poll.Tick += (s, e) => { Audio.WatchDefault(); Battery(); }; poll.Start();
+        try
+        {
+            var w = new ManagementEventWatcher(new ManagementScope(@"root\WMI"), new EventQuery("SELECT * FROM WmiMonitorBrightnessEvent"));
+            w.EventArrived += (s, e) =>
+            {
+                int b = Convert.ToInt32(e.NewEvent["Brightness"]);
+                App.UI.BeginInvoke(new Action(() => { if (Settings.Osd) Show("\uE706", "Brightness", b / 100.0); }));
+            };
+            w.Start();
+        }
+        catch (Exception) { }   // desktop monitor without WMI brightness
+    }
+
+    static void VolumeChanged()
+    {
+        double v; bool m;
+        try { v = Math.Round(Audio.Volume, 2); m = Audio.Muted; } catch (Exception) { return; }
+        if (lastVol >= 0 && (v != lastVol || m != lastMute) && Settings.Osd)
+            Show(m ? "\uE74F" : v < 0.34 ? "\uE993" : v < 0.67 ? "\uE994" : "\uE995", m ? "Muted" : "Volume", m ? 0 : v);
+        lastVol = v; lastMute = m;
+    }
+
+    static void Battery()
+    {
+        var ps = WF.SystemInformation.PowerStatus;
+        if (ps.BatteryChargeStatus.HasFlag(WF.BatteryChargeStatus.NoSystemBattery)) return;
+        bool plugged = ps.PowerLineStatus == WF.PowerLineStatus.Online;
+        int pct = (int)Math.Round(ps.BatteryLifePercent * 100);
+        if (plugged != lastPlugged) { Show(plugged ? "\uEBB5" : "\uEBA7", (plugged ? "Charging · " : "On battery · ") + pct + "%", ps.BatteryLifePercent); lastPlugged = plugged; }
+        if (!plugged && pct <= 15 && !lowWarned) { lowWarned = true; Show("\uEBA0", "Low battery · " + pct + "%", ps.BatteryLifePercent); System.Media.SystemSounds.Exclamation.Play(); }
+        if (plugged || pct > 20) lowWarned = false;
+    }
+}

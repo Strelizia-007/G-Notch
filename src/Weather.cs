@@ -1,0 +1,97 @@
+﻿using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using Windows.Devices.Geolocation;
+
+// Open-Meteo (free, no key). Location: Windows location if allowed, else the city of your IP (ipwho.is).
+static class Weather
+{
+    public static double Temp = double.NaN, Max, Min;
+    public static int Code;
+    public static string City = "";
+    public static List<Tuple<DateTime, int, double, double>> Days = new List<Tuple<DateTime, int, double, double>>();
+    public static event Action Changed;
+    static DateTime fetched = DateTime.MinValue;
+    static bool busy;
+
+    public static string Summary()
+    {
+        if (double.IsNaN(Temp)) return "";
+        return Describe(Code) + " " + Math.Round(Temp) + "°" + (City.Length > 0 ? " · " + City : "");
+    }
+
+    public static void RefreshIfOld()
+    {
+        if (busy || DateTime.Now - fetched < TimeSpan.FromMinutes(30)) return;
+        busy = true;
+        Fetch().ContinueWith(t => { busy = false; if (t.Exception != null) App.Log("weather failed: " + t.Exception.InnerException.Message); });
+    }
+
+    static async Task Fetch()
+    {
+        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+        double lat = double.NaN, lon = double.NaN; string city = "";
+        try
+        {
+            if (await WinRt.Run(Geolocator.RequestAccessAsync()) == GeolocationAccessStatus.Allowed)
+            {
+                var pos = await WinRt.Run(new Geolocator().GetGeopositionAsync(TimeSpan.FromHours(1), TimeSpan.FromSeconds(10)));
+                lat = pos.Coordinate.Point.Position.Latitude; lon = pos.Coordinate.Point.Position.Longitude;
+            }
+        }
+        catch (Exception) { }   // location off or timed out: fall back to IP
+        var js = new JavaScriptSerializer();
+        using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) })
+        {
+            if (double.IsNaN(lat) || City.Length == 0)
+            {
+                var ip = js.Deserialize<Dictionary<string, object>>(await http.GetStringAsync("https://ipwho.is/?fields=city,latitude,longitude"));
+                city = ip.ContainsKey("city") ? (string)ip["city"] : "";
+                if (double.IsNaN(lat)) { lat = Convert.ToDouble(ip["latitude"]); lon = Convert.ToDouble(ip["longitude"]); }
+            }
+            string url = string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "https://api.open-meteo.com/v1/forecast?latitude={0:F2}&longitude={1:F2}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=5", lat, lon);
+            var w = js.Deserialize<Dictionary<string, object>>(await http.GetStringAsync(url));
+            var cur = (Dictionary<string, object>)w["current"];
+            var daily = (Dictionary<string, object>)w["daily"];
+            var days = new List<Tuple<DateTime, int, double, double>>();
+            var t = (ArrayList)daily["time"]; var c = (ArrayList)daily["weather_code"]; var hi = (ArrayList)daily["temperature_2m_max"]; var lo = (ArrayList)daily["temperature_2m_min"];
+            for (int i = 0; i < t.Count; i++) days.Add(Tuple.Create(DateTime.Parse((string)t[i]), Convert.ToInt32(c[i]), Convert.ToDouble(hi[i]), Convert.ToDouble(lo[i])));
+            App.UI.BeginInvoke(new Action(() =>
+            {
+                Temp = Convert.ToDouble(cur["temperature_2m"]); Code = Convert.ToInt32(cur["weather_code"]);
+                if (city.Length > 0) City = city;
+                Days = days; if (days.Count > 0) { Max = days[0].Item3; Min = days[0].Item4; }
+                fetched = DateTime.Now;
+                if (Changed != null) Changed();
+            }));
+        }
+    }
+
+    // WMO weather codes, as Open-Meteo returns them.
+    public static string Describe(int c)
+    {
+        if (c == 0) return "Clear";
+        if (c <= 2) return "Partly cloudy";
+        if (c == 3) return "Cloudy";
+        if (c <= 48) return "Fog";
+        if (c <= 57) return "Drizzle";
+        if (c <= 67) return "Rain";
+        if (c <= 77) return "Snow";
+        if (c <= 82) return "Showers";
+        return "Thunderstorm";
+    }
+
+    public static string Icon(int c)
+    {
+        if (c == 0) return "\uE706";        // sun (brightness glyph)
+        if (c <= 3) return "\uE753";        // cloud
+        if (c <= 48) return "\uE753";
+        if (c <= 82) return "\uE753";       // shortcut: the icon font has no rain glyph, so rain shows a cloud (the text says "Rain")
+        return "\uE945";                    // lightning
+    }
+}

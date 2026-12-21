@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "G-Notch helper",
+  "version": "1.0",
+  "description": "Shows in the G-Notch notch whether the song that is playing is in your liked songs. Talks only to G-Notch on this PC.",
+  "host_permissions": ["http://127.0.0.1:47617/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://open.spotify.com/*", "https://music.youtube.com/*", "https://music.apple.com/*", "https://soundcloud.com/*"],
+      "js": ["player.js"]
+    }
+  ]
+}

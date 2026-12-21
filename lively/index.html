@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #6f9fd0; }
+  body { background: center / cover no-repeat; font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; color: var(--accent); transition: background-image .8s; }
+  #date { position: absolute; top: 14vh; left: 50%; transform: translateX(-50%); white-space: nowrap; text-align: center; font-size: 2vw; font-weight: 600; letter-spacing: .03em;
+          opacity: .92; text-shadow: 0 1px 2px rgba(0,0,0,.18), 0 4px 22px rgba(0,20,50,.3); }
+  #glass { position: absolute; }
+  /* Clock templates: 1em = the clock's size (12.5vw at size 1), centred on its x, top at its y. Keep the boxes in step with DeskLayout.ClockBase */
+  #clock { position: absolute; transform: translateX(-50%); display: none; white-space: nowrap; line-height: 1; text-align: center; font-weight: 700; text-shadow: 0 .02em .12em rgba(0,0,0,.45); }
+  #clock b { display: block; line-height: 1; }
+  #clock .d { font-size: .15em; font-weight: 600; letter-spacing: .02em; margin-top: .9em; opacity: .92; }
+  #clock.ck-flip .cards { display: flex; gap: .1em; justify-content: center; }
+  #clock.ck-flip .cards b { position: relative; width: 1.02em; height: .98em; line-height: .96em; border-radius: .12em; overflow: hidden; background: linear-gradient(#2b2b31 0 50%, #1c1c21 50%); box-shadow: 0 .04em .14em rgba(0,0,0,.45), inset 0 .008em 0 rgba(255,255,255,.18); text-shadow: none; font-size: 1em; }
+  #clock.ck-flip .cards b span { display: block; line-height: 1.22; font-size: .78em; font-variant-numeric: tabular-nums; }
+  #clock.ck-flip .cards b::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: .012em; background: rgba(0,0,0,.75); }
+  #clock svg { display: block; margin: 0 auto; overflow: visible; }
+  #clock.ck-stack { display: none; } #clock.ck-stack .n { font-size: 1.02em; font-weight: 900; line-height: .84; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+  #clock.ck-stack .m { color: var(--accent); } #clock.ck-stack .row { display: flex; align-items: center; justify-content: center; gap: .1em; }
+  #clock.ck-stack .side { writing-mode: vertical-rl; transform: rotate(180deg); font-size: .115em; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; opacity: .9; }
+  #clock.ck-words { text-align: left; } #clock.ck-words p { margin: 0; font-size: .36em; line-height: 1.12; font-weight: 300; } #clock.ck-words p b { line-height: 1.12; font-weight: 800; color: var(--accent); }
+  #clock.ck-words .d { margin-top: 1em; }
+  #clock.ck-ring { position: absolute; } #clock.ck-ring .in { position: absolute; left: 0; right: 0; top: .54em; } #clock.ck-ring .in b { font-size: .5em; font-weight: 600; } #clock.ck-ring .in .d { font-size: .105em; margin-top: .7em; }
+  #clock.ck-neon b { font-weight: 800; letter-spacing: .01em; color: transparent; -webkit-text-stroke: .016em #fff; text-shadow: 0 0 .06em var(--accent), 0 0 .2em var(--accent); }
+  #clock.ck-neon .d { letter-spacing: .42em; margin-right: -.42em; text-transform: uppercase; font-size: .12em; margin-top: .6em; }
+  #clock.ck-month .card { display: flex; gap: .16em; align-items: center; padding: .13em .17em; border-radius: .16em; background: rgba(16,16,22,.62); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); text-shadow: none; }
+  #clock.ck-month .l { text-align: left; } #clock.ck-month .l b { font-size: .56em; font-weight: 700; } #clock.ck-month .l .d { font-size: .115em; margin-top: .5em; }
+  #clock.ck-month table { border-collapse: collapse; font-size: .078em; font-weight: 500; } #clock.ck-month td, #clock.ck-month th { width: 2em; height: 1.75em; padding: 0; text-align: center; } #clock.ck-month th { opacity: .55; font-weight: 600; } #clock.ck-month td.t { background: var(--accent); color: var(--on); border-radius: 1em; font-weight: 800; }
+  /* --accent: the one colour of the clock, music and lyrics (white until you pick one in Appearance); --on: black or white, readable on it */
+  :root { --accent: #fff; --on: #111; }
+  #vid, #ascii, #fx { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+  /* Edge glow: a small canvas stretched over the screen (the stretching makes it soft); drawn by edgeFrame in scene-view.js */
+  #edge { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none; }
+
+  /* Music templates live in a "stage" that sits where you put it (layout.js) and scales by your size */
+  :root { --mx: .05; --my: .4; --ms: 1; --lx: .5; --ly: .7; --ls: 1; }
+  #music { position: absolute; inset: 0; pointer-events: none; transition: opacity .6s; opacity: 0; }
+  #music .stage { position: absolute; left: calc(var(--mx) * 100vw); top: calc(var(--my) * 100vh); transform: scale(var(--ms)); transform-origin: 0 0; }
+  #music .meta { position: absolute; display: flex; flex-direction: column; gap: .35vw; text-shadow: 0 2px 14px rgba(0,0,0,.45); }
+  #music .meta b { font-size: 1.7vw; font-weight: 700; } #music .meta span { font-size: 1.05vw; opacity: .8; }
+  #music .prog { width: 18vw; height: 4px; border-radius: 2px; background: rgba(255,255,255,.22); margin-top: .5vw; overflow: hidden; }
+  #music .prog i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 2px; }
+  #music img.art { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #music .spin { animation: spin 20s linear infinite; animation-play-state: paused; }
+  body.playing #music .spin { animation-play-state: running; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Orbit: the cover turns inside a ring of beat bars, with two rings and their moons circling the other way */
+  [data-tpl=orbit] #music .orb { position: absolute; left: 4.5vw; top: 4.5vw; width: 13vw; height: 13vw; border-radius: 50%; overflow: hidden; animation-duration: 16s; background: var(--accent); }   /* the colour shows when a song has no cover */
+  [data-tpl=orbit] #music .ring { position: absolute; border-radius: 50%; border: 1px dashed rgba(255,255,255,.35); }
+  [data-tpl=orbit] #music .ring i { position: absolute; left: 50%; top: -.45vw; width: .9vw; height: .9vw; margin-left: -.45vw; border-radius: 50%; background: var(--accent); box-shadow: 0 0 14px 4px var(--accent); }
+  [data-tpl=orbit] #music .r1 { left: 1.2vw; top: 1.2vw; width: 19.6vw; height: 19.6vw; animation-duration: 9s; animation-direction: reverse; }
+  [data-tpl=orbit] #music .r2 { left: -.6vw; top: -.6vw; width: 23.2vw; height: 23.2vw; border-style: dotted; animation-duration: 23s; }
+  [data-tpl=orbit] #music .r2 i { background: var(--accent); box-shadow: 0 0 14px 4px var(--accent); width: .6vw; height: .6vw; margin-left: -.3vw; top: -.3vw; }
+  [data-tpl=orbit] #music .rays { position: absolute; left: 2.3vw; top: 2.3vw; width: 17.4vw; height: 17.4vw; }
+  [data-tpl=orbit] #music .glow { position: absolute; left: 4.5vw; top: 4.5vw; width: 13vw; height: 13vw; border-radius: 50%; box-shadow: 0 0 90px 14px var(--accent), 0 0 140px 26px var(--accent); will-change: opacity; }
+  [data-tpl=orbit] #music .meta { left: 0; top: 24vw; width: 22vw; align-items: center; text-align: center; }
+  [data-tpl=orbit] #music .prog { width: 17vw; }
+
+  /* Vinyl: a record turning slowly (one turn every 6 s) with the cover as its label; the tone arm swings on while playing */
+  [data-tpl=vinyl] #music .disc { position: absolute; left: 0; top: 0; width: 20vw; height: 20vw; border-radius: 50%; animation-duration: 6s;
+      background: radial-gradient(circle, transparent 0 30%, rgba(255,255,255,.07) 30.5% 31%, transparent 31.5%), repeating-radial-gradient(circle, #101012 0 .18vw, #1b1b1f .18vw .36vw);
+      box-shadow: 0 10px 40px rgba(0,0,0,.55); display: grid; place-items: center; }
+  [data-tpl=vinyl] #music .disc img { width: 38%; height: 38%; border-radius: 50%; border: .3vw solid #0c0c0c; }
+  [data-tpl=vinyl] #music .disc b { position: absolute; width: 1vw; height: 1vw; border-radius: 50%; background: #0c0c0c; box-shadow: inset 0 0 0 .2vw #2a2a2e; }
+  [data-tpl=vinyl] #music .disc u { position: absolute; left: 50%; top: 4%; width: .35vw; height: 3vw; background: rgba(255,255,255,.18); border-radius: .2vw; }   /* a light scratch, so the turning is visible */
+  [data-tpl=vinyl] #music .shine { position: absolute; left: 0; top: 0; width: 20vw; height: 20vw; border-radius: 50%; pointer-events: none;
+      background: conic-gradient(from 20deg, transparent 0 8%, rgba(255,255,255,.14) 12%, transparent 18% 58%, rgba(255,255,255,.1) 62%, transparent 68%); }
+  [data-tpl=vinyl] #music .arm { position: absolute; left: 21vw; top: -.6vw; width: 1.4vw; height: 13vw; transform-origin: 50% .7vw; transform: rotate(-3deg); transition: transform 1.2s cubic-bezier(.3,1.3,.5,1); }
+  [data-tpl=vinyl] #music .arm::before { content: ''; position: absolute; left: .2vw; top: 0; width: 1vw; height: 1vw; border-radius: 50%; background: #d9d9de; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+  [data-tpl=vinyl] #music .arm::after { content: ''; position: absolute; left: .55vw; top: .6vw; width: .3vw; height: 11.6vw; background: linear-gradient(#e6e6ea, #a8a8b0); border-radius: .2vw; box-shadow: 0 0 0 .05vw rgba(0,0,0,.3), -.1vw 1.4vw 0 -.02vw transparent; }
+  [data-tpl=vinyl] #music .arm i { position: absolute; left: .1vw; bottom: -.8vw; width: 1.2vw; height: 1.6vw; border-radius: .25vw; background: #c9c9cf; }
+  body.playing[data-tpl=vinyl] #music .arm { transform: rotate(22deg); }   /* rests beside the record when paused, swings onto the grooves when playing */
+  [data-tpl=vinyl] #music .meta { left: 24vw; top: 50%; transform: translateY(-50%); }
+
+  /* Microdots: the cover as dots that breathe in a ripple from the centre and fly together for each new song */
+  [data-tpl=dots] #music .dots { position: absolute; left: 0; top: 0; width: 17vw; height: 17vw; filter: drop-shadow(0 6px 26px rgba(0,0,0,.35)); }
+  [data-tpl=dots] #music .meta { left: 19.5vw; top: 50%; transform: translateY(-50%); }
+  [data-tpl=edge] #music .meta { left: 0; top: 0; }
+
+  /* Half record: a huge record rising from below, its cover turning, the sung words sliced open above it */
+  [data-tpl=half] #music .rec { --hit: 0; position: absolute; left: 0; top: 11vw; width: 50vw; height: 50vw; border-radius: 50%; background: repeating-radial-gradient(circle, #0a0a10 0 3px, #15131d 3px 5px); box-shadow: 0 0 90px rgba(0,0,0,.8); }
+  [data-tpl=half] #music .rec::before { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 5vw .4vw var(--accent); opacity: calc(.12 + .5 * var(--hit)); }
+  [data-tpl=half] #music .sheen { position: absolute; inset: 0; border-radius: 50%; animation: sway 6s ease-in-out infinite alternate; background: conic-gradient(from 20deg, transparent 0 6%, color-mix(in srgb, var(--accent) 42%, transparent) 11%, transparent 17% 50%, color-mix(in srgb, var(--accent) 20%, transparent) 58%, transparent 65%); }
+  @keyframes sway { from { transform: rotate(-14deg); } to { transform: rotate(22deg); } }
+  [data-tpl=half] #music .rim { position: absolute; inset: -3%; border-radius: 50%; border: 2px dotted var(--accent); opacity: .7; animation-duration: 26s; }
+  [data-tpl=half] #music .lab { position: absolute; inset: 31%; border-radius: 50%; overflow: hidden; animation-duration: 7s; background: var(--accent); box-shadow: 0 0 0 .4vw rgba(0,0,0,.5); }
+  [data-tpl=half] #music .lab i { position: absolute; inset: 47%; border-radius: 50%; background: #0a0a10; }
+  [data-tpl=half] #music .ws { position: absolute; left: -15vw; right: -15vw; top: 0; height: 10vw; display: flex; justify-content: center; align-items: center; gap: .26em; font-size: 5.4vw; white-space: nowrap; }
+  [data-tpl=half] #music .ws.out { transition: .28s; opacity: 0; filter: blur(14px); transform: translateY(-14px) scale(1.05); }
+  #music .sl { position: relative; display: inline-block; line-height: 1.1; color: transparent; -webkit-text-stroke: .025em var(--accent); animation: slin .5s cubic-bezier(.2,.9,.25,1) backwards; } #music .sl.b { font-weight: 900; text-transform: uppercase; } #music .sl.s { font: italic 400 .8em Georgia, serif; -webkit-text-stroke-width: .012em; }
+  #music .sl u { position: absolute; inset: 0; text-decoration: none; color: var(--accent); -webkit-text-stroke: 0; animation: slice .75s cubic-bezier(.7,0,.2,1) forwards; }
+  @keyframes slin { from { opacity: 0; filter: blur(12px); transform: translateX(.6em) skewX(-16deg); } }
+  @keyframes slice { 0% { clip-path: polygon(0 0,0 0,0 100%,0 100%,34% 0,34% 0,24% 100%,24% 100%,68% 0,68% 0,58% 100%,58% 100%); } 55% { clip-path: polygon(0 0,18% 0,8% 100%,0 100%,34% 0,48% 0,38% 100%,24% 100%,68% 0,86% 0,76% 100%,58% 100%); } 100% { clip-path: polygon(0 0,36% 0,26% 100%,0 100%,34% 0,70% 0,60% 100%,24% 100%,68% 0,100% 0,100% 100%,58% 100%); } }
+  /* Cascade: each sung word lands large in front while the ones before it fall back; the cover, out of focus, fills the screen */
+  #music .cbg { position: absolute; left: -10%; top: -10%; width: 120%; height: 120%; animation: drift 18s linear infinite alternate; } #music .dust { position: absolute; inset: 0; width: 100%; height: 100%; }
+  @keyframes drift { from { transform: rotate(-3deg) scale(1.08); } to { transform: rotate(4deg) scale(1.2) translateX(3%); } }
+  #music .cw b { position: absolute; left: 50%; top: 78%; font-weight: 800; font-size: 8vw; line-height: 1; letter-spacing: -.04em; white-space: nowrap; will-change: transform; text-shadow: 0 0 .4em color-mix(in srgb, var(--accent) 35%, transparent); }
+
+  /* Word-by-word lyrics: placed by layout.js (centre x, top y, size); every style keeps that spot */
+  #lyric { position: absolute; left: calc(var(--lx) * 100vw); top: calc(var(--ly) * 100vh); transform: translateX(-50%) scale(var(--ls)); transform-origin: 50% 0; width: 64vw; text-align: center; font-size: 2.3vw; font-weight: 700; pointer-events: none;
+      transition: opacity .4s; opacity: 0; text-shadow: 0 2px 18px rgba(0,0,0,.5); line-height: 1.35; }
+  #lyric .w { display: inline-block; transition: opacity .25s, transform .3s cubic-bezier(.2,1.6,.4,1), color .25s, font-size .3s ease-out; }
+body.moving #lyric .w, body.moving #music * { transition: none !important; }   /* arranging the desktop: follow the mouse, no easing */
+  #lyric.sty-kinetic .w { margin: 0 .05em; opacity: 0; transform: translateY(.5em) scale(.7); } #lyric.sty-kinetic .w.on { opacity: 1; transform: none; } #lyric.sty-kinetic .w.cur { color: var(--accent); transform: scale(1.14); }
+  #lyric.sty-fisheye .w { opacity: .35; margin: 0 .12em; } #lyric.sty-fisheye .w.on { opacity: .8; } #lyric.sty-fisheye .w.cur { opacity: 1; color: var(--accent); }
+  #lyric.sty-code { font-family: Consolas, "Cascadia Mono", monospace; font-weight: 400; font-size: 1.8vw; text-align: left; width: 50vw; }
+  #lyric.sty-code .prev { opacity: .45; font-size: 1.3vw; margin-bottom: .5vw; } #lyric.sty-code .pr { color: var(--accent); }
+  #lyric .cursor { animation: blink 1s steps(1) infinite; color: var(--accent); } @keyframes blink { 50% { opacity: 0; } }
+  #lyric.sty-chat { display: flex; flex-direction: column; gap: .6vw; width: 34vw; font-size: 1.35vw; font-weight: 500; text-align: left; }
+  #lyric .bub { align-self: flex-start; max-width: 80%; padding: .55vw 1vw; border-radius: 1.2vw 1.2vw 1.2vw .3vw; background: rgba(40,40,48,.78); backdrop-filter: blur(10px); opacity: .7; }
+  #lyric .bub.me { align-self: flex-end; border-radius: 1.2vw 1.2vw .3vw 1.2vw; background: var(--accent); color: var(--on); }
+  #lyric .bub.now { opacity: 1; } #lyric.sty-chat .w { opacity: 0; } #lyric.sty-chat .w.on { opacity: 1; }
+  #lyric.sty-stars { height: 26vh; width: 46vw; font-size: 1.35vw; font-weight: 600; }
+  #lyric svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  #lyric line { stroke: color-mix(in srgb, var(--accent) 55%, transparent); stroke-width: .15; opacity: 0; transition: opacity .5s; } #lyric line.on { opacity: 1; }
+  #lyric .star { position: absolute; transform: translate(-50%, -50%); opacity: 0; white-space: nowrap; padding-top: 1.1vw; }
+  #lyric .star i { position: absolute; left: 50%; top: 0; width: .55vw; height: .55vw; margin-left: -.275vw; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px 3px var(--accent); }
+  #lyric .star.on { opacity: 1; } #lyric .star.cur { color: var(--accent); }
+  #lyric.sty-clock { width: 60vw; font-size: 1.5vw; font-weight: 600; } #lyric.sty-clock .w { display: none; } #lyric.sty-clock .w.on { display: inline-block; opacity: .95; }   /* unsung words take no space, so the line stays centred under the clock */
+  /* Highlighter: a page of the song in serif type; the words being sung get a marker stroke */
+  #lyric.sty-page { width: 56vw; text-align: left; font: 400 1.55vw/1.5 Georgia, "Times New Roman", serif; text-shadow: none; color: color-mix(in srgb, var(--accent) 42%, transparent); }
+  #lyric.sty-page .pg { padding: 1.2vw 1.6vw; border-radius: .8vw; background: rgba(10,10,14,.38); backdrop-filter: blur(14px); }
+  #lyric.sty-page .w { display: inline; color: color-mix(in srgb, var(--accent) 70%, transparent); padding: 0 .08em; border-radius: .15em; transition: background-color .25s, color .25s; }
+  #lyric.sty-page .w.on { background: var(--accent); color: var(--on); font-weight: 700; } #lyric.sty-page .w.cur { box-shadow: 0 .12em 0 var(--accent); }
+  /* Poster: the sung word huge and heavy, the line underneath small */
+  #lyric.sty-poster { width: 70vw; }
+  #lyric.sty-poster .big { font-size: 8vw; font-weight: 900; letter-spacing: -.03em; line-height: 1; color: var(--accent); text-shadow: 0 .06em 0 rgba(0,0,0,.25), 0 0 .5em rgba(0,0,0,.35); }
+  #lyric.sty-poster .big.pop { animation: pop .35s cubic-bezier(.2,1.6,.4,1); } @keyframes pop { from { transform: scale(.6); opacity: .2; } }
+  #lyric.sty-poster .small { font-size: 1.2vw; font-weight: 600; margin-top: .8vw; } #lyric.sty-poster .small .w { opacity: .45; } #lyric.sty-poster .small .w.on { opacity: 1; }
+  [data-tpl=cascade] #clock, [data-tpl=cascade] #glass, [data-tpl=cascade] #date { z-index: 1; }   /* the cover fills the screen, the clock stays on top of it */
+</style>
+<video id="vid" muted playsinline autoplay></video>
+<canvas id="ascii"></canvas><canvas id="fx"></canvas>
+<div id="date"></div>
+<canvas id="glass"></canvas>
+<div id="clock"></div>
+<canvas id="edge" width="384" height="216"></canvas>
+<div id="music"></div>
+<div id="lyric"></div>
+<script>
+// Crystal glass clock: the digits are cut out of a blurred, brightened copy of the wallpaper (frosted glass),
+// with a white rim light, a darker inner edge, a top sheen and a soft drop shadow. Redrawn once a minute and on wallpaper change.
+const canvas = document.getElementById('glass'), ctx = canvas.getContext('2d');
+let photo = null, current = '';
+// Where the clock sits, as fractions of the screen (centre x, top of the digits). Germu sets it when you drag the clock.
+let pos = { x: 0.5, y: 0.205, s: 1 };   // s: size factor (Ctrl + scroll or the layout editor)
+
+// Germu Notch writes version.js with the current photo's file name; re-read it so a new wallpaper shows without restarting Lively.
+function checkWallpaper() {
+  const s = document.createElement('script');
+  s.src = 'version.js?t=' + Date.now();
+  s.onload = () => {
+    if (window.GERMU_WP && window.GERMU_WP !== current) {
+      current = window.GERMU_WP; photo = null; showPhoto();
+    }
+    s.remove();
+  };
+  s.onerror = () => s.remove();
+  document.head.appendChild(s);
+}
+
+// The photo is only decoded while you can see it: behind the live video or the ASCII theme it would hold memory for nothing.
+let shownPhoto = '';
+function showPhoto() {
+  const want = window.GERMU_COVERED ? '' : current;
+  if (want === shownPhoto) return;
+  shownPhoto = want; photo = null;
+  document.body.style.backgroundImage = want ? 'url("' + want + '")' : 'none';
+  document.body.style.backgroundColor = want || !current ? '' : '#05070a';
+  if (!want) { draw(); return; }
+  const img = new Image();
+  img.onload = () => { if (shownPhoto === want) { photo = img; draw(); } };
+  img.src = want;
+}
+// Same cover-fit as the CSS background, so the glass shows exactly what is behind it. ox, oy: where the small clock canvas sits.
+function drawCover(c, img, w, h, ox, oy) {
+  const k = Math.max(w / img.width, h / img.height), iw = img.width * k, ih = img.height * k;
+  c.drawImage(img, (w - iw) / 2 - ox, (h - ih) / 2 - oy, iw, ih);
+}
+
+function layer(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+
+const face = document.getElementById('clock');
+let faceShown = '';
+const hm = now => now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?[AP]M$/i, '');
+
+// Clock in words, to the nearest five minutes: [small words, big words]
+function inWords(h, m) {
+  const N = ['twelve', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven'];
+  const s = Math.floor(m / 5 + 0.5) % 12, hour = N[(h + (m >= 33 ? 1 : 0)) % 12];   // from "twenty-five to" on, the next hour is named
+  if (s === 0) return ["it's", hour, "o'clock"];
+  const part = ['', 'five', 'ten', 'quarter', 'twenty', 'twenty-five', 'half'][s > 6 ? 12 - s : s];
+  return ["it's " + part, (s > 6 ? 'to ' : 'past ') + hour, ''];
+}
+if (inWords(0, 0)[1] !== 'twelve' || inWords(13, 30).join('|') !== "it's half|past one|" || inWords(23, 45)[1] !== 'to twelve' || inWords(9, 58)[1] !== 'ten' || inWords(9, 33)[1] !== 'to ten') console.error('germu: inWords self-check failed');
+
+// The templates (Germu's Wallpaper page); each returns its HTML. "glass" is the crystal clock drawn below.
+const FACES = {
+  flip(n, date) { const [a, b] = hm(n).split(':'); return '<div class="cards"><b><span>' + a + '</span></b><b><span>' + b + '</span></b></div><div class="d">' + date + '</div>'; },
+  analog(n, date) {
+    let t = ''; for (let i = 0; i < 60; i++) t += '<line x1="50" y1="' + (i % 5 ? 6 : 5) + '" x2="50" y2="' + (i % 5 ? 8 : 12) + '" stroke="currentColor" stroke-width="' + (i % 5 ? .5 : 1.4) + '" stroke-linecap="round" opacity="' + (i % 5 ? .5 : 1) + '" transform="rotate(' + i * 6 + ' 50 50)"/>';
+    const s = n.getSeconds(), m = n.getMinutes() + s / 60, h = n.getHours() % 12 + m / 60;
+    const hand = (a, len, w, c, tail) => '<line x1="50" y1="' + (50 + tail) + '" x2="50" y2="' + (50 - len) + '" stroke="' + c + '" stroke-width="' + w + '" stroke-linecap="round" transform="rotate(' + a.toFixed(1) + ' 50 50)"/>';
+    return '<svg viewBox="0 0 100 100" width="1.65em" height="1.65em"><circle cx="50" cy="50" r="48.5" fill="rgba(12,12,18,.5)" stroke="rgba(255,255,255,.3)" stroke-width=".7"/>' + t
+      + hand(h * 30, 24, 3.4, 'currentColor', 0) + hand(m * 6, 36, 2.2, 'currentColor', 0) + hand(s * 6, 40, .8, 'var(--accent)', 8) + '<circle cx="50" cy="50" r="2.4" fill="var(--accent)"/></svg><div class="d">' + date + '</div>';
+  },
+  stack(n, date) { const [a, b] = hm(n).split(':'); return '<div class="row"><div><div class="n">' + a.padStart(2, '0') + '</div><div class="n m">' + b + '</div></div><div class="side">' + date + '</div></div>'; },
+  words(n, date) { const w = inWords(n.getHours(), n.getMinutes()); return '<p>' + w[0] + '</p><p><b>' + w[1] + '</b></p>' + (w[2] ? '<p>' + w[2] + '</p>' : '') + '<div class="d">' + date + '</div>'; },
+  ring(n, date) {
+    const s = n.getSeconds(); let t = '';
+    for (let i = 0; i < 60; i++) t += '<circle cx="50" cy="4" r="' + (i <= s ? 1.7 : .9) + '" fill="' + (i <= s ? 'var(--accent)' : 'currentColor') + '" opacity="' + (i <= s ? 1 : .45) + '" transform="rotate(' + i * 6 + ' 50 50)"/>';
+    return '<svg viewBox="0 0 100 100" width="1.7em" height="1.7em">' + t + '</svg><div class="in"><b>' + hm(n) + '</b><div class="d">' + n.toLocaleDateString(undefined, { weekday: 'long' }) + '<br>' + n.toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) + '</div></div>';
+  },
+  neon(n, date) { return '<b>' + hm(n) + '</b><div class="d">' + date + '</div>'; },
+  month(n, date) {
+    const y = n.getFullYear(), m = n.getMonth(), lead = (new Date(y, m, 1).getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate();
+    let t = '<tr>' + ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => '<th>' + d + '</th>').join('') + '</tr>';
+    for (let c = 0; c < Math.ceil((lead + days) / 7) * 7; c++) { const d = c - lead + 1; t += (c % 7 ? '' : '<tr>') + '<td' + (d === n.getDate() ? ' class="t"' : '') + '>' + (d > 0 && d <= days ? d : '') + '</td>' + (c % 7 === 6 ? '</tr>' : ''); }
+    return '<div class="card"><div class="l"><b>' + hm(n) + '</b><div class="d">' + n.toLocaleDateString(undefined, { weekday: 'long' }) + '<br>' + n.toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) + '</div></div><table>' + t + '</table></div>';
+  }
+};
+const FACE_H = { glass: 1.08, flip: 1.4, analog: 2, stack: 1.8, words: 1.5, ring: 1.8, neon: 1.4, month: 1.2 };   // how far down the "clock line" lyric sits
+const EACH_SECOND = { analog: 1, ring: 1 };
+let clockStyle = 'glass';
+window.setClockStyle = s => { s = FACES[s] ? s : 'glass'; if (s !== clockStyle) { clockStyle = s; faceShown = ''; tick(); } };
+
+// During a drag the glass clock is only moved; its glass is cut again when you let go (cutting it takes longer than a screen refresh).
+function slideClock() {
+  if (clockStyle !== 'glass' || !canvas.width) return false;
+  const dpr = window.devicePixelRatio || 1, size = innerWidth * 0.125 * pos.s * dpr, date = document.getElementById('date');
+  canvas.style.left = Math.round(innerWidth * dpr * pos.x - canvas.width / 2) / dpr + 'px'; canvas.style.top = Math.round(innerHeight * dpr * pos.y - size * 0.2) / dpr + 'px';
+  date.style.left = (pos.x * 100) + 'vw'; date.style.top = ((pos.y - 0.065 * pos.s) * 100) + 'vh';
+  window.GERMU_CLOCKBOX.x = pos.x; window.GERMU_CLOCKBOX.y = pos.y;
+  return true;
+}
+function draw() {
+  const dpr = window.devicePixelRatio || 1, now = new Date();
+  const text = hm(now), dateText = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  const css = innerWidth * 0.125 * pos.s, date = document.getElementById('date');
+  window.GERMU_CLOCKBOX = { x: pos.x, y: pos.y, size: css, h: FACE_H[clockStyle] };   // the "clock line" lyric sits just under the clock
+  const glass = clockStyle === 'glass';
+  canvas.style.display = date.style.display = glass ? 'block' : 'none'; face.style.display = glass ? 'none' : 'block';
+  if (!glass) {
+    if (canvas.width) canvas.width = canvas.height = 0;   // gives its memory back
+    face.style.left = (pos.x * 100) + 'vw'; face.style.top = (pos.y * 100) + 'vh'; face.style.fontSize = css + 'px';
+    const html = FACES[clockStyle](now, dateText);
+    if (html !== faceShown) { faceShown = html; face.className = 'ck-' + clockStyle; face.innerHTML = html; }
+    return;
+  }
+
+  date.textContent = dateText;
+  date.style.left = (pos.x * 100) + 'vw'; date.style.top = ((pos.y - 0.065 * pos.s) * 100) + 'vh'; date.style.fontSize = (2 * pos.s) + 'vw';
+
+  // The canvas only covers the digits and their shadow (it used to be the whole screen, times three)
+  const size = css * dpr, W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
+  const w = Math.ceil(size * 3), h = Math.ceil(size * 1.6), ox = Math.round(W * pos.x - w / 2), oy = Math.round(H * pos.y - size * 0.2);
+  canvas.width = w; canvas.height = h;
+  canvas.style.left = ox / dpr + 'px'; canvas.style.top = oy / dpr + 'px'; canvas.style.width = w / dpr + 'px'; canvas.style.height = h / dpr + 'px';
+  const x = W * pos.x - ox, y = H * pos.y - oy;
+  const font = '700 ' + size + 'px "Segoe UI Variable Display", "Segoe UI", sans-serif';
+  const setText = c => { c.font = font; c.textAlign = 'center'; c.textBaseline = 'top'; };
+
+  // 1. soft shadow only (letters drawn far off-canvas, shadow offset back into place)
+  ctx.save(); setText(ctx);
+  const far = h + size * 2;
+  ctx.shadowColor = 'rgba(0, 15, 40, .32)'; ctx.shadowBlur = size * 0.16; ctx.shadowOffsetY = far + size * 0.05;
+  ctx.fillStyle = '#000'; ctx.fillText(text, x, y - far);
+  ctx.restore();
+
+  const glassInk = window.GERMU_INK || '255,255,255', tone = a => 'rgba(' + glassInk + ',' + a + ')';   // your accent colour, or white
+  // 2. frosted glass fill: blurred, brighter, a little more saturated wallpaper, cut to the letter shapes
+  const g = layer(w, h), gc = g.getContext('2d');
+  if (photo && !window.GERMU_COVERED) { gc.filter = 'blur(' + Math.round(14 * dpr) + 'px) brightness(1.22) saturate(1.35)'; drawCover(gc, photo, W, H, ox, oy); gc.filter = 'none'; }
+  else { gc.fillStyle = tone(.35); gc.fillRect(0, 0, w, h); }
+  const tint = gc.createLinearGradient(0, y, 0, y + size);   // milky tint, stronger at the top like light on glass
+  tint.addColorStop(0, tone(.30)); tint.addColorStop(.55, tone(.10)); tint.addColorStop(1, tone(.16));
+  gc.fillStyle = tint; gc.fillRect(0, 0, w, h);
+  if (glassInk !== '255,255,255') { gc.fillStyle = tone(.3); gc.fillRect(0, 0, w, h); }   // coloured glass needs more colour than white glass to show
+  gc.globalCompositeOperation = 'destination-in'; setText(gc); gc.fillStyle = '#000'; gc.fillText(text, x, y);
+  ctx.drawImage(g, 0, 0);
+
+  // 3. inner edge: thin darker line nudged down-right, gives the letters thickness
+  ctx.save(); setText(ctx);
+  ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(1, size * 0.012);
+  ctx.strokeStyle = 'rgba(0, 20, 50, .18)'; ctx.translate(size * 0.006, size * 0.008); ctx.strokeText(text, x, y);
+  ctx.restore();
+
+  // 4. rim light: bright top-left fading to faint bottom-right, like a cut crystal edge
+  ctx.save(); setText(ctx);
+  const rim = ctx.createLinearGradient(x - size * 1.6, y, x + size * 1.6, y + size);
+  rim.addColorStop(0, tone(.95)); rim.addColorStop(.45, tone(.55)); rim.addColorStop(1, tone(.22));
+  ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(1, size * 0.011); ctx.strokeStyle = rim; ctx.strokeText(text, x, y);
+  ctx.restore();
+
+  // 5. sheen: soft white glint across the upper part of the letters only
+  gc.globalCompositeOperation = 'source-over'; gc.clearRect(0, 0, w, h);
+  const sheen = gc.createLinearGradient(0, y, 0, y + size * 0.55);
+  sheen.addColorStop(0, tone(.28)); sheen.addColorStop(1, 'rgba(255,255,255,0)');
+  gc.fillStyle = sheen; gc.fillRect(0, y, w, size * 0.55);
+  gc.globalCompositeOperation = 'destination-in'; setText(gc); gc.fillStyle = '#000'; gc.fillText(text, x, y);
+  ctx.drawImage(g, 0, 0);
+  g.width = g.height = 0;
+}
+function tick() {
+  if (window.GERMU_RESTING) return;   // starts again when you can see the desktop
+  draw();
+  const now = new Date();
+  clearTimeout(tick.next);
+  tick.next = setTimeout(tick, EACH_SECOND[clockStyle] ? 1000 - now.getMilliseconds() + 20 : 60000 - now.getSeconds() * 1000 - now.getMilliseconds() + 50);
+}
+
+addEventListener('resize', draw);
+document.fonts.load('700 100px "Segoe UI Variable Display"').finally(() => { checkWallpaper(); setInterval(checkWallpaper, 15000); tick(); });
+</script>
+<div id="held" style="display:none;position:fixed;left:0;top:0;border:2px dashed #fff;border-radius:22px;background:rgba(255,255,255,.13);box-sizing:border-box;pointer-events:none;z-index:9"></div>
+<script src="scene-view.js"></script>
