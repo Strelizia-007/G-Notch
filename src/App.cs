@@ -14,7 +14,7 @@ static class App
 {
     static readonly string LogFile = Path.Combine(Wallpaper.Root, "germu.log");
     static readonly string DockOff = Path.Combine(Wallpaper.Root, "dock.off");
-    public const string FullName = "Germu Notch", Name = "G-Notch", Version = "v1.10";   // raise the version with every update, and add it to CHANGELOG.md
+    public const string FullName = "Germu Notch", Name = "G-Notch", Version = "v1.11";   // raise the version with every update, and add it to CHANGELOG.md
     public static Dispatcher UI;
     static WF.NotifyIcon tray;
     static DockBar dock;
@@ -202,7 +202,7 @@ static class App
                 var shows = new System.Windows.Controls.Primitives.UniformGrid { Columns = 6 };   // every phone effect at six moments
                 foreach (var n in PhoneFx.Names) foreach (double at in new[] { .1, .25, .42, .58, .74, .88 }) shows.Children.Add(new System.Windows.Controls.Border { Background = System.Windows.Media.Brushes.SteelBlue, Margin = new Thickness(2), Child = new PhoneFx { Name_ = n, P = at, T = at * 2600, Width = 250, Height = 141 } });
                 Snap(new Window { Content = shows }, 6 * 254, Path.Combine(dir, "effects.png"));
-                foreach (var n in new[] { "Fetch", "Wave" }) for (int f = 0; f < 40; f++)   // two effects as pictures of a film, for the README
+                foreach (var n in new[] { "Fireworks", "Wave" }) for (int f = 0; f < 40; f++)   // two effects as pictures of a film, for the README
                     Snap(new Window { Content = new System.Windows.Controls.Border { Background = new System.Windows.Media.LinearGradientBrush(System.Windows.Media.Color.FromRgb(32, 35, 92), System.Windows.Media.Color.FromRgb(240, 162, 124), 50), Child = new PhoneFx { Name_ = n, P = f / 40.0, T = f * 65, Width = 780, Height = 440 } } }, 780, Path.Combine(dir, "film-" + n + "-" + f.ToString("00") + ".png"));
                 // every dog in every mood: idle, look left, look right, blink, happy, sleep, charge
                 var sheet = new System.Windows.Controls.WrapPanel { Background = System.Windows.Media.Brushes.Black };
@@ -401,6 +401,7 @@ static class SelfTest
         moved8 = Update.Finish(fresh, home, 0); check("update: all or nothing", moved8 == 1 && File.ReadAllText(Path.Combine(home, "a.txt")) == "old");
         check("network speed in words", NetSpeed.Says(2048) == "2 KB/s" && NetSpeed.Says(1572864) == "1.5 MB/s");
         var st8 = new Dictionary<string, Dictionary<string, int>>(); ScreenTime.Add(st8, "d", "a", 5); ScreenTime.Add(st8, "d", "a", 5); check("screen time adds up", st8["d"]["a"] == 10 && ScreenTime.Says(3900) == "1 h 5 min" && ScreenTime.Says(59) == "0 min");
+        check("phone effects: the chosen one exists", PhoneFx.Names.Contains(PhoneFx.Chosen));
         check("phone effects: every one has a group and words", PhoneFx.Groups.SelectMany(g => g.Item2).OrderBy(x => x).SequenceEqual(PhoneFx.Names.OrderBy(x => x)) && PhoneFx.Says.Length == PhoneFx.Names.Length);
         check("fps: 61 pictures in one second", Fps.Rate(61, 0, 10000000) == "60" && Fps.Rate(1, 5, 5) == "\u2013");
         check("stage: only song clips from Spotify and Apple are opened", Stage.ClipAllowed("https://canvaz.scdn.co/a.mp4") && !Stage.ClipAllowed("http://canvaz.scdn.co/a.mp4") && !Stage.ClipAllowed("https://scdn.co.evil.example/a.mp4") && !Stage.ClipAllowed("file:///c:/x.mp4") && !Stage.ClipAllowed(null));

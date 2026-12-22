@@ -2,6 +2,16 @@
 
 All changes to G-Notch, newest first, grouped by date.
 
+## 2026-12-22
+
+### v1.11
+
+#### Added
+- **Phone sharing:** two new effects, Fireworks and Genie.
+
+#### Removed
+- **Phone sharing:** the Fetch and Dig effects.
+
 ## 2026-12-21
 
 ### v1.10

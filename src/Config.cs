@@ -342,7 +342,7 @@ class ConfigWindow : Window
         foreach (var g in PhoneFx.Groups)
         {
             var names = g.Item2; p.Children.Add(Set.Note(g.Item1 == "Germu" ? "With Germu" : g.Item1));
-            Set.Gallery(p, names.Length == 3 ? 3 : 2, names.Select(n => n + ": " + PhoneFx.Says[Array.IndexOf(PhoneFx.Names, n)].ToLowerInvariant()).ToArray(), i => new FxPicture(names[i]), Array.IndexOf(names, Settings.Get("phone.fx", "Rainbow")), i => { Settings.Set("phone.fx", names[i]); PhoneFx.Play(null); Again(); });
+            Set.Gallery(p, names.Length == 3 ? 3 : 2, names.Select(n => n + ": " + PhoneFx.Says[Array.IndexOf(PhoneFx.Names, n)].ToLowerInvariant()).ToArray(), i => new FxPicture(names[i]), Array.IndexOf(names, PhoneFx.Chosen), i => { Settings.Set("phone.fx", names[i]); PhoneFx.Play(null); Again(); });
         }
     }
 

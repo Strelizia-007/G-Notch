@@ -9,7 +9,9 @@ using System.Windows.Media;
 // full-screen show and the little cards in the settings window.
 partial class PhoneFx : FrameworkElement
 {
-    public static readonly string[] Names = { "Rainbow", "Portal", "Volcano", "Goal", "Aurora", "Meteor", "Wave", "Plane", "Fetch", "Dig", "Balloons" }, Says = { "A band of light", "Through the stars", "Into the fire", "Through the posts", "Northern lights", "Out of the sky", "Surfing in", "A loop and in", "She catches it", "Look what she found", "Up, up and in" };
+    public static readonly string[] Names = { "Rainbow", "Portal", "Volcano", "Goal", "Aurora", "Meteor", "Wave", "Plane", "Fireworks", "Genie", "Balloons" }, Says = { "A band of light", "Through the stars", "Into the fire", "Through the posts", "Northern lights", "Out of the sky", "Surfing in", "A loop and in", "A burst of colour", "Out of the lamp", "Up, up and in" };
+    // Fetch and Dig were taken out in v1.11: whoever had one gets its replacement
+    public static string Chosen { get { string n = Settings.Get("phone.fx", "Rainbow"); return n == "Fetch" ? "Fireworks" : n == "Dig" ? "Genie" : n; } }
     const double Long = 2.6;
     public string Name_ = "Rainbow"; public ImageSource Photo; public double P, T;
     protected override void OnRender(DrawingContext c) { if (ActualWidth > 4) { c.PushClip(new RectangleGeometry(new Rect(RenderSize))); Draw(Name_, c, ActualWidth, ActualHeight, P, T, Photo); c.Pop(); } }
@@ -21,7 +23,7 @@ partial class PhoneFx : FrameworkElement
     {
         if (!Settings.Bool("phone.fxon", true) || !SystemParameters.ClientAreaAnimation) return;
         if (win != null) return;   // one at a time: more photos join the show that is running
-        fx = new PhoneFx { Name_ = Settings.Get("phone.fx", "Rainbow"), Photo = photo };
+        fx = new PhoneFx { Name_ = Chosen, Photo = photo };
         win = new Window { Left = 0, Top = 0, Width = SystemParameters.PrimaryScreenWidth, Height = SystemParameters.PrimaryScreenHeight, Content = fx };
         UI.Overlay(win, true); win.SourceInitialized += (s, e) => Native.MakeClickThrough(new WindowInteropHelper(win).Handle);
         began = DateTime.Now; win.Show();
@@ -79,7 +81,7 @@ partial class PhoneFx : FrameworkElement
         double end = 1 - Clamp((p - .92) / .08); c.PushOpacity(end);
         if (name == "Portal") Portal(c, W, H, p, t, pic); else if (name == "Volcano") Volcano(c, W, H, p, t, pic); else if (name == "Goal") Goal(c, W, H, p, t, pic);
         else if (name == "Aurora") Aurora(c, W, H, p, t, pic); else if (name == "Meteor") Meteor(c, W, H, p, t, pic); else if (name == "Wave") Wave(c, W, H, p, t, pic); else if (name == "Plane") Plane(c, W, H, p, t, pic);
-        else if (name == "Fetch") Fetch(c, W, H, p, t, pic); else if (name == "Dig") Dig(c, W, H, p, t, pic); else if (name == "Balloons") Balloons(c, W, H, p, t, pic); else Rainbow(c, W, H, p, t, pic);
+        else if (name == "Fireworks") Fireworks(c, W, H, p, t, pic); else if (name == "Genie") Genie(c, W, H, p, t, pic); else if (name == "Balloons") Balloons(c, W, H, p, t, pic); else Rainbow(c, W, H, p, t, pic);
         c.Pop();
     }
 

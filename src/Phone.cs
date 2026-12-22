@@ -130,7 +130,7 @@ static class Phone
         var art = Media.ArtBytes;
         return new JavaScriptSerializer().Serialize(new Dictionary<string, object> {
             { "on", Media.HasSession }, { "title", Media.Title }, { "artist", Media.Artist }, { "playing", Media.Playing }, { "art", art == null ? 0 : art.Length }, { "vol", vol },
-            { "remote", RemoteOn }, { "fx", Settings.Get("phone.fx", "Rainbow") }, { "zone", Settings.Num("phone.zone", 60) }, { "color", Hex(Theme.Accent) } });
+            { "remote", RemoteOn }, { "fx", PhoneFx.Chosen }, { "zone", Settings.Num("phone.zone", 60) }, { "color", Hex(Theme.Accent) } });
     }
     static string Hex(System.Windows.Media.Color c) { return string.Format("#{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B); }
 

@@ -3,14 +3,14 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Media;
 
-// More arrival effects: Aurora, Meteor, Wave and Plane, and three with Germu in them. Same rules as in PhoneFx.cs:
+// More arrival effects: Aurora, Meteor, Wave, Plane, Fireworks, Genie and Balloons. Same rules as in PhoneFx.cs:
 // everything is drawn from p (0..1 through the move) and t (milliseconds), so any moment can be drawn on its own.
 partial class PhoneFx
 {
     // The groups the settings window shows.
     public static readonly Tuple<string, string[]>[] Groups = {
-        Tuple.Create("Light", new[] { "Rainbow", "Aurora" }), Tuple.Create("Space", new[] { "Portal", "Meteor" }), Tuple.Create("Nature", new[] { "Volcano", "Wave" }),
-        Tuple.Create("Play", new[] { "Goal", "Plane" }), Tuple.Create("Germu", new[] { "Fetch", "Dig", "Balloons" }) };
+        Tuple.Create("Light", new[] { "Rainbow", "Aurora", "Fireworks" }), Tuple.Create("Space", new[] { "Portal", "Meteor" }), Tuple.Create("Nature", new[] { "Volcano", "Wave" }),
+        Tuple.Create("Play", new[] { "Goal", "Plane" }), Tuple.Create("Magic", new[] { "Genie", "Balloons" }) };
 
     static double Ease(double x) { x = Clamp(x); return x * x * (3 - 2 * x); }
     static double Mix(double a, double b, double k) { return a + (b - a) * k; }
@@ -83,50 +83,58 @@ partial class PhoneFx
         c.Pop(); c.Pop(); c.Pop(); Card(c, pic, at.X, at.Y - u * .55, u * 1.15, (p - .02) * 10, turn > 90 || turn < -90 ? (turn - 180) * Math.PI / 180 * .4 : turn * Math.PI / 180 * .4);
     }
 
-    // ---- Germu ----
-    // From the side: s is her height, (x, y) the ground under her middle, way -1 looks left and 1 right. go 0..1: how hard she runs.
-    static void Dog(DrawingContext c, double x, double y, double s, double t, int way, double go, Mood mood)
+    // ---- fireworks: the photo rides the first rocket and bursts open; the rest of the sky answers ----
+    static void Burst(DrawingContext c, double x, double y, double r, double f, uint a, uint b)
     {
-        c.PushTransform(new TranslateTransform(x, y - Math.Abs(Math.Sin(t / 85)) * s * .1 * go)); c.PushTransform(new ScaleTransform(-way, 1));   // drawn looking left
-        double wag = Math.Sin(t / 70) * s * .1; var tail = new StreamGeometry(); using (var g = tail.Open()) { g.BeginFigure(new Point(s * .5, -s * .5), false, false); g.QuadraticBezierTo(new Point(s * .82, -s * .55), new Point(s * .86, -s * .95 + wag), true, true); } tail.Freeze();
-        c.DrawGeometry(null, Round(0x2B1D14, s * .11), tail);
-        for (int i = 0; i < 4; i++) { double a = Math.Sin(t / 62 + (i % 2) * 2.6 + (i / 2) * .9) * .62 * go, lx = (i < 2 ? -.3 : .38) * s + i % 2 * s * .1; c.DrawLine(Round(i % 2 == 0 ? 0xD9954Fu : 0xB97B3Du, s * .12), new Point(lx, -s * .34), new Point(lx + Math.Sin(a) * s * .3, -s * .05 - (1 - Math.Cos(a)) * s * .3)); }
-        c.DrawEllipse(B(0xD9954F), null, new Point(s * .05, -s * .44), s * .53, s * .235); c.DrawEllipse(B(0x2B1D14), null, new Point(s * .14, -s * .54), s * .4, s * .13);
-        c.PushTransform(new ScaleTransform(-way, 1, -s * .42, 0)); c.DrawImage(Mascot.Get("A", mood, 0), new Rect(-s * .92, -s * 1.12, s, s * .825)); c.Pop();
-        c.Pop(); c.Pop();
+        if (f <= 0 || f >= 1) return; double go = Out(f), dim = 1 - f * f, H = r * .5 * f * f;
+        if (f < .3) { var flash = new RadialGradientBrush(C(0xFFFFFF, 1 - f / .3), C(a, 0)); flash.Freeze(); c.DrawEllipse(flash, null, new Point(x, y), r * .8, r * .8); }
+        for (int k = 0; k < 2; k++) for (int i = 0; i < 26; i++)
+        {
+            double an = i * Math.PI / 13 + k * .12, d = r * (k == 0 ? 1 : .6) * go * (.86 + i * 7 % 5 * .05), back = d * (1 - .42 * (1 - f)); double cos = Math.Cos(an), sin = Math.Sin(an);
+            c.DrawLine(Round(k == 0 ? a : b, r * .022 * (1 - f * .6), dim), new Point(x + cos * back, y + sin * back + H * .8), new Point(x + cos * d, y + sin * d + H));
+            c.DrawEllipse(B(0xFFFFFF, dim), null, new Point(x + cos * d, y + sin * d + H), r * .016, r * .016);
+        }
     }
-    static void Heart(DrawingContext c, double x, double y, double s, double a)
+    static void Fireworks(DrawingContext c, double W, double H, double p, double t, ImageSource pic)
     {
-        c.PushTransform(new TranslateTransform(x, y)); c.PushTransform(new ScaleTransform(s, s)); c.DrawGeometry(B(0xFF5C7A, a), null, Geometry.Parse("M0,.9 C-1.4,-.2 -.8,-1.1 0,-.4 C.8,-1.1 1.4,-.2 0,.9 Z")); c.Pop(); c.Pop();
-    }
-
-    // The photo is thrown in, she runs, leaps, catches it and takes it to the notch.
-    static void Fetch(DrawingContext c, double W, double H, double p, double t, ImageSource pic)
-    {
-        double ground = H * .86, s = H * .24, run = Clamp(p / .36), catchX = W * .54, show = Out(p / .15) * (1 - Clamp((p - .9) / .1));
-        c.DrawRectangle(Line(0, H, 0, H * .72, S(0x2E9B57, .8 * show, 0), S(0x2E9B57, 0, 1)), null, new Rect(0, H * .72, W, H * .28));
-        double leap = Clamp((p - .36) / .16), up = Ease((p - .54) / .36), dx = Mix(-W * .12, catchX - W * .05, run), dy = ground - Math.Sin(leap * Math.PI / 2) * H * .22, size = s * (1 - .72 * up);
-        if (up > 0) { dx = Mix(dx, W * .5, up); dy = Mix(dy, H * .02 + size, up) - Math.Sin(up * Math.PI) * H * .05; }
-        c.DrawEllipse(B(0, .22 * show * (1 - up)), null, new Point(Mix(-W * .12, catchX - W * .05, run), ground + H * .01), s * .6 * (1 - leap * .3), H * .012);
-        for (int i = 0; i < 6; i++) { double f = (t / 420 + i / 6.0) % 1; if (run < 1) c.DrawEllipse(B(0xE9DDBE, (1 - f) * .5), null, new Point(dx - s * (.5 + f * .8), ground - f * s * .22), s * .07 * (1 + f), s * .05 * (1 + f)); }
-        Dog(c, dx, dy, size, t, 1, up > 0 ? .5 : leap > 0 ? .3 : 1, leap >= 1 ? Mood.Love : Mood.Happy);
-        double fly = Clamp((p - .06) / .42), mx = dx + size * 1.0, my = dy - size * .5;
-        if (fly < 1) Card(c, pic, Mix(W * 1.08, catchX + s * .72, fly), Mix(H * .3, ground - H * .22 - s * .62, fly) - Math.Sin(fly * Math.PI) * H * .2, H * .15, 1, fly * -5);
-        else Card(c, pic, mx, my, H * .12 * (1 - .6 * up), 1, .12);
-        if (leap >= 1) for (int i = 0; i < 5; i++) { double f = Clamp((p - .5) / .4 - i * .06); if (f > 0) Heart(c, catchX + Math.Sin(i * 2.2 + f * 3) * W * .06, H * (.5 - f * .35), H * .02, 1 - f); }
+        double env = Math.Sin(Math.PI * Clamp(p)), up = Clamp((p - .04) / .34), x = W * .5, y0 = H * .40; Night(c, W, H, .55 * env); Stars(c, W, H, t, env, .7);
+        Func<double, Point> path = z => new Point(x + Math.Sin(z * 5) * W * .03 * (1 - z), Mix(H * 1.12, y0, Out(z)));
+        if (up < 1)
+        {
+            for (int i = 1; i < 26; i++) { double z = up - i * .016; if (z <= 0) break; var s = path(z); c.DrawEllipse(B(i % 3 == 0 ? 0xFFFFFFu : i % 3 == 1 ? 0xFFD76Au : 0xFF8A2Bu, 1 - i / 26.0), null, new Point(s.X + Math.Sin(i * 9 + t / 60) * H * .012 * i / 8, s.Y), H * .009 * (1 - i / 30.0), H * .009 * (1 - i / 30.0)); }
+            var at = path(up); Card(c, pic, at.X, at.Y, H * .11, 1, Math.Sin(t / 70) * .05); return;
+        }
+        double[,] sky = { { .20, .30, .46, .20 }, { .80, .26, .52, .22 }, { .33, .62, .60, .15 }, { .69, .60, .66, .17 }, { .12, .56, .70, .13 }, { .89, .55, .73, .14 } }; uint[] hue = { 0x4CC9FF, 0xFFFFFF, 0xFF5C9A, 0xFFD04A, 0x7BE39A, 0xE8FFB0, 0xB98CFF, 0xFFFFFF, 0xFFB02E, 0xFF5A2B, 0x64D2FF, 0xB98CFF };
+        for (int i = 0; i < 6; i++) Burst(c, W * sky[i, 0], H * sky[i, 1], H * sky[i, 3], (p - sky[i, 2]) / .26, hue[i * 2], hue[i * 2 + 1]);
+        double f = (p - .38) / .4; Burst(c, x, y0, H * .44, f, 0xFFD76A, 0xFF5C9A);
+        double pop = Clamp((p - .38) / .16), big = 1 + .35 * Math.Sin(pop * Math.PI); Card(c, pic, x, y0 + Math.Sin(t / 500) * H * .008, H * Mix(.11, .24, Out(pop)) * (pop < 1 ? big : 1), 1, (1 - Out(pop)) * .5 + Math.Sin(t / 620) * .03);
     }
 
-    // She digs, earth flies, and the photo pops out of the hole.
-    static void Dig(DrawingContext c, double W, double H, double p, double t, ImageSource pic)
+    // ---- a golden lamp: smoke swirls up, and the photo comes out of it ----
+    static void Genie(DrawingContext c, double W, double H, double p, double t, ImageSource pic)
     {
-        double show = Out(p / .16) * (1 - Clamp((p - .9) / .1)), ground = H * (1.12 - .24 * show), s = H * .27, dig = p < .5 ? 1 : 0, hx = W * .43;
-        var hill = new List<Point> { new Point(0, H * 1.02) }; for (int i = 0; i <= 30; i++) { double x = W * i / 30; hill.Add(new Point(x, ground + Math.Sin(i * .7) * H * .008 - Math.Exp(-Math.Pow((x - hx + W * .07) / (W * .045), 2)) * H * .07 * Clamp(p / .4))); } hill.Add(new Point(W, H * 1.02));
-        double pop = Out((p - .46) / .2), away = Ease((p - .72) / .2), px = Mix(hx, W * .5, away), py = Mix(ground - pop * H * .42, H * .02, away);
-        if (pop > 0) Card(c, pic, px, py, H * (.2 - .14 * away), 1, Math.Sin(pop * 6) * .14);
-        c.DrawGeometry(Line(0, ground, 0, H, S(0x5E9E3A, 1, 0), S(0x6B4526, 1, .16), S(0x3E2614, 1, 1)), null, Shape(hill)); c.DrawEllipse(B(0x2A180C), null, new Point(hx, ground + H * .018), W * .035, H * .02);
-        c.PushTransform(new RotateTransform(dig * -9, W * .52, ground)); Dog(c, W * .515, ground + H * .012, s, t, -1, dig * .8, dig > 0 ? Mood.Treat : Mood.Love); c.Pop();
-        if (p < .6) for (int i = 0; i < 30; i++) { double f = (t / 520 + i / 30.0) % 1, a = -.5 - i * 13 % 30 / 30.0 * 1.1, d = H * .42 * f; c.DrawRectangle(B(i % 3 == 0 ? 0x8A5A30u : 0x5C3A1Eu, (1 - f) * show * dig), null, new Rect(hx + Math.Cos(a) * d * 1.5, ground + Math.Sin(a) * d + f * f * H * .28, H * .02 * (1 + i % 2), H * .02)); }
-        if (pop > 0 && away < 1) for (int i = 0; i < 12; i++) { double a = i * .5236, d = H * (.13 + .1 * pop); c.DrawLine(Round(0xFFE08A, H * .005, (1 - away) * pop * .8), new Point(px + Math.Cos(a) * d, py + Math.Sin(a) * d), new Point(px + Math.Cos(a) * d * 1.2, py + Math.Sin(a) * d * 1.2)); }
+        double show = Out(p / .16) * (1 - Clamp((p - .9) / .1)), u = H * .105, lx = W * .60, ly = H * (1.16 - .30 * show), rub = Math.Sin(t / 38) * .035 * Clamp(p / .08) * (1 - Clamp((p - .2) / .06)), rise = Ease((p - .2) / .42);
+        Night(c, W, H, .42 * Math.Sin(Math.PI * Clamp(p))); double sx = lx - u * 1.95, sy = ly - u * .78, tx = W * .5, ty = H * .36;
+        Func<double, Point> way = z => new Point(Mix(sx, tx, Ease(z)) + Math.Sin(z * 5.2 - t / 520) * W * .045 * Math.Sin(z * Math.PI), Mix(sy, ty, z));
+        uint[] fog = { 0x5B2BD6, 0xB14CFF, 0x37C8FF }; double fade = 1 - Clamp((p - .82) / .14);
+        if (rise > 0) for (int k = 0; k < 3; k++)
+        {
+            var l = new List<Point>(); var r = new List<Point>(); int n = 30;
+            for (int i = 0; i <= n; i++) { double z = i / (double)n * rise; var a = way(z); double w = H * (.010 + .19 * z * z * (1 + .25 * Math.Sin(z * 9 - t / 210 + k * 2))) * (1 - k * .24), o = Math.Sin(z * 7 - t / 260 + k * 2.1) * H * .035 * z; l.Add(new Point(a.X - w + o, a.Y)); r.Add(new Point(a.X + w + o, a.Y)); }
+            r.Reverse(); l.AddRange(r); c.DrawGeometry(Line(0, sy, 0, ty - H * .05, S(fog[k], .85 * fade, 0), S(fog[(k + 1) % 3], .55 * fade, .55), S(fog[(k + 2) % 3], 0, 1)), null, Shape(l));
+        }
+        for (int i = 0; i < 34 && rise > 0; i++) { double f = (t / 1500 + i / 34.0) % 1; if (f > rise) continue; var a = way(f); double tw = Math.Abs(Math.Sin(t / 170 + i * 2)), s = H * .0045 * (1 + i % 3); c.DrawEllipse(B(i % 3 == 0 ? 0xFFFFFFu : 0xFFE08Au, tw * fade), null, new Point(a.X + Math.Sin(i * 4.1) * H * .15 * f, a.Y + Math.Cos(i * 2.7) * H * .03), s, s); }
+        double q = Out((p - .30) / .36); if (q > 0)
+        {
+            var a = way(Math.Min(rise, q)); double glow = H * .34 * q; var g = new RadialGradientBrush(C(0xFFE9B0, .55 * q * fade), C(0xB14CFF, 0)); g.Freeze(); c.DrawEllipse(g, null, a, glow, glow);
+            Card(c, pic, a.X, a.Y, H * .24 * q, q * 4, (1 - q) * -2.2 + Math.Sin(t / 520) * .04);
+        }
+        c.PushTransform(new RotateTransform(rub * 180 / Math.PI, lx, ly)); c.PushTransform(new TranslateTransform(lx, ly)); c.PushTransform(new ScaleTransform(u, u));
+        var gold = Line(0, -1.1, 0, .75, S(0xFFF0B0, 1, 0), S(0xFFC23A, 1, .4), S(0xB8690F, 1, 1));
+        c.DrawEllipse(B(0, .35), null, new Point(0, .82), 1.5, .13); c.DrawGeometry(null, new Pen(gold, .17) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, Geometry.Parse("M1.05,-.25 C2.1,-.95 2.2,.45 .95,.22"));
+        c.DrawGeometry(gold, null, Geometry.Parse("M-1.0,.12 C-1.45,.02 -1.55,-.5 -2.05,-.82 L-1.78,-.92 C-1.3,-.68 -1.2,-.42 -.8,-.36 C-.4,-.62 .5,-.62 .95,-.3 C1.35,.05 .95,.5 .3,.58 L.62,.82 L-.62,.82 L-.3,.58 C-.7,.52 -.95,.36 -1.0,.12 Z"));
+        c.DrawGeometry(B(0xC8781A), null, Geometry.Parse("M-.55,-.5 Q0,-.98 .55,-.5 Z")); c.DrawEllipse(B(0xFFE08A), null, new Point(0, -.86), .13, .13); c.DrawGeometry(null, Round(0xFFFFFF, .07, .7), Geometry.Parse("M-.72,-.1 Q-.4,-.36 .1,-.38")); c.DrawEllipse(B(0xE0218A), null, new Point(.1, .08), .15, .15); c.DrawEllipse(B(0xFFFFFF, .7), null, new Point(.06, .03), .045, .045);
+        c.Pop(); c.Pop(); c.Pop();
     }
 
     // Your photo, five balloons, and a passenger.
