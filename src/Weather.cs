@@ -12,7 +12,8 @@ static class Weather
 {
     public static double Temp = double.NaN, Max, Min;
     public static int Code;
-    public static string City = "";
+    public static string City = ""; public static double Lat = double.NaN, Lon, Utc;   // Utc: hours that place's clock is ahead of UTC
+    static string chosen = "";
     public static List<Tuple<DateTime, int, double, double>> Days = new List<Tuple<DateTime, int, double, double>>();
     public static event Action Changed;
     static DateTime fetched = DateTime.MinValue;
@@ -26,15 +27,23 @@ static class Weather
 
     public static void RefreshIfOld()
     {
-        if (busy || DateTime.Now - fetched < TimeSpan.FromMinutes(30)) return;
+        if (double.IsNaN(Lat)) Known(); if (busy || Settings.Get("weather.city", "") == chosen && DateTime.Now - fetched < TimeSpan.FromMinutes(30)) return;
         busy = true;
         Fetch().ContinueWith(t => { busy = false; if (t.Exception != null) App.Log("weather failed: " + t.Exception.InnerException.Message); });
     }
 
+    // the place of last time, so prayer times are there without internet
+    static void Known()
+    {
+        var p = Settings.Get("weather.at", "").Split(' '); double a, b, c; var n = System.Globalization.NumberStyles.Float; var i = System.Globalization.CultureInfo.InvariantCulture;
+        if (p.Length == 3 && double.TryParse(p[0], n, i, out a) && double.TryParse(p[1], n, i, out b) && double.TryParse(p[2], n, i, out c)) { Lat = a; Lon = b; Utc = c; }
+    }
+
     static async Task Fetch()
     {
-        double lat = double.NaN, lon = double.NaN; string city = "";
-        try
+        double lat = double.NaN, lon = double.NaN; string city = "", mine = Settings.Get("weather.city", "");
+        if (mine.Length > 0) using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) }) { var p = await World.Find(http, mine); if (p != null) { lat = p.Lat; lon = p.Lon; city = p.Name; } }
+        if (city.Length == 0) try
         {
             if (await WinRt.Run(Geolocator.RequestAccessAsync()) == GeolocationAccessStatus.Allowed)
             {
@@ -46,7 +55,7 @@ static class Weather
         var js = new JavaScriptSerializer();
         using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) })
         {
-            if (double.IsNaN(lat) || City.Length == 0)
+            if (city.Length == 0 && (double.IsNaN(lat) || City.Length == 0 || chosen != mine))
             {
                 var ip = js.Deserialize<Dictionary<string, object>>(await http.GetStringAsync("https://ipwho.is/?fields=city,latitude,longitude"));
                 city = ip.ContainsKey("city") ? (string)ip["city"] : "";
@@ -63,7 +72,8 @@ static class Weather
             App.UI.BeginInvoke(new Action(() =>
             {
                 Temp = Convert.ToDouble(cur["temperature_2m"]); Code = Convert.ToInt32(cur["weather_code"]);
-                if (city.Length > 0) City = city;
+                if (city.Length > 0) City = city; chosen = mine;
+                Lat = lat; Lon = lon; Utc = Convert.ToDouble(w["utc_offset_seconds"]) / 3600; string at = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:F2} {1:F2} {2}", lat, lon, Utc); if (at != Settings.Get("weather.at", "")) Settings.Set("weather.at", at);
                 Days = days; if (days.Count > 0) { Max = days[0].Item3; Min = days[0].Item4; }
                 fetched = DateTime.Now;
                 if (Changed != null) Changed();

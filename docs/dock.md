@@ -45,3 +45,10 @@ Over full-screen and maximized apps the dock slides away. Rest the cursor on its
 ---
 
 [← The notch](notch.md) &nbsp;|&nbsp; [All pages](README.md) &nbsp;|&nbsp; [Wallpaper and clock →](desktop.md)
+
+## Files, previews and search
+
+- **Drop files on an icon** to open them with that app. Hold them there for half a second and its window comes up, so you can drop them inside.
+- **Right-click a window's preview** to open, minimize, maximize or close it.
+- **Search** is the button next to Start, or **Ctrl+Alt+F**. Use the arrow keys and Enter. "Search the web" opens Google in your browser with your words; nothing is sent before you press it.
+- **Settings > Dock > Start menu** switches between groups and a drawer with every app as a big icon.

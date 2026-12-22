@@ -1,6 +1,11 @@
 // Carries messages between player.js (in the music tab) and G-Notch on this PC, and tells G-Notch once a minute that the helper is here.
 const post = (path, data) => fetch('http://127.0.0.1:47617/' + path, { method: 'POST', body: JSON.stringify(data) }).then(r => r.ok ? r.json() : null).catch(() => null);   // null: G-Notch isn't running
-chrome.runtime.onMessage.addListener((m, sender, reply) => { post(m.to, m.data).then(reply); return true; });
+// YouTube picks a quality for the size of its tab; on the whole desktop that looks soft. Runs in YouTube's own page, where its player is.
+function sharper() { const p = document.getElementById('movie_player'); if (p && p.setPlaybackQualityRange && /^(tiny|small|medium|large|hd720)$/.test(p.getPlaybackQuality())) p.setPlaybackQualityRange('hd1080', 'hd1080'); }
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (m.to === 'quality') { chrome.scripting.executeScript({ target: { tabId: sender.tab.id }, world: 'MAIN', func: sharper }).catch(() => {}); return; }
+  post(m.to, m.data).then(reply); return true;
+});
 
 const me = chrome.runtime.getManifest();
 async function hello() {

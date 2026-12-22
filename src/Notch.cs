@@ -116,6 +116,13 @@ partial class Notch : Window
         pill.MouseLeave += (s, e) => { openTimer.Stop(); if (expanded) collapseTimer.Start(); };
         pill.MouseLeftButtonUp += (s, e) => { openTimer.Stop(); if (NoteShowing) { var it = noteShown; NextNote(true); Notify.Open(it); return; } if (!expanded) Expand(true); };
         shrink.Tick += (s, e) => { shrink.Stop(); if (!expanded) Height = SmallH; };
+        pill.MouseRightButtonUp += (s, e) =>
+        {
+            e.Handled = true; openTimer.Stop(); var at = pill.PointToScreen(new Point(pill.ActualWidth / 2, pill.ActualHeight)); double k = WF.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth; bool off = Settings.Bool("notch.hide", false);
+            Func<string, bool, string> on = (key, def) => Settings.Bool(key, def) ? "\uE73E" : ""; Action<string, bool> flip = (key, def) => Settings.Set(key, !Settings.Bool(key, def)); if (expanded) Expand(false);
+            App.Open(new PopMenu(at.X / k, 52) { Down = true }.Header("Notch").Item(on("notch.thin", false), "Thin over full apps", () => flip("notch.thin", false)).Item(on("notch.fshide", true), "Hide in full screen", () => flip("notch.fshide", true))
+                .Item(off ? "\uE7B3" : "\uED1A", off ? "Show the notch" : "Hide the notch", () => { flip("notch.hide", false); if (!off) Say("germu.hide", "The notch is hidden", "Rest the cursor at the top edge to see it. Right-click it to bring it back."); }).Line().Item("\uE721", "Search", () => App.Open(new SearchPanel())).Item("\uE713", "Settings", App.ShowConfig));
+        };
         openTimer.Tick += (s, e) => { openTimer.Stop(); if (CursorOnPill() && !NoteShowing) Expand(true); };
         Notify.Arrived += it => { notes.Enqueue(it); while (notes.Count > 5) notes.Dequeue(); if (!NoteShowing) NextNote(false); };
         collapseTimer.Tick += (s, e) => { if (CursorOnPill() || DateTime.Now < keepOpenUntil) return; collapseTimer.Stop(); Expand(false); };
@@ -335,7 +342,7 @@ partial class Notch : Window
         noteGlyph.Text = OwnGlyph(it.AppId); nudgeButtons.Visibility = nudge ? Visibility.Visible : Visibility.Collapsed;
         // one line fits the notch; anything longer shows in full in a card at the bottom right, where Windows puts its own
         if (TextWidth(noteTitle) > (mine ? 260 : 420 - ActsWidth(it)) || (it.Body.Length > 0 && TextWidth(noteBody) > 420 - ActsWidth(it))) { NoteCard.Show(it, icon); NextNote(true); return; }
-        noteUntil = DateTime.Now.AddSeconds(nudge || mine || it.Acts.Length > 1 ? 20 : it.Acts.Length > 0 ? 9 : 5);   // a nudge or reminder waits longer: it asks for a tap
+        noteUntil = DateTime.Now.AddSeconds(nudge || mine || it.Acts.Length > 1 ? 20 : (it.Acts.Length > 0 ? 9 : 5) * Settings.Num("note.stay", 1));   // a nudge or reminder waits longer: it asks for a tap
         if (hidden) { hidden = false; Visibility = Visibility.Visible; }
         Layout();
     }
@@ -545,6 +552,10 @@ partial class Notch : Window
         var tb = Toolbar(); Grid.SetRow(tb, 3); g.Children.Add(tb);
     }
 
+    bool thin;   // a line while an app fills the screen
+    // your own music server (Navidrome, Jellyfin...), a click away while nothing plays; null: none, or not a web address
+    internal static Uri Server(string s) { Uri u; return Uri.TryCreate((s ?? "").Trim(), UriKind.Absolute, out u) && (u.Scheme == "http" || u.Scheme == "https") ? u : null; }
+
     void BuildIdle()
     {
         var g = expandedIdle; g.Margin = new Thickness(22, 12, 14, 10);
@@ -552,6 +563,8 @@ partial class Notch : Window
         var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         left.Children.Add(bigDate); left.Children.Add(bigTime); left.Children.Add(status);
         g.Children.Add(left);
+        var mus = Kit.Pill("Open my music", () => { var u = Server(Settings.Get("music.server", "")); if (u != null) { Expand(false); AppId.Launch(u.AbsoluteUri); } }); mus.HorizontalAlignment = HorizontalAlignment.Right; mus.VerticalAlignment = VerticalAlignment.Center; g.Children.Add(mus);
+        Action seen = () => mus.Visibility = Server(Settings.Get("music.server", "")) != null ? Visibility.Visible : Visibility.Collapsed; seen(); Settings.Changed += seen;
         var tb = Toolbar(); Grid.SetRow(tb, 1); g.Children.Add(tb);
     }
 
@@ -698,7 +711,9 @@ partial class Notch : Window
             // over fullscreen apps: hidden, except status moments, notifications, the cursor resting at the top edge, or while open
             if (!atTop) topSince = DateTime.MaxValue; else if (topSince == DateTime.MaxValue) topSince = now;
             bool dwelt = atTop && now - topSince >= TimeSpan.FromSeconds(Settings.RevealDelay);
-            bool fs = Native.ForegroundIsFullscreen() && now >= osdUntil && !NoteShowing && !dwelt && !expanded && !game;
+            bool full = Native.ForegroundIsFullscreen(), slim = Settings.Bool("notch.thin", false) && Native.ForegroundCoversScreen() && !(full && game);
+            if (slim != thin) { thin = slim; Layout(); }
+            bool fs = (Settings.Bool("notch.hide", false) || full && Settings.Bool("notch.fshide", true) && !game) && now >= osdUntil && !NoteShowing && !dwelt && !expanded && !PopMenu.IsOpen;
             if (fs != hidden)
             {
                 hidden = fs; Visibility = fs ? Visibility.Hidden : Visibility.Visible; Layout();
@@ -752,7 +767,7 @@ partial class Notch : Window
         bool showNote = !expanded && !showOsd && !dragOver && NoteShowing;
         bool timer = FocusTimer.Active;   // the countdown stays in sight while music plays (the bars step aside)
         bool lyricMode = !expanded && !showOsd && !showNote && shownLyric.Length > 0;
-        bool minimal = Settings.NotchMinimal && !expanded && !showOsd && !showNote && !lyricMode && !timer && !dragOver;
+        bool minimal = (Settings.NotchMinimal || thin) && !expanded && !showOsd && !showNote && !lyricMode && !timer && !dragOver;
         // what the collapsed pill shows
         bool m = Media.HasSession;
         miniArt.Visibility = m ? Visibility.Visible : Visibility.Collapsed;

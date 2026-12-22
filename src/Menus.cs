@@ -79,6 +79,7 @@ static class WinTools
     public static void StartMenu(double centerX, double bottomY)
     {
         new PopMenu(centerX, bottomY)
+            .Item("\uE721", "Search", () => App.Open(new SearchPanel()))
             .Item("\uE9D9", "Task Manager", TaskManager)
             .Item("\uE713", "Settings", Settings)
             .Item("\uEC50", "File Explorer", Explorer)

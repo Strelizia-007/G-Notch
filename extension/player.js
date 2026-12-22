@@ -48,6 +48,15 @@ const site = SITES[location.hostname];
 const ask = (to, data) => chrome.runtime.sendMessage({ to, data }).catch(() => null);
 
 // ---------- the video, picture only: the sound stays in this tab ----------
+let finer = '';   // the address the higher quality was asked for: once a video, so your own choice in the player stands
+function fine() {
+  if (!/(^|\.)youtube\.com$/.test(location.hostname)) return; const at = new URL(location.href).searchParams.get('v') || location.pathname; if (at === finer) return;
+  finer = at; ask('quality', true);
+}
+// highest H.264 level first: the first in the list often stops at 720p
+const level = c => { const m = /profile-level-id=([0-9a-f]{6})/i.exec(c.sdpFmtpLine || ''); return m ? parseInt(m[1].slice(4), 16) * 2 + (m[1].slice(0, 2) === '64' ? 1 : 0) : 0; };
+// start sharp: left alone, a connection begins at 0.3 Mbit/s and works its way up
+const quick = sdp => sdp.replace(/^(a=fmtp:\d+ (?!apt=).*)$/gm, '$1;x-google-start-bitrate=12000;x-google-min-bitrate=6000;x-google-max-bitrate=20000');
 let live = null;   // { round, v, src, pc, track }
 function stop() { if (!live) return; if (live.pc) live.pc.close(); if (live.track) live.track.stop(); live = null; }
 async function send(v, round) {
@@ -55,7 +64,7 @@ async function send(v, round) {
   try { me.track = v.captureStream().getVideoTracks()[0]; } catch (e) { }   // refused: protected (DRM) videos, and files from another address
   if (!me.track) { if (v.currentSrc.startsWith('https:')) await ask('stream', { url: v.currentSrc }); return; }
   const pc = me.pc = new RTCPeerConnection(), out = pc.addTransceiver(me.track, { direction: 'sendonly' });
-  const all = RTCRtpSender.getCapabilities('video').codecs, h264 = all.filter(c => c.mimeType === 'video/H264');
+  const all = RTCRtpSender.getCapabilities('video').codecs, h264 = all.filter(c => c.mimeType === 'video/H264').sort((a, b) => level(b) - level(a));
   out.setCodecPreferences([...h264, ...all.filter(c => !h264.includes(c))]);   // most graphics cards pack this one themselves
   pc.onconnectionstatechange = () => { if (live === me && pc.connectionState === 'failed') stop(); };
   await pc.setLocalDescription();
@@ -63,8 +72,8 @@ async function send(v, round) {
   const a = await ask('stream', { sdp: pc.localDescription.sdp });
   if (live !== me) return;
   if (!a || !a.sdp) { stop(); return; }
-  await pc.setRemoteDescription({ type: 'answer', sdp: a.sdp });
-  const p = out.sender.getParameters(); p.encodings[0].maxBitrate = 8e6; p.encodings[0].maxFramerate = 30; p.encodings[0].scaleResolutionDownBy = Math.max(1, v.videoHeight / 720);
+  await pc.setRemoteDescription({ type: 'answer', sdp: quick(a.sdp) });
+  const p = out.sender.getParameters(); p.encodings[0].maxBitrate = 20e6; p.encodings[0].maxFramerate = 30; p.encodings[0].scaleResolutionDownBy = Math.max(1, v.videoHeight / 1080);
   p.degradationPreference = 'maintain-resolution'; out.sender.setParameters(p).catch(() => {});
 }
 
@@ -79,7 +88,8 @@ async function tick() {
       if (!r) wait = 15000;   // G-Notch closed: ask again now and then
       if (r && r.press && s.button) s.button.click();
       if (!r || !r.watch || !v) stop();
-      else if (!live || live.round !== r.watch || live.v !== v || live.src !== v.currentSrc || live.track && live.track.readyState === 'ended') send(v, r.watch).catch(stop);
+      else fine();
+      if (r && r.watch && v && (!live || live.round !== r.watch || live.v !== v || live.src !== v.currentSrc || live.track && live.track.readyState === 'ended')) send(v, r.watch).catch(stop);
     } else stop();
   } catch (e) { stop(); }
   setTimeout(tick, wait);

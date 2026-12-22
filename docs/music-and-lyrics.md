@@ -73,3 +73,7 @@ Chrome allows no program to add an extension by itself, so this step is yours, o
 ---
 
 [← Wallpaper and clock](desktop.md) &nbsp;|&nbsp; [All pages](README.md) &nbsp;|&nbsp; [Phone sharing →](phone-sharing.md)
+
+## Video quality on Stage
+
+Videos come in at their own size, up to 1080p. On YouTube the helper asks once per video for 1080p when the tab picked less; your own choice in the player stands after that. A video that only exists in 480p stays 480p. Over a video, Stage keeps to a soft edge in the video's colours that moves with the beat.

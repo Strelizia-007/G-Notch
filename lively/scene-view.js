@@ -138,7 +138,7 @@ function buildTemplate() {
     t === 'vinyl' ? '<div class="disc spin"><u></u><img class="art"><b></b></div><div class="shine"></div><div class="arm"><i></i></div>' + meta :
     t === 'half' ? '<div class="rec"><div class="sheen spin"></div><div class="rim spin"></div><div class="lab spin"><img class="art"><i></i></div></div><div class="ws"></div>' :
     t === 'cascade' ? '<div class="cw"></div>' :
-    t === 'stage' ? '<div class="sbg"><canvas width="384" height="216"></canvas></div><div class="sart"></div><video class="sv" muted playsinline autoplay></video><div class="shade"></div><canvas class="rim" width="960" height="540"></canvas>'
+    t === 'stage' ? '<div class="sbg"><canvas width="384" height="216"></canvas></div><div class="sart"></div><video class="sv" muted playsinline autoplay></video><div class="shade"></div><canvas class="rim" width="640" height="360"></canvas>'
       + '<div class="pl sck" data-p="clock"><span></span><b></b></div><div class="pl say" data-p="words"></div><div class="pl" data-p="list"><div class="glas list"></div></div><div class="pl cov" data-p="cover"></div>'
       + '<div class="pl glas bar" data-p="bar">' + icon('prev', 'prev') + icon('play', 'play') + icon('next', 'next') + '<div class="m"><b class="t"></b><small class="a"></small><div class="sk" data-z="seek"><i><em></em></i></div></div><div class="find" data-z="search">' + icon('find') + '<span>Search music</span></div></div>' :
     t === 'edge' ? meta : '';
@@ -429,13 +429,14 @@ let film = null, clockText = '', playIcon = '';
 function endFilm() {
   if (film && film.pc) film.pc.close();
   film = null; const st = box.querySelector('.stage'), v = box.querySelector('.sv');
-  if (st) st.classList.remove('film');
+  if (st) { st.classList.remove('film'); st.style.setProperty('--a', music.color || 'var(--accent)'); }
   if (v) { v.pause(); v.srcObject = null; v.removeAttribute('src'); v.load(); }
 }
 // The video of the song's own browser tab: { sdp } a direct connection to that tab, { url } a short clip. The cover shows until pictures arrive and whenever they stop.
 window.germuStream = async o => {
   endFilm(); const v = box.querySelector('.sv'); if (!v || window.GERMU_RESTING) return;
-  const me = film = {}; v.onplaying = () => { if (film === me && v.videoWidth) box.querySelector('.stage').classList.add('film'); };
+  const me = film = {}; v.onplaying = () => { if (film === me && v.videoWidth) box.querySelector('.stage').classList.add('film'); tell('film ' + v.videoWidth + 'x' + v.videoHeight); };
+  v.onresize = () => { if (film === me && v.videoWidth) tell('film ' + v.videoWidth + 'x' + v.videoHeight); };
   v.loop = !!o.url; if (o.url) { v.src = o.url; v.play().catch(() => {}); return; }
   const pc = me.pc = new RTCPeerConnection();
   pc.ontrack = e => { v.srcObject = new MediaStream([e.track]); v.play().catch(() => {}); };
@@ -473,9 +474,24 @@ function rimAt(d, W, H) {   // a spot on the edge (0..1 clockwise from the top l
 }
 function rimSparks(d, n, W, H, power) {
   const [x, y, nx, ny] = rimAt(d, W, H);
-  for (let i = 0; i < n && rim.sparks.length < 170; i++) { const a = Math.atan2(ny, nx) + (Math.random() - .5) * 2.7, v = (.25 + Math.random()) * power; rim.sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, fade: .7 + Math.random() * 1.1, r: 2 + Math.random() * 5, c: Math.random() < .3 ? 2 : i & 1 }); }
+  for (let i = 0; i < n && rim.sparks.length < 170; i++) { const a = Math.atan2(ny, nx) + (Math.random() - .5) * 2.7, v = (.25 + Math.random()) * power; rim.sparks.push({ x, y, vx: Math.cos(a) * v * .67, vy: Math.sin(a) * v * .67, life: 1, fade: .7 + Math.random() * 1.1, r: 2 + Math.random() * 5, c: Math.random() < .3 ? 2 : i & 1 }); }
+}
+// Over a video the edge is calm: one soft band of light that breathes with the beat, in the colours the picture has right there
+const tiny = document.createElement('canvas'); tiny.width = 16; tiny.height = 9; let tinyAt = 0, inkAt = 0;
+function filmRim(t, b) {
+  const v = box.querySelector('.sv'), cv = box.querySelector('.rim'), c = cv.getContext('2d'), W = cv.width, H = cv.height, s = tiny.getContext('2d', { willReadFrequently: true });
+  if (t - tinyAt > 200 && v.readyState >= 2) { tinyAt = t; s.globalAlpha = .35; s.filter = 'saturate(1.7) brightness(1.35)'; s.drawImage(v, 0, 0, 16, 9); }   // a little of each new picture: colours glide
+  if (t - inkAt > 1500) {   // the words' colour: the liveliest one in the picture, made light enough to read
+    inkAt = t; try { const p = s.getImageData(0, 0, 16, 9).data; let best = -1, q = null; for (let i = 0; i < p.length; i += 4) { const hi = Math.max(p[i], p[i + 1], p[i + 2]), lo = Math.min(p[i], p[i + 1], p[i + 2]), w = (hi - lo) * (.4 + hi / 255); if (p[i + 3] > 100 && w > best) { best = w; q = [p[i], p[i + 1], p[i + 2]]; } }
+      if (q && best > 25) { const k = 235 / Math.max(...q); box.querySelector('.stage').style.setProperty('--a', 'rgb(' + q.map(x => Math.round(Math.min(255, x * k * .8 + 48))) + ')'); } } catch (e) { }   // a clip from another address may not be read: the cover's colour stays
+  }
+  c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.clearRect(0, 0, W, H);
+  let bass = 0; for (let i = 0; i < 5; i++) bass += (band(t, i) || 0) / 5; const deep = 7 + 15 * Math.max(b, bass * .7), a = .3 + .5 * b;
+  for (const [x0, y0, x1, y1, x, y, w, h] of [[0, 0, 0, deep, 0, 0, W, deep], [0, H, 0, H - deep, 0, H - deep, W, deep], [0, 0, deep, 0, 0, 0, deep, H], [W, 0, W - deep, 0, W - deep, 0, deep, H]]) { const g = c.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, 'rgba(255,255,255,' + a + ')'); g.addColorStop(.4, 'rgba(255,255,255,' + a * .35 + ')'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(x, y, w, h); }
+  c.globalCompositeOperation = 'source-in'; c.drawImage(tiny, 0, 0, W, H);
 }
 function rimFrame(t, b) {
+  if (film && box.querySelector('.film')) { if (music.playing) filmRim(t, b); rim.sparks = []; rim.waves = []; rim.last = t; return; }
   if (!music.playing && rim.still) return; rim.still = !music.playing;   // paused: one calm picture
   const cv = box.querySelector('.rim'), c = cv.getContext('2d'), W = cv.width, H = cv.height, dt = Math.min(.1, (t - rim.last) / 1000), ink = music.color || '#ff8a3d'; rim.last = t;
   if (rim.ink !== ink) {   // soft lights: the song's colour, a neighbour of it, white, and a ring of eight that flows round
@@ -483,21 +499,21 @@ function rimFrame(t, b) {
     rim.h = !d ? 265 : hi === r ? ((g - bl) / d * 60 + 360) % 360 : hi === g ? (bl - r) / d * 60 + 120 : (r - g) / d * 60 + 240; rim.sat = d < .08 ? 35 : 95;
     rim.dot = [[rim.h, rim.sat, 62], [rim.h - 48, rim.sat, 64], [rim.h, 30, 96], ...[0, 22, 40, 14, -20, -48, -70, -34].map(q => [rim.h + q, rim.sat, 56])].map(q => { const k = document.createElement('canvas'); k.width = k.height = 64; const s = k.getContext('2d'), g = s.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [at, a] of [[0, 1], [.25, .65], [.6, .18], [1, 0]]) g.addColorStop(at, 'hsla(' + q[0] + ',' + q[1] + '%,' + q[2] + '%,' + a + ')'); s.fillStyle = g; s.fillRect(0, 0, 64, 64); return k; });
   }
-  const light = (k, x, y, r, a) => { c.globalAlpha = Math.min(1, a); c.drawImage(rim.dot[k], x - r, y - r, 2 * r, 2 * r); };
+  const light = (k, x, y, r, a) => { c.globalAlpha = Math.min(1, a); r *= .67; c.drawImage(rim.dot[k], x - r, y - r, 2 * r, 2 * r); };
   c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.clearRect(0, 0, W, H); c.globalCompositeOperation = 'lighter';
   const P = 2 * (W + H), foot = (W + H + W / 2) / P;   // foot: the bottom middle
   rim.waves = rim.waves.filter(w => { w.q = (t - w.at) / 820; if (w.q >= 1 && !w.done) { w.done = true; rimSparks(W / 2 / P, Math.round(10 + 20 * w.s), W, H, 210); } return w.q < 1; });
   // the ribbon
-  const N = 132, flow = t / 900;
+  const N = 96, U = 2 / 3, flow = t / 900;
   for (let i = 0; i < N; i++) {
     const d = i / N, away = Math.abs(((d - foot + 1.5) % 1) - .5) * 2, f = Math.min(18.99, away * 19), k = Math.floor(f), g = f - k;   // bass at the bottom middle, high notes at the top
     const v0 = band(t, k), v = v0 !== null ? v0 * (1 - g) + band(t, k + 1) * g : music.playing ? .3 + .3 * Math.sin(t / 260 + k) : .12;
     let up = 12 + 74 * v + 9 * Math.sin(d * 63 + t / 210) * (.3 + v) + 7 * Math.sin(d * 38 - t / 150) * (.3 + b);
     for (const w of rim.waves) up += 70 * w.s * (1 - w.q * .5) * Math.exp(-Math.pow((away - w.q) * 14, 2));
-    const [x, y, nx] = rimAt(d, W, H), deep = Math.max(8, up), wide = 40, c1 = (((d * 16 + flow) % 8) + 8) % 8, a = Math.floor(c1), m = c1 - a, force = .34 + .34 * b + .2 * v;
+    const [x, y, nx] = rimAt(d, W, H), deep = Math.max(8, up) * U, wide = 38, c1 = (((d * 16 + flow) % 8) + 8) % 8, a = Math.floor(c1), m = c1 - a, force = .34 + .34 * b + .2 * v;
     for (const [col, share] of [[a, 1 - m], [(a + 1) % 8, m]]) { c.globalAlpha = Math.min(1, force * share); if (nx) c.drawImage(rim.dot[3 + col], x - deep, y - wide, 2 * deep, 2 * wide); else c.drawImage(rim.dot[3 + col], x - wide, y - deep, 2 * wide, 2 * deep); }
   }
-  c.globalAlpha = .5 + .5 * b; c.lineWidth = 3 + 3 * b; c.strokeStyle = 'hsl(' + rim.h + ',' + rim.sat + '%,72%)'; c.strokeRect(0, 0, W, H);   // the thin bright line the light comes from
+  c.globalAlpha = .5 + .5 * b; c.lineWidth = 2 + 2 * b; c.strokeStyle = 'hsl(' + rim.h + ',' + rim.sat + '%,72%)'; c.strokeRect(0, 0, W, H);   // the thin bright line the light comes from
   if (!music.playing) return;
   // the beat's wave: two bright heads
   for (const w of rim.waves) for (const way of [1, -1]) for (let n = 0; n < 9; n++) { const q = w.q - n * .018; if (q < 0) break; const [x, y] = rimAt(foot + way * q / 2, W, H); light(n < 2 ? 2 : way > 0 ? 0 : 1, x, y, (n < 2 ? 30 : 46) - n * 3, w.s * (1 - n / 9)); }
@@ -505,7 +521,7 @@ function rimFrame(t, b) {
   const speed = .055 + .34 * b;
   rim.comets.forEach((m, i) => {
     m[0] += m[1] * speed * m[2] * dt; const tail = .05 + speed * .32;
-    for (let n = 26; n >= 0; n--) { const e = n / 26, [x, y, nx, ny] = rimAt(m[0] - m[1] * e * tail, W, H), sway = 5 + 5 * Math.sin(t / 120 + n * .5 + i); light(n < 3 ? 2 : i & 1, x + nx * sway, y + ny * sway, (n < 3 ? 13 : 19) * (1 - e) + 3 + 9 * b, .85 * (1 - e)); }
+    for (let n = 18; n >= 0; n--) { const e = n / 18, [x, y, nx, ny] = rimAt(m[0] - m[1] * e * tail, W, H), sway = 3 + 3 * Math.sin(t / 120 + n * .5 + i); light(n < 3 ? 2 : i & 1, x + nx * sway, y + ny * sway, (n < 3 ? 13 : 19) * (1 - e) + 3 + 9 * b, .85 * (1 - e)); }
     if (Math.random() < .12 + .6 * b) rimSparks(m[0], 1 + (b > .6 ? 1 : 0), W, H, 70 + 120 * b);
   });
   if (rim.song !== music.title) { rim.song = music.title; for (let i = 0; i < 40; i++) rimSparks(i / 40, 3, W, H, 230); }

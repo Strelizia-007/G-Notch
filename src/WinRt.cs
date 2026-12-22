@@ -33,6 +33,7 @@ static class WinRt
     [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("905a0fef-bc53-11df-8c49-001e4fc686da"), System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
     interface IBytes { void Get(out System.IntPtr p); }
     public static void Fill(Windows.Storage.Streams.Buffer to, byte[] from) { System.IntPtr p; ((IBytes)(object)to).Get(out p); System.Runtime.InteropServices.Marshal.Copy(from, 0, p, from.Length); to.Length = (uint)from.Length; }
+    public static void Read(Windows.Storage.Streams.Buffer from, byte[] to) { System.IntPtr p; ((IBytes)(object)from).Get(out p); System.Runtime.InteropServices.Marshal.Copy(p, to, 0, to.Length); }
     public static async Task<IRandomAccessStream> Open(string path, bool write)
     {
         var f = await Run(Windows.Storage.StorageFile.GetFileFromPathAsync(path)); return await Run(f.OpenAsync(write ? Windows.Storage.FileAccessMode.ReadWrite : Windows.Storage.FileAccessMode.Read));

@@ -72,3 +72,7 @@ When a notification brings a one-time code, the card has a **Copy** button. The 
 ---
 
 [← Setup](setup.md) &nbsp;|&nbsp; [All pages](README.md) &nbsp;|&nbsp; [The dock →](dock.md)
+
+## Right-click
+
+Right-click the notch to hide it, to keep it out of full-screen apps, or to make it a thin line over full-screen and maximized ones. A hidden notch comes back while the cursor rests at the top edge. Over an app, rest the cursor on the notch for a second first: until then clicks go through to the app.

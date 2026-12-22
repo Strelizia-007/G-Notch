@@ -109,7 +109,7 @@ partial class DockBar : Window
             else { Height = len; Top = (SystemParameters.PrimaryScreenHeight - Height) / 2; }
         };
 
-        row.Children.Add(StartButton());
+        row.Children.Add(StartButton()); if (Settings.Bool("dock.search", true)) row.Children.Add(SearchButton());
         row.Children.Add(divider);
         LoadPins();
         // "Pin to taskbar" / "Unpin" anywhere in Windows writes this folder: reload the left half shortly after it changes
@@ -252,9 +252,35 @@ partial class DockBar : Window
         hover.Tick += (s, e) => { hover.Stop(); if (it.View.IsMouseOver && !PopMenu.IsOpen) ShowPreview(it); };
         it.View.MouseEnter += (s, e) => hover.Start();
         it.View.MouseLeave += (s, e) => { hover.Stop(); preview.HideSoon(); };
+        Drops(it);
         items.Add(it);
         row.Children.Add(it.View);
     }
+
+    UIElement SearchButton()
+    {
+        var g = UI.Glyph("\uE721", 17, UI.B(0xFF1A1A1A)); g.HorizontalAlignment = HorizontalAlignment.Center; g.VerticalAlignment = VerticalAlignment.Center;
+        var tile = new Border { Width = 38, Height = 38, CornerRadius = new CornerRadius(10), Background = UI.B(0xE6FFFFFF), Child = g, Margin = new Thickness(0, 0, 6, 9), VerticalAlignment = VerticalAlignment.Bottom, Cursor = Cursors.Hand, ToolTip = "Search", LayoutTransform = new RotateTransform(-Angle(Settings.DockSide)) };
+        tile.MouseLeftButtonUp += (s, e) => { preview.Hide(); PopMenu.CloseOpen(); App.Open(new SearchPanel()); };
+        return tile;
+    }
+
+    // Files on an app's icon: let go to open them with it, or wait half a second and its window comes up to drop them in.
+    void Drops(Item it)
+    {
+        if (it.Exe == null || !AppId.Exists(it.Exe) || AppId.IsKey(it.Exe) || string.Equals(it.Exe, SelfExe, StringComparison.OrdinalIgnoreCase)) return;
+        it.View.AllowDrop = true; var wait = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(550) };
+        wait.Tick += (s, e) => { wait.Stop(); var w = WindowsOf(it).FirstOrDefault(); if (w == IntPtr.Zero) return; if (Native.IsIconic(w)) Native.ShowWindow(w, Native.SW_RESTORE); Native.SetForegroundWindow(w); };
+        DragEventHandler over = (s, e) => { e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy & e.AllowedEffects | DragDropEffects.Link & e.AllowedEffects : DragDropEffects.None; e.Handled = true; };
+        it.View.DragEnter += (s, e) => { over(s, e); preview.Hide(); wait.Stop(); wait.Start(); }; it.View.DragOver += over; it.View.DragLeave += (s, e) => wait.Stop();
+        it.View.Drop += (s, e) =>
+        {
+            wait.Stop(); e.Handled = true; var files = e.Data.GetData(DataFormats.FileDrop) as string[]; if (files == null || files.Length == 0) return;
+            try { Process.Start(new ProcessStartInfo(it.Exe, Args(files)) { UseShellExecute = true }); } catch (Exception x) { App.Log("drop on " + it.Name + ": " + x.Message); Osd.Show("\uE783", it.Name + " can't open this", -1); }
+        };
+    }
+    // a path that ends in \ would swallow its closing quote
+    internal static string Args(string[] files) { return string.Join(" ", files.Select(f => "\"" + f + (f.EndsWith("\\") ? "\\" : "") + "\"")); }
 
     readonly Preview preview = new Preview();
     static readonly string SelfExe = Process.GetCurrentProcess().MainModule.FileName;
@@ -667,6 +693,13 @@ class Preview : Window
             var hit = new Border { Width = TW, Height = TH + Label, Background = Brushes.Transparent, Cursor = Cursors.Hand, CornerRadius = new CornerRadius(8) };
             hit.MouseEnter += (s, e) => hit.Background = UI.Hover; hit.MouseLeave += (s, e) => hit.Background = Brushes.Transparent;
             hit.MouseLeftButtonUp += (s, e) => { Hide(); string exe; DockBar.Bring(w, DockBar.OpenWindows().TryGetValue(w, out exe) ? exe : null); };
+            hit.MouseRightButtonUp += (s, e) =>
+            {
+                e.Handled = true; var at = PointToScreen(e.GetPosition(this)); string exe; DockBar.OpenWindows().TryGetValue(w, out exe); Hide(); bool big = Native.IsZoomed(w), small = Native.IsIconic(w);
+                var m = new PopMenu(at.X / k, at.Y / k).Header(sb.ToString()).Item("\uE8A7", "Open", () => DockBar.Bring(w, exe));
+                if (!small) m.Item("\uE921", "Minimize", () => Native.ShowWindow(w, Native.SW_MINIMIZE));
+                m.Item(big ? "\uE923" : "\uE922", big ? "Restore size" : "Maximize", () => { Native.ShowWindow(w, big ? Native.SW_RESTORE : 3); Native.SetForegroundWindow(w); }).Line().Item("\uE711", "Close window", () => Native.PostMessage(w, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero)); App.Open(m);
+            };
             Canvas.SetLeft(hit, x); Canvas.SetTop(hit, Pad - 4); canvas.Children.Add(hit);
             if (DwmRegisterThumbnail(me, w, out th) != 0) continue;
             thumbs.Add(th);

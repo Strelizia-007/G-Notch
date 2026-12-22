@@ -236,7 +236,8 @@ class ToolsPanel : DropPanel
     {
         Body.Children.Add(Kit.Title("Tools"));
         var g = new UniformGrid { Columns = 2 };
-        g.Children.Add(Kit.Action("\uEF3C", "Color picker", () => "Copy a pixel's color", () => { Close(); ColorPicker.Pick(); }));
+        g.Children.Add(Kit.Action("\uEF3C", "Color picker", () => "Screen or camera", () => { Close(); App.Open(new ColourPanel(null)); }));
+        g.Children.Add(Kit.Action("\uE721", "Search", () => "Ctrl+Alt+F", () => { Close(); App.Open(new SearchPanel()); }));
         g.Children.Add(Kit.Action("\uE924", "Screenshot", () => "Snip an area", () => { Close(); Process.Start(new ProcessStartInfo("ms-screenclip:") { UseShellExecute = true }); }));
         g.Children.Add(Kit.Action("\uE714", Recorder.On ? "Stop recording" : "Record video", () => "MP4, your screen", () => { Close(); Recorder.Begin(false); }));
         g.Children.Add(Kit.Action("\uE8B9", Recorder.On ? "Stop recording" : "Record GIF", () => "Up to a minute", () => { Close(); Recorder.Begin(true); }));
@@ -277,8 +278,10 @@ class Standby : Window
     readonly TextBlock time = UI.Text("", 180, UI.White, FontWeights.Thin), date = UI.Text("", 28, UI.Grey, FontWeights.Normal), info = UI.Text("", 22, UI.Grey, FontWeights.Normal);
     readonly DispatcherTimer t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
 
-    public Standby()
+    public Standby() : this(false) { }
+    public Standby(bool byItself)   // came by itself: moving the mouse is enough to leave
     {
+        Point? first = null; if (byItself) MouseMove += (s, e) => { var m = e.GetPosition(this); if (first == null) first = m; else if ((m - first.Value).Length > 12) Close(); };
         WindowStyle = WindowStyle.None; WindowState = WindowState.Maximized; Topmost = true; ShowInTaskbar = false; Background = UI.B(0xFF050507); Cursor = Cursors.None;
         var p = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         foreach (var x in new[] { time, date, info }) { x.HorizontalAlignment = HorizontalAlignment.Center; p.Children.Add(x); }
@@ -322,7 +325,7 @@ static class ColorPicker
                 IntPtr dc = GetDC(IntPtr.Zero); uint c = GetPixel(dc, p.X, p.Y); ReleaseDC(IntPtr.Zero, dc);
                 string hex = string.Format("#{0:X2}{1:X2}{2:X2}", c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF);
                 ClipHistory.Ignore = true; try { Clipboard.SetText(hex); } catch (Exception) { } finally { ClipHistory.Ignore = false; }
-                Osd.Show("\uEF3C", hex + " copied", -1);
+                App.Open(new ColourPanel(Color.FromRgb((byte)c, (byte)(c >> 8), (byte)(c >> 16))));
             }));
         };
         w.Show(); w.Activate();

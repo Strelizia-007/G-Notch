@@ -167,8 +167,12 @@ class StartPanel : DropPanel
     string tab = "Groups", openGroup;
     readonly double anchorTop;
 
-    public StartPanel(double centerX, double top) : base(460)
+    readonly bool drawer; readonly int size;   // the drawer: every app as a big icon, in three sizes
+    static readonly double[] Pics = { 40, 54, 70 }; static readonly int[] PerRow = { 7, 6, 5 };
+    public StartPanel(double centerX, double top) : this(centerX, top, Settings.Get("start.style", "groups") == "drawer", (int)Settings.Num("start.size", 1)) { }
+    public StartPanel(double centerX, double top, bool drawer, int size) : base(drawer ? 700 : 460)
     {
+        ConfigWindow.ThinBars(this); this.drawer = drawer; this.size = Math.Max(0, Math.Min(2, size));
         anchorTop = top;
         Left = Math.Max(8, Math.Min(SystemParameters.PrimaryScreenWidth - Width - 8, centerX - 40));
         bool besideDock = DockBar.TakeBeside();
@@ -189,8 +193,8 @@ class StartPanel : DropPanel
             string name = t;
             tabs.Children.Add(Kit.Pill(name, () => { tab = name; openGroup = null; Fill(); }));
         }
-        Body.Children.Add(tabs);
-        Body.Children.Add(new ScrollViewer { Content = content, MaxHeight = 380, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        if (!drawer) Body.Children.Add(tabs); else search.Margin = new Thickness(0, 0, 0, 12);
+        Body.Children.Add(new ScrollViewer { Content = content, MaxHeight = drawer ? 470 : 380, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         Body.Children.Add(Footer());
         Fill();
     }
@@ -205,6 +209,7 @@ class StartPanel : DropPanel
     void Fill()
     {
         content.Children.Clear();
+        if (drawer) { var all_ = new WrapPanel(); foreach (var a in search.Text.Trim().Length > 0 ? Matches() : AppCatalog.All()) all_.Children.Add(Big(a)); content.Children.Add(all_); return; }
         for (int i = 0; i < tabs.Children.Count; i++)
             ((Border)tabs.Children[i]).Background = new[] { "Groups", "All apps", "Recent" }[i] == tab && search.Text.Length == 0 ? (Brush)UI.Accent : UI.Tile;
         if (search.Text.Trim().Length > 0) { foreach (var a in Matches()) content.Children.Add(Row(a)); return; }
@@ -253,6 +258,13 @@ class StartPanel : DropPanel
     {
         var img = new Image { Width = 22, Height = 22 }; LoadIcon(img, a.Key, 44);
         return Line(img, a.Name, () => AppId.Launch(a.Key));
+    }
+
+    UIElement Big(AppCatalog.Entry a)
+    {
+        double w = Math.Floor(630.0 / PerRow[size]), px = Pics[size]; var img = new Image { Width = px, Height = px, HorizontalAlignment = HorizontalAlignment.Center }; RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality); LoadIcon(img, a.Key, (int)Math.Round(px * 1.5));
+        var t = UI.Text(a.Name, 12, UI.White, FontWeights.Normal); t.HorizontalAlignment = HorizontalAlignment.Center; t.MaxWidth = w - 14; t.TextTrimming = TextTrimming.CharacterEllipsis; t.Margin = new Thickness(0, 8, 0, 0);
+        var cell = new StackPanel { Width = w, Margin = new Thickness(0, 11, 0, 11) }; cell.Children.Add(img); cell.Children.Add(t); return UI.Clickable(cell, 16, () => { Close(); AppId.Launch(a.Key); }, a.Name);
     }
 
     UIElement Tile(AppCatalog.Entry a)

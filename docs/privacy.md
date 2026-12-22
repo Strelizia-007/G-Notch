@@ -9,6 +9,8 @@
 | Daily photos | bing.com | At sign-in |
 | Videos | commons.wikimedia.org | Only with live video and no file of your own |
 | Weather | open-meteo.com | While the app runs |
+| Cities you type | geocoding-api.open-meteo.com | Only if you set a weather city or World weather |
+| Web search | google.com, in your browser | Only when you press "Search the web" |
 | Your city | ipwho.is | Only if Windows location is off |
 | Song title and artist | lrclib.net | Only with lyrics on |
 | Your calendar | The address you paste | Only if you paste one |
@@ -17,6 +19,8 @@
 | Exchange rates | ecb.europa.eu | Only when you convert money, at most twice a day |
 | New versions | api.github.com and github.com | Only when you press **Check for update** |
 | Web widgets | The address you type | Only if you add one |
+
+Colours from the camera are read on your PC. The camera is on only while that tab is open, and no picture is saved.
 
 No accounts, no ads, no tracking.
 

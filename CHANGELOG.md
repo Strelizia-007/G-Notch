@@ -18,12 +18,22 @@ All changes to G-Notch, newest first, grouped by date.
 - **Control Center:** battery of Bluetooth mice, keyboards and headphones and of Xbox controllers, with a warning at 15%.
 - **Stage:** right-click the clock, lyrics, songs, covers or player to change its style, hide it or reset it. Right-click an empty spot to add a widget. Six clock styles and four lyric styles.
 - **Lyrics:** Barrel, one word at a time on a turning drum. Also a lyric style on Stage.
-- **Music:** choose the player the notch follows.
+- **Music:** choose the player the notch follows. A button in the open notch for your own Navidrome or Jellyfin server.
+- **Search:** a big bar in the middle of the screen for apps, recent files and the web. From the dock or with Ctrl+Alt+F.
+- **Start menu:** a drawer with every app as a big icon, in three sizes.
+- **Dock:** drop files on an app's icon to open them with it, or hold them there and its window comes up. Right-click a window's preview to minimize, maximize or close it.
+- **Notch:** right-click it to hide it, or to make it a thin line over full-screen and maximized apps. Notifications can stay shorter or longer.
+- **Colour picker:** HEX, RGB, HSL and CMYK, shades, how well text reads on the colour, and your last eight. Also reads colours through the camera.
+- **Widgets:** World weather, and Prayer times worked out on your PC. Choose the city for the weather.
+- **Standby:** can come by itself when nobody uses the PC.
 
 #### Changed
 - **Stage:** the whole album cover fits the screen, from every player. Black bars and Spotify's card around it are taken off.
 - **Stage:** a bolder clock of polished metal in the song's colour.
 - **Stage:** the light around the edge now moves with the real sound: flowing colour, comets that leap on the beat, waves and sparks.
+- **Stage:** videos come in up to 1080p, sharp from the first second. YouTube is asked for 1080p when its tab picked less.
+- **Stage:** over a video the effects step back to a soft edge that follows the beat, in the video's own colours.
+- **Updates:** the window is smaller, nearly square and round, and springs open.
 
 #### Removed
 - **Phone sharing:** the Fetch and Dig effects.

@@ -16,8 +16,8 @@ using System.Windows.Threading;
 // Kept in data\widgets.txt, one per line: kind, x, y, extra (web address or HTML file for custom widgets).
 static class DeskWidgets
 {
-    public static readonly string[] Kinds = { "system", "calendar", "weather", "clock", "music", "actions", "notes", "battery" };
-    public static readonly string[] Names = { "System monitor", "Calendar", "Weather", "Clock", "Music", "Quick actions", "Notes", "Battery" };
+    public static readonly string[] Kinds = { "system", "calendar", "weather", "clock", "music", "actions", "notes", "battery", "world", "prayer" };
+    public static readonly string[] Names = { "System monitor", "Calendar", "Weather", "Clock", "Music", "Quick actions", "Notes", "Battery", "World weather", "Prayer times" };
     static readonly string File_ = Path.Combine(Settings.DataDir, "widgets.txt");
     static readonly List<DeskWidget> open = new List<DeskWidget>();
 
@@ -230,6 +230,36 @@ class DeskWidget : Window
                     big.Text = Math.Round(ps.BatteryLifePercent * 100) + "%";
                     bool plugged = ps.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Online;
                     st.Text = plugged ? (ps.BatteryLifePercent >= 1 ? "Plugged in, full" : "Charging") : ps.BatteryLifeRemaining > 0 ? TimeSpan.FromSeconds(ps.BatteryLifeRemaining).ToString(@"h\h\ mm\m") + " left" : "On battery";
+                };
+                break;
+            }
+            case "world":
+            {
+                var rows = new StackPanel(); var says = T("", 13, UI.Grey, FontWeights.Normal); p.Children.Add(rows); p.Children.Add(says); p.Width = 250;
+                tick = () =>
+                {
+                    World.RefreshIfOld(); rows.Children.Clear();
+                    foreach (var c in World.Places)
+                    {
+                        var d = new DockPanel { Margin = new Thickness(0, 0, 0, 9) }; var deg = T(double.IsNaN(c.Temp) ? "\u2013" : Math.Round(c.Temp) + "\u00B0", 24, UI.White, FontWeights.SemiBold); deg.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(deg, Dock.Right); d.Children.Add(deg);
+                        var info = new StackPanel(); info.Children.Add(T(c.Name, 14.5, UI.White, FontWeights.SemiBold)); info.Children.Add(T(DateTime.UtcNow.AddHours(c.Utc).ToString("t") + " \u00B7 " + Weather.Describe(c.Code), 12, UI.Grey, FontWeights.Normal)); d.Children.Add(info); rows.Children.Add(d);
+                    }
+                    says.Text = World.Wanted.Length == 0 ? "Add your cities in Settings > Widgets." : World.Problem.Length > 0 ? World.Problem : World.Places.Count == 0 ? "Waiting for the forecast\u2026" : ""; says.TextWrapping = TextWrapping.Wrap;
+                    says.Visibility = says.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                };
+                break;
+            }
+            case "prayer":
+            {
+                var next = T("", 12.5, UI.Accent, FontWeights.SemiBold); var rows = new StackPanel { Margin = new Thickness(0, 8, 0, 0) }; p.Children.Add(next); p.Children.Add(rows); p.Width = 220; string was = null;
+                tick = () =>
+                {
+                    Weather.RefreshIfOld(); if (double.IsNaN(Weather.Lat)) { next.Text = "Finding your place\u2026"; return; }
+                    DateTime there; var at = Prayer.Today(out there); string key = there.ToString("yyyyMMddHHmm") + Weather.Lat + Weather.Lon + Prayer.Method + Settings.Get("prayer.hanafi", ""); if (key == was) return; was = key;
+                    double now = there.TimeOfDay.TotalHours; int up = -1; for (int k = 0; k < 6 && up < 0; k++) if (k != 1 && at[k] > now) up = k;
+                    double left = (up < 0 ? at[0] + 24 : at[up]) - now; next.Text = Prayer.Names[Math.Max(0, up)] + (double.IsNaN(left) ? "" : " in " + (left >= 1 ? (int)left + " h " : "") + (int)(left % 1 * 60) + " min") + (Weather.City.Length > 0 ? " \u00B7 " + Weather.City : ""); if (up < 0) up = 0;
+                    rows.Children.Clear();
+                    for (int k = 0; k < 6; k++) { var d = new DockPanel { Margin = new Thickness(10, 5, 10, 5) }; var t = T(Prayer.Clock(at[k]), 14, UI.White, FontWeights.SemiBold); DockPanel.SetDock(t, Dock.Right); d.Children.Add(t); d.Children.Add(T(Prayer.Names[k], 14, k == 1 ? UI.Grey : UI.White, FontWeights.Normal)); rows.Children.Add(new Border { CornerRadius = new CornerRadius(10), Background = k == up ? UI.Tile : Brushes.Transparent, Child = d }); }
                 };
                 break;
             }

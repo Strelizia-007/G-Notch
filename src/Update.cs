@@ -139,41 +139,61 @@ static class Update
     public static string Bytes(long n) { return n >= 1 << 20 ? (n / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB" : Math.Max(1, n / 1024) + " KB"; }
 }
 
-// The small update window: a picture, what changed, the details, and one button that says what it will do.
+// The small update window, square with round corners, floating without a title bar: a picture, what changed, the details, and one button that says what it will do.
 class UpdateWindow : Window
 {
     static UpdateWindow open;
-    public static void Open() { if (open == null) { open = new UpdateWindow(); open.Closed += (s, e) => open = null; open.Show(); } open.Activate(); }
+    public static void Open() { if (open == null) { open = new UpdateWindow(); open.Closed += (s, e) => open = null; open.Show(); open.Arrive(); } open.Activate(); }
 
-    readonly StackPanel news = new StackPanel(), facts = new StackPanel(); readonly TextBlock head = Set.T("", 21, true, null), note = Set.T("", 12, false, Skin.Soft), says = Set.T("", 14, true, Skin.OnPick), glyph = UI.Glyph("", 14, Skin.OnPick);
-    readonly Border fill = new Border { HorizontalAlignment = HorizontalAlignment.Left, Width = 0, CornerRadius = new CornerRadius(15), Background = Skin.Track }; Border button;
+    readonly StackPanel news = new StackPanel(), facts = new StackPanel(); readonly RotateTransform spin = new RotateTransform(); readonly ScaleTransform size = new ScaleTransform(1, 1), pop = new ScaleTransform(1, 1); readonly TranslateTransform logo = new TranslateTransform(); bool leaving;
+    readonly TextBlock head = Set.T("", 17, true, null), note = Set.T("", 12, false, Skin.Soft), says = Set.T("", 14, true, Skin.OnPick), glyph = UI.Glyph("", 14, Skin.OnPick);
+    readonly Border fill = new Border { HorizontalAlignment = HorizontalAlignment.Left, Width = 0, CornerRadius = new CornerRadius(23), Background = Skin.Track }; Border button;
     Update.Info found; bool busy;
 
     public UpdateWindow()
     {
-        Skin.Refresh(); Title = App.Name + " updates"; Width = 430; Height = Math.Min(720, SystemParameters.WorkArea.Height - 40); ResizeMode = ResizeMode.CanMinimize; WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = Skin.Back; FontFamily = UI.Font; UseLayoutRounding = true;
+        Skin.Refresh(); Title = App.Name + " updates"; Width = 452; Height = 472; WindowStyle = WindowStyle.None; AllowsTransparency = true; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = Brushes.Transparent; FontFamily = UI.Font; UseLayoutRounding = true;
         try { Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri(Path.Combine(Wallpaper.Root, "germu.ico"))); } catch (Exception) { }
-        SourceInitialized += (s, e) => ConfigWindow.TitleBar(this); ConfigWindow.ThinBars(this); Say("");
-        var all = new DockPanel { Background = Skin.Back };
-        var low = new StackPanel { Margin = new Thickness(18, 4, 18, 18) }; DockPanel.SetDock(low, Dock.Bottom); all.Children.Add(low);
-        low.Children.Add(facts); note.Margin = new Thickness(4, 0, 4, 10); note.TextAlignment = TextAlignment.Center; low.Children.Add(note);
-        says.TextWrapping = TextWrapping.NoWrap; glyph.Margin = new Thickness(0, 1, 9, 0); var face = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Children = { glyph, says } };
-        button = Set.Press(new Grid { Children = { fill, face } }, 15, Next, null); button.Height = 50; button.Background = Skin.Pick; low.Children.Add(button);
-        var body = new StackPanel { Margin = new Thickness(18, 18, 18, 0) }; body.Children.Add(Banner()); head.Margin = new Thickness(4, 16, 0, 10); body.Children.Add(head); body.Children.Add(news);
-        all.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false }); Content = all;
+        ConfigWindow.ThinBars(this); Say("");
+        var all = new DockPanel { Margin = new Thickness(14) };
+        var low = new StackPanel { Margin = new Thickness(6, 8, 6, 4) }; DockPanel.SetDock(low, Dock.Bottom); all.Children.Add(low);
+        low.Children.Add(facts); note.Margin = new Thickness(4, 0, 4, 8); note.TextAlignment = TextAlignment.Center; low.Children.Add(note);
+        says.TextWrapping = TextWrapping.NoWrap; glyph.Margin = new Thickness(0, 1, 9, 0); glyph.RenderTransformOrigin = new Point(.5, .5); glyph.RenderTransform = new TransformGroup { Children = { spin, pop } };
+        var face = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Children = { glyph, says } };
+        button = Set.Press(new Grid { Children = { fill, face } }, 23, Next, null); button.Height = 46; button.Background = Skin.Pick; low.Children.Add(button);
+        var top = Banner(); DockPanel.SetDock(top, Dock.Top); all.Children.Add(top); head.Margin = new Thickness(10, 12, 0, 8); DockPanel.SetDock(head, Dock.Top); all.Children.Add(head);
+        all.Children.Add(new ScrollViewer { Content = news, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Margin = new Thickness(6, 0, 6, 0) });
+        Content = new Border { Margin = new Thickness(16), CornerRadius = new CornerRadius(38), Background = Skin.Back, BorderBrush = Skin.Line, BorderThickness = new Thickness(1), Child = all, RenderTransform = size, RenderTransformOrigin = new Point(.5, .5), Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 22, ShadowDepth = 3, Opacity = .4 } };
+        MouseLeftButtonDown += (s, e) => { if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed) DragMove(); }; KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Escape) Leave(); };
         Fill(Update.Mine(), "Last update"); Face("\uE895", "Check for update"); Closed += (s, e) => busy = true;
     }
 
-    // a little desktop with the notch at its top edge, Germu in it and the logo below
-    static UIElement Banner()
+    static System.Windows.Media.Animation.DoubleAnimation Move(double from, double to, int ms, System.Windows.Media.Animation.IEasingFunction ease) { return new System.Windows.Media.Animation.DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease }; }
+    static bool Still { get { return !SystemParameters.ClientAreaAnimation; } }   // Windows' own "animation effects" switch
+    static System.Windows.Media.Animation.IEasingFunction Soft(double a) { return new System.Windows.Media.Animation.BackEase { Amplitude = a, EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }; }
+    internal void Arrive()   // springs up; the logo hops in after it
     {
-        var a = Theme.Accent; var g = new Grid { Height = 150 };
-        g.Children.Add(new Border { CornerRadius = new CornerRadius(20), Background = new LinearGradientBrush(Color.FromRgb((byte)(a.R * .55), (byte)(a.G * .55), (byte)(a.B * .55)), Color.FromRgb(16, 16, 20), 60) });
-        var bar = new DockPanel { Margin = new Thickness(12, 3, 12, 5), LastChildFill = false }; var dog = new Image { Source = Mascot.Get("A", Mood.Happy, 0), Width = 30, Height = 25 }; bar.Children.Add(dog);
-        var t = UI.Text(DateTime.Now.ToString("HH:mm"), 12.5, Brushes.White, FontWeights.SemiBold); DockPanel.SetDock(t, Dock.Right); t.VerticalAlignment = VerticalAlignment.Center; bar.Children.Add(t);
-        g.Children.Add(new Border { Width = 190, Height = 34, CornerRadius = new CornerRadius(0, 0, 16, 16), Background = Brushes.Black, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center, Child = bar });
-        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 26) };
-        row.Children.Add(UI.PrismLogo(54)); var n = UI.Text(App.Name, 27, Brushes.White, FontWeights.Bold); n.Margin = new Thickness(14, 0, 0, 0); n.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(n); g.Children.Add(row); return g;
+        if (Still) return; size.BeginAnimation(ScaleTransform.ScaleXProperty, Move(.72, 1, 420, Soft(.55))); size.BeginAnimation(ScaleTransform.ScaleYProperty, Move(.72, 1, 420, Soft(.55))); BeginAnimation(OpacityProperty, Move(0, 1, 180, null));
+        var hop = Move(34, 0, 620, new System.Windows.Media.Animation.ElasticEase { Oscillations = 2, Springiness = 5 }); hop.BeginTime = TimeSpan.FromMilliseconds(120); logo.BeginAnimation(TranslateTransform.YProperty, hop);
+    }
+    void Leave()
+    {
+        if (leaving) return; leaving = true; if (Still) { Close(); return; } var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseIn }; var a = Move(1, 0, 170, ease); a.Completed += (s, e) => Close();
+        size.BeginAnimation(ScaleTransform.ScaleXProperty, Move(1, .8, 170, ease)); size.BeginAnimation(ScaleTransform.ScaleYProperty, Move(1, .8, 170, ease)); BeginAnimation(OpacityProperty, a);
+    }
+    void Turn(bool on) { if (on && !Still) spin.BeginAnimation(RotateTransform.AngleProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(900)) { RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever }); else spin.BeginAnimation(RotateTransform.AngleProperty, null); }
+    void Pop() { if (Still) return; pop.BeginAnimation(ScaleTransform.ScaleXProperty, Move(.2, 1, 420, Soft(1.4))); pop.BeginAnimation(ScaleTransform.ScaleYProperty, Move(.2, 1, 420, Soft(1.4))); }
+
+    // a little desktop with the notch at its top edge, Germu in it and the logo below
+    UIElement Banner()
+    {
+        var a = Theme.Accent; var g = new Grid { Height = 112 };
+        g.Children.Add(new Border { CornerRadius = new CornerRadius(25), Background = new LinearGradientBrush(Color.FromRgb((byte)(a.R * .55), (byte)(a.G * .55), (byte)(a.B * .55)), Color.FromRgb(16, 16, 20), 60) });
+        var dog = new Image { Source = Mascot.Get("A", Mood.Happy, 0), Width = 26, Height = 21, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(10, 1, 0, 3) }; var t = UI.Text(DateTime.Now.ToString("HH:mm"), 11.5, Brushes.White, FontWeights.SemiBold); t.HorizontalAlignment = HorizontalAlignment.Right; t.VerticalAlignment = VerticalAlignment.Center; t.Margin = new Thickness(0, 0, 12, 0);
+        g.Children.Add(new Border { Width = 150, Height = 28, CornerRadius = new CornerRadius(0, 0, 14, 14), Background = Brushes.Black, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center, Child = new Grid { Children = { dog, t } } });
+        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 18), RenderTransform = logo };
+        row.Children.Add(UI.PrismLogo(44)); var n = UI.Text(App.Name, 23, Brushes.White, FontWeights.Bold); n.Margin = new Thickness(12, 0, 0, 0); n.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(n); g.Children.Add(row);
+        var x = UI.IconButton("\uE711", 11, Leave, "Close"); x.HorizontalAlignment = HorizontalAlignment.Right; x.VerticalAlignment = VerticalAlignment.Top; x.Margin = new Thickness(0, 8, 8, 0); g.Children.Add(x); return g;
     }
 
     void Fill(Update.Info i, string title)
@@ -184,9 +204,7 @@ class UpdateWindow : Window
             var p = new StackPanel { Margin = new Thickness(16, 11, 16, 11) }; if (n[0].Length > 0) p.Children.Add(Set.T(n[0], 13.5, true, null));
             var t = Set.T(n[1], 12.5, false, Skin.Soft); t.Margin = new Thickness(0, n[0].Length > 0 ? 2 : 0, 0, 0); p.Children.Add(t); Set.Add(c, p);
         }
-        facts.Children.Clear(); facts.Children.Add(Set.Head("Update information")); var f = Set.Card(facts); var g = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(16, 9, 16, 9) }; f.Children.Add(g);
-        foreach (var x in new[] { new[] { App.Name + " version", i.Version }, new[] { "Build code", Update.Code(i.Version).ToString() }, new[] { "Size", Update.Bytes(i.Size) }, new[] { "Update date", i.Date } })
-        { var p = new StackPanel { Margin = new Thickness(0, 4, 0, 4) }; p.Children.Add(Set.T(x[0], 11.5, false, Skin.Soft)); p.Children.Add(Set.T(x[1].Length > 0 ? x[1] : "\u2013", 13.5, true, null)); g.Children.Add(p); }
+        facts.Children.Clear(); var f = Set.T(string.Join("   \u00B7   ", new[] { i.Version, Update.Bytes(i.Size), i.Date, "build " + Update.Code(i.Version) }.Where(x => !string.IsNullOrEmpty(x))), 11.5, false, Skin.Soft); f.HorizontalAlignment = HorizontalAlignment.Center; f.Margin = new Thickness(0, 0, 0, 9); facts.Children.Add(f);
     }
     void Face(string icon, string text) { glyph.Text = icon; says.Text = text; }
     void Say(string text) { note.Text = text; note.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
@@ -198,19 +216,19 @@ class UpdateWindow : Window
         {
             if (found == null)
             {
-                Face("\uE895", "Checking for updates\u2026"); var look = Update.Look(); await Task.WhenAll(look, Task.Delay(700)); found = look.Result;   // long enough to read
+                Face("\uE895", "Checking for updates\u2026"); Turn(true); var look = Update.Look(); await Task.WhenAll(look, Task.Delay(700)); found = look.Result; Turn(false); Pop();   // long enough to read
                 if (found != null) { Fill(found, "What's new"); Face("\uE896", "Download new version"); }
                 else { Face("\uE73E", "Already on latest version"); await Task.Delay(2600); Face("\uE895", "Check for update"); }
             }
             else
             {
                 string dir = await Update.Fetch(found, p => { fill.Width = button.ActualWidth * p; Face("\uE896", "Downloading update\u2026 " + Math.Round(p * 100) + "%"); });
-                Face("\uE895", "Installing, G-Notch restarts\u2026"); await Task.Delay(600); Update.Install(dir); return;
+                Face("\uE895", "Installing, G-Notch restarts\u2026"); Turn(true); await Task.Delay(600); Update.Install(dir); return;
             }
         }
         catch (Exception e)
         {
-            var x = e is AggregateException ? e.InnerException : e; App.Log("update: " + x.Message); fill.Width = 0;
+            var x = e is AggregateException ? e.InnerException : e; App.Log("update: " + x.Message); fill.Width = 0; Turn(false);
             Say(x is HttpRequestException || x is TaskCanceledException ? "Couldn't reach GitHub. Check your connection and try again." : x is UnauthorizedAccessException ? "G-Notch may not change its own folder. Move it to a folder of yours, for example Documents." : x.Message);
             Face(found == null ? "\uE895" : "\uE896", found == null ? "Check for update" : "Download new version");
         }

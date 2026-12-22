@@ -141,7 +141,7 @@ body.moving #lyric .w, body.moving #music * { transition: none !important; }   /
   @keyframes float { to { transform: translate(1.6%, -1.4%) scale(1.05); } }
   #music .sv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .7s; } #music .film .sv { opacity: 1; }
   #music .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5,5,10,.62), rgba(5,5,10,.12) 60%, rgba(5,5,10,.4)), linear-gradient(0deg, rgba(5,5,10,.55), transparent 30%); }
-  #music .film .sbg { display: none; }
+  #music .film .sbg { display: none; } #music .film .shade { background: linear-gradient(90deg, rgba(5,5,10,.38), transparent 45%), linear-gradient(0deg, rgba(5,5,10,.42), transparent 22%); }
   #music .rim { position: absolute; inset: 0; width: 100%; height: 100%; }
   /* the whole cover, never cut: as tall as the screen, its sides melting into the soft picture behind it. --in: where the picture begins */
   #music .sart { position: absolute; inset: 0; background: center / contain no-repeat; opacity: 0; transition: opacity .8s; --in: 0%; } #music .sart.in { opacity: 1; }
@@ -150,8 +150,8 @@ body.moving #lyric .w, body.moving #music * { transition: none !important; }   /
   #music .pl { position: absolute; transform-origin: 0 0; }   /* a piece of Stage: its place and size come from layout.js, its width from OnStage in ClockDrag.cs */
   #music .sck { width: 27vw; } #music .sck span { font-size: 1.45vw; font-weight: 700; letter-spacing: .02em; text-shadow: 0 1px 10px rgba(0,0,0,.5); }
   #music .sck b { position: relative; display: block; width: max-content; font-size: 9.6vw; line-height: 1; font-weight: 800; letter-spacing: -.055em; padding-right: .06em; transform: scaleY(1.5); transform-origin: 0 0; filter: drop-shadow(0 .25vw .7vw rgba(0,0,0,.45)) drop-shadow(0 0 1.6vw color-mix(in srgb, var(--a) 55%, transparent));
-    color: transparent; -webkit-background-clip: text; background-clip: text; background-image: linear-gradient(105deg, transparent 42%, rgba(255,255,255,.95) 50%, transparent 58%), linear-gradient(180deg, #fff 14%, color-mix(in srgb, var(--a) 45%, #fff) 42%, color-mix(in srgb, var(--a) 80%, #20202c) 53%, #fff 66%, color-mix(in srgb, var(--a) 60%, #fff) 90%); background-size: 300% 100%, 100% 100%; background-position: 130% 0, 0 0; animation: shine 6s ease-in-out infinite; }   /* polished metal in the song's colour, with a light that passes over it */
-  @keyframes shine { 0%, 45% { background-position: 130% 0, 0 0; } 90%, 100% { background-position: -30% 0, 0 0; } }
+    color: transparent; -webkit-background-clip: text; background-clip: text; background-image: linear-gradient(105deg, transparent 42%, rgba(255,255,255,.95) 50%, transparent 58%), linear-gradient(180deg, #fff 14%, color-mix(in srgb, var(--a) 45%, #fff) 42%, color-mix(in srgb, var(--a) 80%, #20202c) 53%, #fff 66%, color-mix(in srgb, var(--a) 60%, #fff) 90%); background-size: 300% 100%, 100% 100%; background-position: 130% 0, 0 0; animation: shine 14s ease-in-out infinite; }   /* polished metal in the song's colour, with a light that passes over it */
+  @keyframes shine { 0%, 82% { background-position: 130% 0, 0 0; } 96%, 100% { background-position: -30% 0, 0 0; } }
   #music .sck[data-look=outline] b, #music .sck[data-look=neon] b, #music .sck[data-look=thin] b { background: none; animation: none; }
   #music .sck[data-look=outline] b { font-weight: 400; color: rgba(255,255,255,.4); -webkit-text-stroke: 1px rgba(255,255,255,.75); filter: none; }
   #music .sck[data-look=neon] b { color: #fff; font-weight: 600; filter: none; text-shadow: 0 0 .05em #fff, 0 0 .16em var(--a), 0 0 .4em var(--a), 0 0 .8em var(--a); }

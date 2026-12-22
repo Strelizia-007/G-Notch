@@ -33,6 +33,7 @@ Move over the wheel to try a colour everywhere, click to keep it. **Automatic** 
 | Keys | Action |
 |---|---|
 | **Alt+Space** | Control Center |
+| **Ctrl+Alt+F** | Search |
 | **Ctrl+Alt+Shift+M** | Microphone off or on |
 | **Esc** | Close a panel or menu |
 

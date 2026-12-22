@@ -99,7 +99,7 @@ static class App
         then(Liked.Start);
         then(Desk.Start);
         then(DeskWidgets.Start);
-        then(ScreenTime.Start);
+        then(ScreenTime.Start); then(AutoStandby.Start);
         then(() => Task.Delay(8000).ContinueWith(x => { try { Update.Clear(); } catch (Exception) { } }));   // an update's leftovers, once its installer has closed
         if (cur != null) Task.Run(() => Theme.FromWallpaper(cur, false));
         if (!signIn && !quiet) then(ShowConfig);   // opened by hand (not the sign-in autostart): show the configure window
@@ -209,18 +209,19 @@ static class App
             var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
             t.Tick += (a, b) =>
             {
-                t.Stop(); if (File.Exists(Path.Combine(dir, "only-styles"))) { Notch.Pictures(dir, Snap); DockBar.Pictures(dir, Snap); app.Shutdown(); return; }
-                ConfigWindow.Pictures(dir, Snap); foreach (bool dark in new[] { false, true }) { Skin.Force = dark; Snap(new UpdateWindow(), 430, Path.Combine(dir, "settings-" + (dark ? "dark" : "light") + "-update.png")); } Skin.Force = null; if (File.Exists(Path.Combine(dir, "only-settings"))) { app.Shutdown(); return; }
+                t.Stop(); if (File.Exists(Path.Combine(dir, "only-new"))) { NewOnes(dir); app.Shutdown(); return; } if (File.Exists(Path.Combine(dir, "only-styles"))) { Notch.Pictures(dir, (w, d, f) => Snap(w, d, f)); DockBar.Pictures(dir, (w, d, f) => Snap(w, d, f)); app.Shutdown(); return; }
+                ConfigWindow.Pictures(dir, (w, d, f) => Snap(w, d, f)); if (File.Exists(Path.Combine(dir, "only-settings"))) { app.Shutdown(); return; }
                 Snap(new ControlCenter(), 376, Path.Combine(dir, "control-center.png")); Snap(ControlCenter.InEditMode(), 376, Path.Combine(dir, "control-center-edit.png"));
                 Snap(new Widgets(), 760, Path.Combine(dir, "widgets.png"));
-                Snap(new Notch(), 540, Path.Combine(dir, "notch.png")); Notch.Pictures(dir, Snap);
+                Snap(new Notch(), 540, Path.Combine(dir, "notch.png")); Notch.Pictures(dir, (w, d, f) => Snap(w, d, f));
                 Snap(new TodayPanel(), 420, Path.Combine(dir, "today.png"));
                 Snap(new FocusPanel(), 360, Path.Combine(dir, "focus.png"));
                 Snap(new ToolsPanel(), 380, Path.Combine(dir, "tools.png"));
         Snap(new BgApps(), 400, Path.Combine(dir, "bgapps.png")); Snap(new MixerPanel(), 400, Path.Combine(dir, "mixer.png")); Snap(new ScreenTimePanel(), 400, Path.Combine(dir, "screentime.png"));
                 Snap(new ClipboardPanel(), 380, Path.Combine(dir, "clipboard.png"));
                 Snap(new ShelfPanel(), 400, Path.Combine(dir, "shelf.png"));
-                Snap(new StartPanel(500, 900), 460, Path.Combine(dir, "start.png"));
+                NewOnes(dir);
+                Snap(new StartPanel(500, 900, false, 1), 460, Path.Combine(dir, "start.png"));
                 try { Snap(new LayoutEditor(), SystemParameters.PrimaryScreenWidth, Path.Combine(dir, "layout-editor.png")); } catch (Exception ex) { Log("render layout editor: " + ex); }
                 var shows = new System.Windows.Controls.Primitives.UniformGrid { Columns = 6 };   // every phone effect at six moments
                 foreach (var n in PhoneFx.Names) foreach (double at in new[] { .1, .25, .42, .58, .74, .88 }) shows.Children.Add(new System.Windows.Controls.Border { Background = System.Windows.Media.Brushes.SteelBlue, Margin = new Thickness(2), Child = new PhoneFx { Name_ = n, P = at, T = at * 2600, Width = 250, Height = 141 } });
@@ -243,11 +244,18 @@ static class App
         return 0;
     }
 
-    static void Snap(Window w, double width, string file)
+    static void NewOnes(string dir)
     {
-        var el = (FrameworkElement)w.Content; w.Content = null; el.Width = width;
+        Snap(new ColourPanel(null), 330, Path.Combine(dir, "colour.png")); var sp = new SearchPanel(); sp.Try("s"); Snap(sp, 736, Path.Combine(dir, "search.png")); foreach (int z in new[] { 0, 2 }) Snap(new StartPanel(500, 900, true, z), 700, Path.Combine(dir, "drawer" + z + ".png"));
+        foreach (var kind in new[] { "world", "prayer" }) Snap(new DeskWidget(new DeskWidgets.Spec { Kind = kind }), 270, Path.Combine(dir, "w-" + kind + ".png"));
+        foreach (bool dark in new[] { false, true }) { Skin.Force = dark; Snap(new UpdateWindow(), 420, Path.Combine(dir, "settings-" + (dark ? "dark" : "light") + "-update.png"), 472); } Skin.Force = null;
+    }
+    internal static System.Windows.Media.Color Color_(int c) { return System.Windows.Media.Color.FromRgb((byte)(c >> 16), (byte)(c >> 8), (byte)c); }
+    static void Snap(Window w, double width, string file, double height = 0)
+    {
+        var el = (FrameworkElement)w.Content; w.Content = null; el.Width = width; if (height > 0) el.Height = height - 32;
         var host = new System.Windows.Controls.Border { Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x6A, 0x8C, 0xB0)), Child = el, Padding = new Thickness(20) };
-        host.Measure(new System.Windows.Size(width + 40, double.PositiveInfinity)); host.Arrange(new System.Windows.Rect(host.DesiredSize)); host.UpdateLayout();
+        host.Measure(new System.Windows.Size(width + 40 + el.Margin.Left + el.Margin.Right, double.PositiveInfinity)); host.Arrange(new System.Windows.Rect(host.DesiredSize)); host.UpdateLayout();
         var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(host.ActualWidth * 1.25), (int)(host.ActualHeight * 1.25), 120, 120, System.Windows.Media.PixelFormats.Pbgra32);
         bmp.Render(host);
         var enc = new System.Windows.Media.Imaging.PngBitmapEncoder(); enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
@@ -427,6 +435,16 @@ static class SelfTest
         { double l, r; var x = DockBar.Push(new[] { 1, 1.5, 2, 1.5, 1.0 }, new double[] { 25, 75, 125, 175, 225 }, 50, 30, 125, out l, out r); check("dock lens: the icon under the cursor stays, the others make room", Math.Abs(x[2]) < .01 && x[1] < x[2] && x[3] > x[2] && Math.Abs(x[1] + x[3]) < .01 && Math.Abs(l + r - 60) < .01 && x[0] < x[1] + .01); }
         try { foreach (var s in Notch.Styles) { Notch.Force = s; check("settings: every page opens in " + s, ConfigWindow.TryAll() > 8); } } catch (Exception e) { check("settings: every page opens (" + Notch.Style + "): " + e.Message + " " + e.StackTrace.Split('\n')[Math.Min(3, e.StackTrace.Split('\n').Length - 1)].Trim(), false); } Notch.Force = null;
         bool want; Func<string, string> ans = q => Units.Answer(q, out want) ?? "none";
+        // against published timetables (aladhan.com): Mecca by Umm al-Qura, London by the Muslim World League with the later Asr
+        Func<double[], string, bool> near = (t, says) => says.Split(' ').Select((x, k) => Math.Abs(TimeSpan.Parse(x).TotalHours - t[k]) < .026).All(x => x); var winter = new DateTime(2026, 12, 22);
+        check("prayer times: Mecca and London, and none where the sun stays up", near(Prayer.Times(winter, 21.42, 39.83, 3, 1, false), "05:33 06:54 12:19 15:23 17:44 19:14") && near(Prayer.Times(winter, 51.5, -.12, 0, 0, true), "06:00 08:04 11:59 14:08 15:54 17:52") && double.IsNaN(Prayer.Times(new DateTime(2026, 6, 21), 69.65, 18.96, 2, 0, false)[0]) && Prayer.Clock(double.NaN) == "\u2013");
+        { var c = App.Color_(0xBA6633); check("colour: codes and contrast", ColourPanel.Code(c, 0) == "#BA6633" && ColourPanel.Code(c, 1) == "rgb(186, 102, 51)" && ColourPanel.Code(c, 2) == "hsl(23, 57%, 46%)" && ColourPanel.Code(c, 3) == "cmyk(0%, 45%, 73%, 27%)" && Math.Abs(ColourPanel.Contrast(c, System.Windows.Media.Colors.White) - 4.2) < .06);
+          var cam = new byte[64 * 48 * 4]; for (int n = 0; n < cam.Length; n += 4) { cam[n] = 51; cam[n + 1] = 102; cam[n + 2] = 186; } check("camera colour: the middle of the picture", Eye.Middle(cam, 64, 48) == c); }
+        bool opens; try { var win = new UpdateWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = -4000, Top = 0, ShowInTaskbar = false, ShowActivated = false }; win.Show(); win.Arrive(); win.UpdateLayout(); opens = win.ActualWidth > 400 && win.ActualHeight < 480; win.Close(); } catch (Exception e) { opens = false; report.AppendLine("  " + e.Message); }
+        check("update window: opens, and is about square", opens);
+        check("standby by itself", AutoStandby.Due(5, 301, false) && !AutoStandby.Due(5, 299, false) && !AutoStandby.Due(0, 9999, false) && !AutoStandby.Due(5, 400, true));
+        check("dock: dropped files become arguments", DockBar.Args(new[] { @"C:\a b.txt", @"C:\" }) == "\"C:\\a b.txt\" \"C:\\\\\"");
+        check("music server: only web addresses", global::Notch.Server("http://192.168.1.5:4533") != null && global::Notch.Server("file:///c:/x.exe") == null && global::Notch.Server("calc.exe") == null);
         check("convert: units", ans("5 km in miles") == "3.107 mi" && ans("72 f") == "22.222 \u00B0C" && ans("1,000 g to kg") == "1 kg" && ans("6 ft") == "1.829 m" && ans("10 in in cm") == "25.4 cm" && ans("5 km in kg") == "none" && ans("hello") == "none" && ans("") == "none" && Units.Whole());
         { var keep = Units.Rates; string was = Units.Day; bool read = Units.Parse("<Cube time='2026-12-21'><Cube currency='USD' rate='1.25'/><Cube currency='INR' rate='100'/><Cube currency='GBP' rate='0.8'/><Cube currency='JPY' rate='160'/><Cube currency='CHF' rate='0.95'/>"); check("convert: money", read && ans("100 usd in inr") == "8,000.00 INR" && ans("\u20AC10 usd") == "12.50 USD" && ans("$ 5 gbp") == "3.20 GBP" && !Units.Parse("<html>")); Units.Rates = keep; Units.Day = was; }
         check("translate: long text goes in pieces, nothing is lost", string.Concat(ReadText.Pieces(new string('a', 900) + " b " + string.Concat(Enumerable.Repeat("word \u0D05\u0D06 ", 200)), 450)).Replace(" ", "").Length == 901 + 200 * 6 && ReadText.Pieces(string.Concat(Enumerable.Repeat("word \u0D05\u0D06 ", 200)), 450).All(x => System.Text.Encoding.UTF8.GetByteCount(x) <= 450));

@@ -205,7 +205,7 @@ partial class Notch
         var top = new DockPanel(); DockPanel.SetDock(cArt, Dock.Left); top.Children.Add(cArt);
         var ctl = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         ctl.Children.Add(UI.IconButton("\uE892", 16, Media.Previous, "Previous"));
-        ctl.Children.Add(UI.Clickable(new Grid { Width = 40, Height = 40, Children = { cPlay } }, 20, Media.PlayPause, "Play / pause"));
+        ctl.Children.Add(UI.Clickable(new Grid { Width = 40, Height = 40, Children = { cPlay } }, 20, () => { var u = Media.HasSession ? null : Server(Settings.Get("music.server", "")); if (u != null) AppId.Launch(u.AbsoluteUri); else Media.PlayPause(); }, "Play / pause"));
         ctl.Children.Add(UI.IconButton("\uE893", 16, Media.Next, "Next"));
         ctl.Children.Add(UI.IconButton("\uE8BD", 14, () => { drawer = !drawer; lyricsShown = null; Layout(); Wave(); }, "Lyrics"));
         DockPanel.SetDock(ctl, Dock.Right); top.Children.Add(ctl);
@@ -229,7 +229,7 @@ partial class Notch
     {
         bool on = Media.HasSession;
         cTitle.Text = on ? Media.Title : "Nothing playing"; miniTitle.Text = Media.Title;
-        cArtist.Text = !on ? "Play something in any app" : Media.Artist.Length > 0 ? Media.Artist : AppName(Media.App);
+        cArtist.Text = !on ? Server(Settings.Get("music.server", "")) != null ? "Press play for your music server" : "Play something in any app" : Media.Artist.Length > 0 ? Media.Artist : AppName(Media.App);
         cArt.Background = Media.Art != null ? new ImageBrush(Media.Art) { Stretch = Stretch.UniformToFill } : (Brush)UI.Tile;
         cPlay.Text = Media.Playing ? "\uE769" : "\uE768";
         // a 12-dot copy of the cover stretched over the card is already out of focus: no blur to work out while it moves

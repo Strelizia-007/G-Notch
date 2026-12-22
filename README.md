@@ -37,7 +37,7 @@
 - **Living wallpaper.** Daily photo, live video or your photo as moving text, with eight clocks.
 - **Yours to arrange.** Drag and resize the clock, scenes, lyrics and widgets on the desktop.
 - **Reminders and daily tasks.** Your own, with a focus timer and a water goal.
-- **Tools.** Screen recording to MP4 or GIF, text from the screen with translation, unit and money converter, volume for each app, network speed, background apps, clipboard, a shelf that zips and converts files, and screen time.
+- **Tools.** Screen recording to MP4 or GIF, search, colour picker for screen and camera, text from the screen with translation, unit and money converter, volume for each app, network speed, background apps, clipboard, a shelf that zips and converts files, and screen time.
 - **One colour.** Pick it on a wheel and everything follows, or let the wallpaper decide.
 
 ## Installation
@@ -67,6 +67,8 @@ The app works right away. These parts need a step from you, all in [Setup](docs/
 |---|---|
 | Rest the cursor on the notch | Open it |
 | Press **Alt+Space** | Open Control Center |
+| Press **Ctrl+Alt+F** | Search apps, files and the web |
+| Right-click the notch | Hide it, or make it thin over full apps |
 | Click the G-Notch icon | Open the settings |
 | Drag the clock, music, lyrics or a widget on the desktop | Move it; **Ctrl + scroll** resizes |
 
