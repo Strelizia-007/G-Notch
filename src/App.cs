@@ -77,7 +77,7 @@ static class App
     // notch never waits for icons, colours, the desktop page or the dock. --quiet: no configure window (restart after an update).
     static void Start(bool signIn, bool quiet)
     {
-        notch = new Notch();
+        Glide.Start(); notch = new Notch();
         notch.ContentRendered += (s, e) => Log("notch on screen " + (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds.ToString("0") + " ms after launch");
         notch.Show();
         Action<Action> then = step => UI.BeginInvoke(DispatcherPriority.Background, step);
@@ -401,6 +401,7 @@ static class SelfTest
         moved8 = Update.Finish(fresh, home, 0); check("update: all or nothing", moved8 == 1 && File.ReadAllText(Path.Combine(home, "a.txt")) == "old");
         check("network speed in words", NetSpeed.Says(2048) == "2 KB/s" && NetSpeed.Says(1572864) == "1.5 MB/s");
         var st8 = new Dictionary<string, Dictionary<string, int>>(); ScreenTime.Add(st8, "d", "a", 5); ScreenTime.Add(st8, "d", "a", 5); check("screen time adds up", st8["d"]["a"] == 10 && ScreenTime.Says(3900) == "1 h 5 min" && ScreenTime.Says(59) == "0 min");
+        { double a = 0, b = 0; for (int i = 0; i < 60; i++) a = Glide.Near(a, 100, 1 / 60.0, 11); for (int i = 0; i < 144; i++) b = Glide.Near(b, 100, 1 / 144.0, 11); check("scrolling: arrives, and the same at 60 and 144 frames a second", a > 99.9 && a <= 100 && Math.Abs(a - b) < .01); }
         check("phone effects: the chosen one exists", PhoneFx.Names.Contains(PhoneFx.Chosen));
         check("phone effects: every one has a group and words", PhoneFx.Groups.SelectMany(g => g.Item2).OrderBy(x => x).SequenceEqual(PhoneFx.Names.OrderBy(x => x)) && PhoneFx.Says.Length == PhoneFx.Names.Length);
         check("fps: 61 pictures in one second", Fps.Rate(61, 0, 10000000) == "60" && Fps.Rate(1, 5, 5) == "\u2013");

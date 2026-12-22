@@ -8,6 +8,7 @@ All changes to G-Notch, newest first, grouped by date.
 
 #### Added
 - **Phone sharing:** two new effects, Fireworks and Genie.
+- **Settings and panels:** scrolling glides and gives a little at the ends, instead of jumping in steps.
 
 #### Removed
 - **Phone sharing:** the Fetch and Dig effects.
