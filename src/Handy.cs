@@ -89,8 +89,8 @@ static class Gear
 {
     [StructLayout(LayoutKind.Sequential)] struct XB { public byte Type, Level; }
     [DllImport("xinput1_4.dll")] static extern uint XInputGetBatteryInformation(uint user, byte dev, out XB b);
-    public static List<Earbuds.Device> Now = new List<Earbuds.Device>(); static readonly HashSet<string> warned = new HashSet<string>(); static bool reading;
-    static readonly DispatcherTimer t = new DispatcherTimer { Interval = TimeSpan.FromMinutes(3) };
+    public static List<Earbuds.Device> Now = new List<Earbuds.Device>(); static readonly Dictionary<string, int> low = new Dictionary<string, int>(); static bool reading;
+    static readonly DispatcherTimer t = new DispatcherTimer { Interval = TimeSpan.FromMinutes(10) };
     public static void Start() { t.Tick += (s, e) => Look(null); t.Start(); Look(null); }
     public static void Look(Action then)
     {
@@ -98,13 +98,20 @@ static class Gear
         Task.Run(() => Read()).ContinueWith(x => App.UI.BeginInvoke(new Action(() =>
         {
             reading = false; if (x.Exception != null) return; Now = x.Result;
-            foreach (var d in Now) if (d.Battery > 25) warned.Remove(d.Name); else if (d.Battery <= 15 && warned.Add(d.Name)) Osd.Show("\uE996", d.Name + " " + d.Battery + "%", d.Battery / 100.0);
+            foreach (var d in Now) Low(d);
             if (then != null) then();
         })));
     }
+    // one card at 20% and one more at 10%, and again only after a charge
+    internal static int Step(int was, int battery) { return battery > 30 ? 0 : battery <= 10 ? 10 : battery <= 20 && was != 10 ? 20 : was; }
+    internal static void Low(Earbuds.Device d)
+    {
+        int was; low.TryGetValue(d.Name, out was); int now = Step(was, d.Battery); if (now == was) return; low[d.Name] = now;
+        if (now > 0 && Settings.Enabled && Settings.Bool("gear.on", true)) Notify.Own("germu.gear", d.Name + " battery low", d.Battery + "% left");
+    }
     internal static List<Earbuds.Device> Read()
     {
-        var l = Earbuds.Read("BTHLE").Concat(Earbuds.Read("BTHENUM")).Where(d => d.Connected && d.Battery <= 100).GroupBy(d => d.Name).Select(g => g.First()).ToList();
+        var l = Earbuds.Read("BTHLE").Concat(Earbuds.Read("BTHENUM")).Where(d => d.Connected && d.Battery <= 100).GroupBy(d => d.Name).Select(g => g.OrderBy(d => d.Battery).First()).ToList();
         try { for (uint i = 0; i < 4; i++) { XB b; if (XInputGetBatteryInformation(i, 0, out b) == 0 && b.Type >= 2 && b.Type <= 3) l.Add(new Earbuds.Device { Name = "Controller" + (i > 0 ? " " + (i + 1) : ""), Battery = new[] { 5, 25, 60, 100 }[Math.Min(3, (int)b.Level)], Connected = true }); } } catch (DllNotFoundException) { }   // Xbox controllers only say empty, low, medium or full
         return l;
     }

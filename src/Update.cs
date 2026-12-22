@@ -14,7 +14,8 @@ using System.Windows.Controls;
 using System.Windows.Media;
 
 // Settings > General > Check for updates. New versions are releases on GitHub: one zip with the app and its files.
-// Nothing is looked up until you press the button, and only this one project's releases are ever downloaded.
+// Opening Settings > General asks GitHub for the newest version's number, at most every six hours, so the button there can say whether there is one.
+// Nothing is downloaded until you press the button, and only this one project's releases ever are.
 static class Update
 {
     const string Repo = "https://api.github.com/repos/Strelizia-007/G-Notch/releases/latest", Files = "https://github.com/Strelizia-007/G-Notch/releases/download/";
@@ -50,7 +51,7 @@ static class Update
     {
         string f = Path.Combine(Wallpaper.Root, "CHANGELOG.md"); var i = Section(File.Exists(f) ? File.ReadAllText(f) : "", App.Version);
         foreach (var x in new[] { "*.exe", "*.dll" }.SelectMany(p => Directory.GetFiles(Wallpaper.Root, p))) i.Size += new FileInfo(x).Length;
-        foreach (var d in new[] { "extension", "phone", "thumbs", "docs" }) if (Directory.Exists(Path.Combine(Wallpaper.Root, d))) i.Size += Directory.GetFiles(Path.Combine(Wallpaper.Root, d), "*", SearchOption.AllDirectories).Sum(x => new FileInfo(x).Length);
+        foreach (var d in new[] { "effects", "extension", "phone", "thumbs", "docs" }) if (Directory.Exists(Path.Combine(Wallpaper.Root, d))) i.Size += Directory.GetFiles(Path.Combine(Wallpaper.Root, d), "*", SearchOption.AllDirectories).Sum(x => new FileInfo(x).Length);
         return i;
     }
 
@@ -73,15 +74,19 @@ static class Update
 
     static HttpClient Web() { var c = new HttpClient { Timeout = TimeSpan.FromSeconds(30) }; c.DefaultRequestHeaders.Add("User-Agent", "G-Notch"); return c; }
 
+    // what the last look found: null as long as nobody has looked, "" when this is the newest version
+    public static string Newer; static DateTime looked;
+    public static async Task Know() { if (DateTime.UtcNow - looked < TimeSpan.FromHours(6)) return; try { await Look(); } catch (Exception e) { App.Log("update: " + (e.InnerException ?? e).Message); } }
+
     // the newest release, or null when you have it already
     public static async Task<Info> Look()
     {
         string json; using (var c = Web()) using (var r = await c.GetAsync(Repo))
         {
-            if (r.StatusCode == System.Net.HttpStatusCode.NotFound) return null;   // no release yet
+            if (r.StatusCode == System.Net.HttpStatusCode.NotFound) { looked = DateTime.UtcNow; Newer = ""; return null; }   // no release yet
             r.EnsureSuccessStatusCode(); json = await r.Content.ReadAsStringAsync();
         }
-        var i = Read(json); return Code(i.Version) > Code(App.Version) ? i : null;
+        var i = Read(json); bool more = Code(i.Version) > Code(App.Version); looked = DateTime.UtcNow; Newer = more ? i.Version : ""; return more ? i : null;
     }
 
     // Downloads, checks and unpacks next to the settings; returns the unpacked folder.
@@ -193,7 +198,7 @@ class UpdateWindow : Window
         g.Children.Add(new Border { Width = 150, Height = 28, CornerRadius = new CornerRadius(0, 0, 14, 14), Background = Brushes.Black, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center, Child = new Grid { Children = { dog, t } } });
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 18), RenderTransform = logo };
         row.Children.Add(UI.PrismLogo(44)); var n = UI.Text(App.Name, 23, Brushes.White, FontWeights.Bold); n.Margin = new Thickness(12, 0, 0, 0); n.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(n); g.Children.Add(row);
-        var x = UI.IconButton("\uE711", 11, Leave, "Close"); x.HorizontalAlignment = HorizontalAlignment.Right; x.VerticalAlignment = VerticalAlignment.Top; x.Margin = new Thickness(0, 8, 8, 0); g.Children.Add(x); return g;
+        var x = UI.IconButton("\uE711", 11, Leave, "Close"); x.HorizontalAlignment = HorizontalAlignment.Right; x.VerticalAlignment = VerticalAlignment.Top; x.Margin = new Thickness(0, 8, 8, 0); x.MouseLeftButtonDown += (s, e) => e.Handled = true;   /* else the window starts to be dragged and the click never arrives */ g.Children.Add(x); return g;
     }
 
     void Fill(Update.Info i, string title)

@@ -33,7 +33,7 @@ static class Weather
     }
 
     // the place of last time, so prayer times are there without internet
-    static void Known()
+    internal static void Known()
     {
         var p = Settings.Get("weather.at", "").Split(' '); double a, b, c; var n = System.Globalization.NumberStyles.Float; var i = System.Globalization.CultureInfo.InvariantCulture;
         if (p.Length == 3 && double.TryParse(p[0], n, i, out a) && double.TryParse(p[1], n, i, out b) && double.TryParse(p[2], n, i, out c)) { Lat = a; Lon = b; Utc = c; }
@@ -62,7 +62,7 @@ static class Weather
                 if (double.IsNaN(lat)) { lat = Convert.ToDouble(ip["latitude"]); lon = Convert.ToDouble(ip["longitude"]); }
             }
             string url = string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                "https://api.open-meteo.com/v1/forecast?latitude={0:F2}&longitude={1:F2}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=5", lat, lon);
+                "https://api.open-meteo.com/v1/forecast?latitude={0:F2}&longitude={1:F2}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,uv_index_max&timezone=auto&forecast_days=5", lat, lon);
             var w = js.Deserialize<Dictionary<string, object>>(await http.GetStringAsync(url));
             var cur = (Dictionary<string, object>)w["current"];
             var daily = (Dictionary<string, object>)w["daily"];
@@ -74,10 +74,11 @@ static class Weather
                 Temp = Convert.ToDouble(cur["temperature_2m"]); Code = Convert.ToInt32(cur["weather_code"]);
                 if (city.Length > 0) City = city; chosen = mine;
                 Lat = lat; Lon = lon; Utc = Convert.ToDouble(w["utc_offset_seconds"]) / 3600; string at = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:F2} {1:F2} {2}", lat, lon, Utc); if (at != Settings.Get("weather.at", "")) Settings.Set("weather.at", at);
-                Days = days; if (days.Count > 0) { Max = days[0].Item3; Min = days[0].Item4; }
+                Air.UvMax = Air.Most(daily); Days = days; if (days.Count > 0) { Max = days[0].Item3; Min = days[0].Item4; }
                 fetched = DateTime.Now;
                 if (Changed != null) Changed();
             }));
+            await Air.Fetch(http, lat, lon, () => { if (Changed != null) Changed(); });
         }
     }
 

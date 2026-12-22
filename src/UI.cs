@@ -10,6 +10,8 @@ using System.Windows.Shapes;
 static class UI
 {
     public static readonly SolidColorBrush Accent = new SolidColorBrush(Theme.Accent);
+    public static readonly SolidColorBrush OnAccent = new SolidColorBrush(Ink(Theme.Accent));   // text on the accent: dark on a pale one
+    static Color Ink(Color c) { return Skin.Light(c) > 140 ? Color.FromRgb(17, 17, 17) : Colors.White; }
     public static readonly SolidColorBrush AccentSoft = new SolidColorBrush(Theme.Shade(Theme.Accent, 0, 0x55));
     public static readonly SolidColorBrush Glass = new SolidColorBrush(Theme.Shade(Theme.Accent, 0.6, 0x8C));      // dock: light tinted glass
     public static readonly SolidColorBrush Panel = new SolidColorBrush(Theme.Shade(Theme.Accent, -0.82, 0xEE));    // CC / widgets: dark tinted glass
@@ -26,7 +28,7 @@ static class UI
     // Dock and panels follow the accent; a coloured notch surface (Rosé, Lavender, Peach, Sakura, Candy glass) tints them instead.
     internal static void Retint()
     {
-        Accent.Color = Theme.Accent;
+        Accent.Color = Theme.Accent; OnAccent.Color = Ink(Theme.Accent);
         AccentSoft.Color = Theme.Shade(Theme.Accent, 0, 0x55);
         int i = Array.IndexOf(Notch.SurfaceNames, Settings.Get("notch.surface", "Black"));
         Color tint = Theme.Accent;

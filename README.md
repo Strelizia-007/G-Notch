@@ -29,15 +29,23 @@
 
 ## Features
 
-- **Notch in six styles, each with its own dock.** Classic with Germu the dog, Horizon, Droplet, Nook, Pulse, or Minimal, which springs between pages for music, timer, quick settings, notifications, calls and your phone. One-time codes get a **Copy** button.
-- **Liquid glass dock.** The glass swells and lights up under your cursor, and windows minimize into their icons.
+- **Notch in six styles, each with its own dock.** Classic, Horizon, Droplet, Nook, Pulse, or Minimal, which springs between pages for music, timer, quick settings, notifications, calls and your phone. One-time codes get a **Copy** button.
+- **Your choice of what shows.** Battery, Wi-Fi, volume, weather and more, in the notch, the dock or both, with Germu the dog in every style.
+- **Drag to arrange.** Drag a window up to the notch and drop it into halves, thirds or quarters.
+- **Command bar.** Press **Ctrl+Alt+F** and type `tea 5 min`, `20% of 850` or `volume 30`.
+- **Switch and restore.** Alt+Tab with live pictures under the notch, and workspaces that bring your apps back where they were.
+- **Germu looks after you.** Breaks for your eyes and legs, treats for finished tasks, and a card with your week.
+- **Your own shortcuts, hot corners and Alt+drag.** Open apps, pages and panels or paste a text, and move windows from anywhere.
+- **Living weather and an evening recap.** Rain, snow or stars move behind the notch, and at 9 PM it sums up your day.
+- **Liquid glass dock.** The glass swells and lights up under your cursor, and windows minimize into their icons. Folders open their newest files right out of the dock.
 - **Music on the desktop.** Seven scenes that move with the real sound, and lyrics word by word in nine styles. **Stage** fills your desktop with the album cover, or the video you play in Chrome; right-click any part of it to change it.
 - **Phone sharing.** Throw photos from an iPhone or Android to your PC with one of eleven effects, or use the phone as a remote. Disconnect a phone from the notch.
 - **Liked songs.** See and change the like of the song that is playing.
 - **Living wallpaper.** Daily photo, live video or your photo as moving text, with eight clocks.
 - **Yours to arrange.** Drag and resize the clock, scenes, lyrics and widgets on the desktop.
 - **Reminders and daily tasks.** Your own, with a focus timer and a water goal.
-- **Tools.** Screen recording to MP4 or GIF, search, colour picker for screen and camera, text from the screen with translation, unit and money converter, volume for each app, network speed, background apps, clipboard, a shelf that zips and converts files, and screen time.
+- **Claude Code in the notch.** See when it is working, is done or needs an answer.
+- **Tools.** Mirror, teleprompter, keep awake, screen recording to MP4 or GIF, search, colour picker for screen and camera, text from the screen with translation, unit and money converter, volume for each app, network speed, background apps, clipboard, a shelf that zips and converts files, and screen time.
 - **One colour.** Pick it on a wheel and everything follows, or let the wallpaper decide.
 
 ## Installation
@@ -67,7 +75,7 @@ The app works right away. These parts need a step from you, all in [Setup](docs/
 |---|---|
 | Rest the cursor on the notch | Open it |
 | Press **Alt+Space** | Open Control Center |
-| Press **Ctrl+Alt+F** | Search apps, files and the web |
+| Press **Ctrl+Alt+F** | Search, or say what to do |
 | Right-click the notch | Hide it, or make it thin over full apps |
 | Click the G-Notch icon | Open the settings |
 | Drag the clock, music, lyrics or a widget on the desktop | Move it; **Ctrl + scroll** resizes |

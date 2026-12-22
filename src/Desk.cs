@@ -51,7 +51,6 @@ static class Desk
             look = new System.Windows.Forms.Timer { Interval = 250 };
             look.Tick += (s, e) => { try { Look(); if (++looks % 40 == 0) KeepSmall(); } catch (Exception x) { App.Log("desk: " + x.Message); } };
             look.Start();
-            CoreWebView2Environment.SetLoaderDllFolderPath(Wallpaper.Root);
             Build();
             Application.Run();
         }) { IsBackground = true, Name = "desk" };
@@ -206,7 +205,7 @@ static class Desk
     static bool OnBatteryRest()
     {
         if (Settings.Bool("desk.keep", true)) return false;
-        return SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline || Windows.System.Power.PowerManager.EnergySaverStatus == Windows.System.Power.EnergySaverStatus.On;
+        return SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline || Osd.Saver;
     }
 
     // True when windows hide the whole desktop: one maximized window, or several side by side.

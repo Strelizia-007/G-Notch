@@ -9,7 +9,7 @@ using Microsoft.Win32;
 // being erased: a "docs" or "data" folder there might have been yours first.
 static class Remove
 {
-    static readonly string[] Own = { "data", "docs", "extension", "lively", "phone", "src", "thumbs", "wallpapers", ".github", ".gitignore", "GermuNotch.exe", "Microsoft.Web.WebView2.Core.dll", "WebView2Loader.dll", "app.manifest", "build.ps1", "germu.ico", "germu.log", "taskbar-state.txt", "dock.off",
+    static readonly string[] Own = { "data", "docs", "effects", "extension", "lively", "phone", "src", "thumbs", "wallpapers", ".github", ".gitignore", "GermuNotch.exe", "Microsoft.Web.WebView2.Core.dll", "WebView2Loader.dll", "app.manifest", "build.ps1", "germu.ico", "germu.log", "taskbar-state.txt", "dock.off",
         "README.md", "CHANGELOG.md", "LICENSE", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "THIRD-PARTY-NOTICES.md" };
 
     public const string Says = "This gives Windows back its taskbar, wallpaper and colours, and then deletes for good:\n\n\u2022 the app\n\u2022 your settings, tasks, notes and reminders\n\u2022 downloaded wallpapers and videos\n\u2022 the start-up entry and shortcuts\n\u2022 the phone sharing and frame rate permissions, if you gave them (Windows asks you to confirm)\n\nFiles from your phone in Downloads stay.\nChrome keeps the G-Notch helper until you remove it on its Extensions page.\n\nThis can't be undone. Delete everything?";
@@ -21,6 +21,7 @@ static class Remove
         string admin = (Phone.Allowed_() ? "Get-NetFirewallRule -DisplayName '" + Phone.RuleName + "' -ErrorAction SilentlyContinue | Remove-NetFirewallRule;" : "") + (Fps.Granted ? Fps.Command(false) : "");
         if (admin.Length > 0) step("permissions", () => Admin.Run(admin, true));
         step("off", () => App.SetEnabled(false));
+        step("Claude Code", () => { if (ClaudeCode.On) ClaudeCode.Switch(false); });
         step("start-up", () => { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true)) if (k != null) k.DeleteValue("GermuNotch", false); });
         step("sign-in task", () => { var p = Process.Start(new ProcessStartInfo("schtasks.exe", "/Delete /TN GermuNotch /F") { CreateNoWindow = true, UseShellExecute = false }); p.WaitForExit(10000); });
         step("widgets key", () => { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Internet Explorer\Main\FeatureControl\FEATURE_BROWSER_EMULATION", true)) if (k != null) k.DeleteValue("GermuNotch.exe", false); });

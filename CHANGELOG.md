@@ -4,13 +4,102 @@ All changes to G-Notch, newest first, grouped by date.
 
 ## 2026-12-22
 
+### v1.15
+
+#### Added
+- **Breaks with Germu:** every 20 minutes she looks into the distance with you for 20 seconds, and every hour she stands up. Off until you tap **Breaks** in Notch > Alerts.
+- **Your week with Germu:** focus time, best day, streak and treats, on a card on Sunday evening.
+- **Treats and bond:** tasks and focus rounds earn Germu a treat, and your bond grows through ten levels. Some bring her something to wear.
+- **Your own shortcuts:** press a combination and choose what it opens: an app, a file, a web page, a panel, or a saved text to paste.
+- **Alt+drag:** hold Alt and drag anywhere in a window to move it, or with the right button to resize it. Off at first.
+- **Hot corners:** rest the cursor in a corner of the screen for Start, the desktop, Search, Control Center or the lock screen. Off at first.
+- **Music:** right-click the player to switch between the apps that play, or to hide one for good.
+- **Shelf:** shake files while you drag them and a pocket opens under the cursor. Off at first.
+- **Virtual desktops:** they slide past in the notch when you switch.
+- **Big days, dictionary and quiz cards:** type `exam on 14 march`, `define harbour` or `quiz` in the search bar.
+- **Focus sounds:** rain, brown noise or a fan, in the timer panel.
+- **Air quality and UV** with the weather, and a card on a bad morning.
+- **Dock:** recent files in the right-click menu, a number for new notifications, Keep on top, End task for an app that stopped answering, and middle-click for a new window.
+- **Dock:** every icon can be removed, and an X on every window preview closes that window.
+- **Alerts:** the typing language when it changes, low batteries of mice, keyboards and headphones, and the progress of your own scripts (`GermuNotch.exe --show "Backup" --progress 40`).
+- **Private:** leave the notch, the dock and their panels out of screen shares and recordings.
+- **Dark mode by time:** with the sun, or at hours you choose. Off at first.
+
+#### Changed
+- **Panels:** they spring open row by row and spring back when you leave, with light along the glass edge.
+- **Tools:** three columns, so everything fits without scrolling.
+- **Mirror:** says which key to look for when Windows finds no camera.
+
+#### Fixed
+- **Updates:** the X of the update window closes it with one click.
+- **Clipboard history:** leaves out what password managers mark as private.
+
+### v1.14
+
+#### Added
+- **Command bar:** the search bar does things now. Type `tea 5 min`, `20% of 850`, `5 km in miles`, `volume 30`, `dark`, `note ...` or the name of a workspace, and press Enter.
+- **Window switcher:** Alt+Tab shows live pictures of your windows under the notch.
+- **Workspaces:** save the apps you have open and where they are, and bring them back with one click.
+- **Living weather:** rain, snow, clouds, sun, stars or a storm move behind the closed notch. It rests on battery and while you are away.
+- **Evening recap:** at 9 PM the notch sums up your day: screen time, songs, tasks and water. Your day is also in Tools.
+- **Dock:** small bars on an app that plays sound. Scroll on its icon for its volume, middle-click to mute it.
+- **Dock:** drag one icon onto another to make a group.
+- **Dock:** right-click menus on the empty bar and on Wi-Fi, volume, battery, clock and notifications, with Task Manager, Show desktop and window layouts.
+- **Dock:** G-Notch's own icon shows a card with shortcuts when none of its windows is open.
+
+#### Changed
+- **Background apps:** the grid flies back into its arrow when it closes, a second click closes it, the arrow turns while it is open, and the icons are smaller.
+- **Settings:** the Notch page is about half as long, with icons to tap instead of a switch for each thing.
+- **Updates:** General looks for a new version when you open it, at most every 6 hours, and says **Latest** when there is none.
+- **Dock:** the name label steps aside when a window preview opens.
+
+#### Fixed
+- **Alerts:** energy saver was missed while the PC was on the charger.
+- **Dock:** a click sometimes left the window behind the app you were typing in.
+- **Search:** typing no longer waits for the list of apps and files.
+
+### v1.13
+
+#### Added
+- **What shows where:** in Settings > Notch, put the time, date, weather, battery, Wi-Fi, volume, notifications and headphones in the closed notch, in Horizon's dock, in both or in neither.
+- **Horizon dock:** background apps open as a grid of icons right out of the dock, from whichever edge it is on.
+- **Horizon dock:** the battery. Scroll over the volume to change it.
+- **Dock:** folders. Downloads is there from the start; click it and its newest files fly out, ready to open or drag into an app.
+- **Dock:** the Recycle Bin. Drop files on it; emptying it always asks first.
+- **Drag to arrange:** drag a window up to the notch and it opens into halves, thirds and quarters. Let go on a place and the window glides there.
+- **Background apps:** sorted by processor, memory, disk or network, with a one-minute curve and a bar for each app. Network needs a permission once; the panel asks for it.
+- **Mirror:** see yourself before a call. The camera runs only while it is open.
+- **Teleprompter:** your own text rolls under the camera, and stays out of screen shares.
+- **Keep awake:** for 30 minutes, 1 hour, 2 hours or until you stop it.
+- **Alerts:** Caps Lock and Num Lock, energy saver, and USB drives with an Eject button.
+- **Claude Code:** the notch shows when Claude Code is working, is done or needs an answer. Off until you turn it on in Settings > Notch.
+
+#### Changed
+- **Germu** is in the closed notch of every style. She steps aside while a song plays.
+- **Horizon dock:** no clock and no weather any more, as the notch has both. Settings > Notch brings them back.
+- **Settings:** the window opens out of its dock icon and goes back into it.
+
+#### Fixed
+- **Dock:** Task Manager and other apps that run as administrator opened twice when they came back from the dock.
+- **Dock:** no black flash when a window comes back, and no second copy of an app that has a dialog open.
+- **Panels:** the keyboard goes back to the app you were in when a panel closes.
+
 ### v1.12
 
 #### Changed
-- **Stage:** YouTube videos in 4K or 8K play at 1080p on a Full HD screen, so Chrome holds less memory. With YouTube Premium they play in the best quality the video has.
+- **Phone sharing:** nine effects are drawn anew as cartoon animation: Portal, Volcano, Goal, Meteor, Wave, Plane, Fireworks, Genie and Balloons. The photo itself takes part, Germu rides along in Balloons, and every one ends in the notch.
+- **Stage:** YouTube videos play in the best quality they have, 4K and 8K too, and arrive in the full size of your screen.
+- **Dock:** Droplet, Nook and Pulse each have a look of their own: a string of wet drops, a shelf with niches, and a neon sign. They move as before.
+- **Horizon:** the open notch is frosted glass that matches what is behind it: bright with dark text over a bright window, dark with white text over a dark one.
+- **Startup:** the notch is there in about a third of a second instead of a full one, and everything else right behind it.
+- **Memory:** the notch and dock take 50 to 100 MB less, on screens up to 2560x1600.
 
 #### Fixed
 - **Stage:** no video, and no like button, for songs with two spaces in their title.
+- **Lyrics:** asked for once more when the lyrics site is slow to answer.
+- **Horizon dock:** with the dock at the left or right, the weather, Wi-Fi, clock and song no longer run into the icons. The icons move up and closer first; if there is still no room, the least needed parts step out.
+- **Nook dock:** the search button no longer slides under the first app.
+- **Panels:** text on a pale accent colour is dark, so you can read it.
 
 ### v1.11
 

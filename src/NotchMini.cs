@@ -92,7 +92,7 @@ partial class Notch
         if (!tabChosen) tab = InCall ? Tab.Call : Is("horizon") && !Media.HasSession ? Tab.Home : Media.HasSession ? Tab.Music : tab == Tab.Music || tab == Tab.Call ? Tab.Quick : tab;
         ShowTab(); Weather.RefreshIfOld();
     }
-    void MiniClosed() { tabChosen = false; drawer = false; waveTimer.Stop(); }
+    void MiniClosed() { Thaw(); tabChosen = false; drawer = false; waveTimer.Stop(); }
 
     void ShowTab()
     {
@@ -153,8 +153,8 @@ partial class Notch
     // What the closed pill shows in this style; called from Layout after the Classic choices.
     void MiniPill(bool music)
     {
-        dot.Visibility = colorDot.Visibility = mascot.Visibility = Visibility.Collapsed;
-        Show(miniArt, music); Show(miniTitle, music); Show(weatherBox, !music && weatherText.Text.Length > 0); Show(callBox, InCall); Show(time, !music);
+        dot.Visibility = colorDot.Visibility = Visibility.Collapsed;   // Germu stays: she steps aside only for a song, as in Classic
+        Show(miniArt, music); Show(miniTitle, music); Show(weatherBox, !music && Shown.Top("weather") && weatherText.Text.Length > 0); Show(callBox, InCall); Show(time, Shown.Top("clock"));
     }
 
     // ---- a spring for the pill: it overshoots a little and settles, like something with weight ----
@@ -186,7 +186,7 @@ partial class Notch
         for (double left = dt; left > 0; left -= .004) { double d = Math.Min(.004, left); v += (k * (goal - x) - c * v) * d; x += v * d; }
     }
     void Round(double h) { double r = Math.Min(h / 2, Is("droplet") ? 44 : Is("pulse") ? 20 : Is("horizon") ? 26 : 34); pill.CornerRadius = tint.CornerRadius = Floats ? new CornerRadius(r) : new CornerRadius(0, 0, r, r); }
-    void Still() { if (!expanded && Height > SmallH) Height = SmallH; }
+    void Still() { if (!expanded && !Caring && Height > SmallH) Height = SmallH; }
 
     // ---- music ----
     readonly Border cArt = new Border { Width = 62, Height = 62, CornerRadius = new CornerRadius(16), Background = UI.Tile };
@@ -202,7 +202,7 @@ partial class Notch
     FrameworkElement MusicPage()
     {
         var all = new StackPanel { Margin = new Thickness(20, 4, 20, 0) };
-        var top = new DockPanel(); DockPanel.SetDock(cArt, Dock.Left); top.Children.Add(cArt);
+        var top = new DockPanel();
         var ctl = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         ctl.Children.Add(UI.IconButton("\uE892", 16, Media.Previous, "Previous"));
         ctl.Children.Add(UI.Clickable(new Grid { Width = 40, Height = 40, Children = { cPlay } }, 20, () => { var u = Media.HasSession ? null : Server(Settings.Get("music.server", "")); if (u != null) AppId.Launch(u.AbsoluteUri); else Media.PlayPause(); }, "Play / pause"));
@@ -212,7 +212,7 @@ partial class Notch
         cTitle.MaxWidth = 150;
         var name = new StackPanel { Orientation = Orientation.Horizontal }; name.Children.Add(cTitle); name.Children.Add(LikedMark());
         var names = new StackPanel { Margin = new Thickness(13, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
-        names.Children.Add(name); cArtist.Margin = new Thickness(0, 3, 0, 0); names.Children.Add(cArtist); top.Children.Add(names); all.Children.Add(top);
+        names.Children.Add(name); cArtist.Margin = new Thickness(0, 3, 0, 0); names.Children.Add(cArtist); swapMini = Deck(cArt, names, all); DockPanel.SetDock(swapMini, Dock.Left); top.Children.Insert(0, swapMini); top.Children.Add(names); all.Children.Add(top);
 
         var line = new Grid { Width = WaveW, Height = 22, Margin = new Thickness(0, 8, 0, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand };
         line.Children.Add(waveAll); line.Children.Add(waveDone); line.Children.Add(waveDot);
@@ -230,7 +230,7 @@ partial class Notch
         bool on = Media.HasSession;
         cTitle.Text = on ? Media.Title : "Nothing playing"; miniTitle.Text = Media.Title;
         cArtist.Text = !on ? Server(Settings.Get("music.server", "")) != null ? "Press play for your music server" : "Play something in any app" : Media.Artist.Length > 0 ? Media.Artist : AppName(Media.App);
-        cArt.Background = Media.Art != null ? new ImageBrush(Media.Art) { Stretch = Stretch.UniformToFill } : (Brush)UI.Tile;
+        cArt.Background = Media.Art != null ? new ImageBrush(Media.Art) { Stretch = Stretch.UniformToFill } : tileB;
         cPlay.Text = Media.Playing ? "\uE769" : "\uE768";
         // a 12-dot copy of the cover stretched over the card is already out of focus: no blur to work out while it moves
         if (Media.Art == null) { tint.Background = null; return; }
@@ -381,7 +381,7 @@ partial class Notch
     }
     void Tile(int i, bool on, string say)
     {
-        qTile[i].Background = on ? UI.Accent : UI.Tile; qState[i].Text = say;
+        qTile[i].Background = on ? UI.Accent : tileB; qState[i].Text = say;
         foreach (TextBlock t in ((StackPanel)qTile[i].Child).Children) t.Foreground = !on ? fg : Skin.Light(Theme.Accent) > 140 ? UI.B(0xFF111111) : UI.White;
     }
 
@@ -397,7 +397,7 @@ partial class Notch
     internal static string Ago(TimeSpan t) { return t.TotalMinutes < 1 ? "now" : t.TotalHours < 1 ? (int)t.TotalMinutes + "m" : t.TotalDays < 1 ? (int)t.TotalHours + "h" : (int)t.TotalDays + "d"; }
     static string OwnGlyph(string id)
     {
-        return id == WaterNudge ? "\uEB42" : id == "germu.meet" ? "\uE787" : id == "germu.download" ? "\uE896" : id == "germu.buds" ? "\uE7F6" : id == "germu.phone" || id == "germu.phone.on" ? "\uE8EA" : id == "germu.task" ? "\uEA8F" : "\uEA8F";
+        return id == WaterNudge ? "\uEB42" : id == "germu.meet" ? "\uE787" : id == "germu.download" ? "\uE896" : id == "germu.gear" ? "\uEBA1" : id == "germu.buds" ? "\uE7F6" : id == "germu.phone" || id == "germu.phone.on" ? "\uE8EA" : id == "germu.day" ? "\uE787" : id == "germu.air" ? "\uE706" : id == "germu.cards" ? "\uE7BE" : "\uEA8F";
     }
     void PaintNotes()
     {
@@ -433,7 +433,7 @@ partial class Notch
     void PaintCall()
     {
         bool m = Mic.Muted, on = InCall;
-        cMute.Text = m ? "\uF781" : "\uE720"; cButton.Background = m ? UI.B(0xFFE5484D) : UI.Tile;
+        cMute.Text = m ? "\uF781" : "\uE720"; cButton.Background = m ? UI.B(0xFFE5484D) : tileB;
         cTime.Text = on ? Fmt(DateTime.Now - micSince) : "No call"; cSay.Text = m ? "Microphone off" : on ? "Microphone on" : "Counts when an app uses the microphone";
     }
 
@@ -496,9 +496,6 @@ partial class Notch
     // ---- once a second, from Extras ----
     void MiniSecond(DateTime now)
     {
-        if (now.Second == 0 || weatherText.Text.Length == 0 && now.Second % 20 == 0) Weather.RefreshIfOld();
-        string w = double.IsNaN(Weather.Temp) ? "" : Math.Round(Weather.Temp) + "\u00B0";
-        if (weatherText.Text != w) { weatherText.Text = w; weatherGlyph.Text = Weather.Icon(Weather.Code); Layout(); }
         if (!Privacy.Mic) micSince = DateTime.MaxValue; else if (micSince == DateTime.MaxValue) micSince = now;
         bool call = InCall;
         if (call) { string t = Fmt(now - micSince); bool longer = t.Length != callTime.Text.Length; callTime.Text = t; if (now.Second % 2 == 0) callGlyph.Text = Mic.Muted ? "\uF781" : "\uE720"; if (longer) Layout(); }

@@ -29,6 +29,7 @@ static class Services
         Settings.Changed += ApplyHotkeys;
         Osd.Start();
         VolumeKeys.Start();
+        TypingLanguage.Start(src.Handle); MyKeys.Start(src.Handle);
     }
 
     static void ApplyHotkeys()
@@ -46,9 +47,11 @@ static class Services
         {
             if ((int)w == 1) App.ShowControlCenter();
             if ((int)w == 2) Mic.Toggle();
-            if ((int)w == 3) App.Open(new SearchPanel());
+            if ((int)w == 3) App.Open(new SearchPanel()); MyKeys.Heard((int)w);
             handled = true;
         }
+        if (msg == TypingLanguage.Message) TypingLanguage.Heard((int)w);
+        if (msg == 0x219) Drives.Heard(w, l);
         if (msg == WM_CLIPBOARDUPDATE) ClipHistory.Capture();
         return IntPtr.Zero;
     }
@@ -71,6 +74,9 @@ static class VolumeKeys
 
     static IntPtr Hook(int code, IntPtr w, IntPtr l)
     {
+        if (code >= 0 && MyKeys.Key(Marshal.ReadInt32(l), (int)w == WM_KEYDOWN || (int)w == WM_SYSKEYDOWN)) return (IntPtr)1;
+        if (code >= 0 && (int)w == WM_KEYDOWN && Settings.Enabled) { int k = Marshal.ReadInt32(l); if (k == 0x14 || k == 0x90) App.UI.BeginInvoke(new Action(() => LockKeys.Pressed(k))); }
+        if (code >= 0) { int m = (int)w; if (Switcher.Key(Marshal.ReadInt32(l), m == WM_KEYDOWN || m == WM_SYSKEYDOWN, (Marshal.ReadInt32(l, 8) & 0x20) != 0)) return (IntPtr)1; }
         if (code >= 0 && Settings.Osd && Settings.Enabled)
         {
             int vk = Marshal.ReadInt32(l);
@@ -105,10 +111,10 @@ static class ClipHistory
 
     public static void Capture()
     {
-        if (Ignore) return;
+        if (Ignore || MyKeys.Quiet) return;
         try
         {
-            Entry e = null;
+            Entry e = null; if (Secret(Clipboard.GetDataObject())) return;
             if (Clipboard.ContainsText()) { string t = Clipboard.GetText(); if (t.Trim().Length > 0) e = new Entry { Text = t }; }
             else if (Clipboard.ContainsImage()) { var img = Clipboard.GetImage(); if (img != null) { img.Freeze(); e = new Entry { Image = img }; } }
             if (e == null) return;
@@ -120,6 +126,12 @@ static class ClipHistory
         catch (Exception) { }   // clipboard busy in another app: skip this one
     }
 
+    // password managers mark what they copy: https://learn.microsoft.com/windows/win32/dataxchg/clipboard-formats
+    internal static bool Secret(IDataObject d)
+    {
+        if (d == null) return false; if (d.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing") || d.GetDataPresent("Clipboard Viewer Ignore")) return true;
+        var may = d.GetDataPresent("CanIncludeInClipboardHistory") ? d.GetData("CanIncludeInClipboardHistory") as System.IO.Stream : null; return may != null && may.ReadByte() == 0;
+    }
     public static void Restore(Entry e)
     {
         Ignore = true;
@@ -179,6 +191,19 @@ static class Osd
         lastVol = v; lastMute = m;
     }
 
+    [StructLayout(LayoutKind.Sequential)] struct Power { public byte Line, Flag, Percent, Saver; public int Left, Full; }
+    [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out Power p);
+    // Windows 11 can save energy on the charger too, and then the old question above still answers "off". This signal knows; Windows calls it once straight away.
+    delegate uint SaverSays(IntPtr context, uint type, IntPtr setting); [StructLayout(LayoutKind.Sequential)] struct Subscribe { public SaverSays Call; public IntPtr Context; }
+    [DllImport("powrprof.dll")] static extern uint PowerSettingRegisterNotification(ref Guid setting, uint flags, ref Subscribe to, out IntPtr handle);
+    static volatile int saverNow; static SaverSays saverSays; static IntPtr saverHandle;
+    public static bool Saver { get { WatchSaver(); Power p; return saverNow > 0 || GetSystemPowerStatus(out p) && p.Saver == 1; } }
+    static void WatchSaver()
+    {
+        if (saverSays != null) return; saverSays = (c, t, d) => { if (d != IntPtr.Zero) saverNow = Marshal.ReadInt32(d, 20); return 0; };   // the value sits after the 16-byte id and its length
+        try { var id = new Guid("550E8400-E29B-41D4-A716-446655440000"); var to = new Subscribe { Call = saverSays }; PowerSettingRegisterNotification(ref id, 2, ref to, out saverHandle); } catch (EntryPointNotFoundException) { }
+    }
+    static bool? lastSaver;
     static void Battery()
     {
         var ps = WF.SystemInformation.PowerStatus;
@@ -188,5 +213,6 @@ static class Osd
         if (plugged != lastPlugged) { Show(plugged ? "\uEBB5" : "\uEBA7", (plugged ? "Charging · " : "On battery · ") + pct + "%", ps.BatteryLifePercent); lastPlugged = plugged; }
         if (!plugged && pct <= 15 && !lowWarned) { lowWarned = true; Show("\uEBA0", "Low battery · " + pct + "%", ps.BatteryLifePercent); System.Media.SystemSounds.Exclamation.Play(); }
         if (plugged || pct > 20) lowWarned = false;
+        bool saver = Saver; if (lastSaver != null && lastSaver != saver && Settings.Bool("saver.on", true)) Show("\uEC0A", saver ? "Energy saver on" : "Energy saver off", -1); lastSaver = saver;
     }
 }

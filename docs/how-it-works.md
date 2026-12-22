@@ -37,6 +37,7 @@ flowchart LR
 | `Fps.cs` | Frame rate, from Windows' own event log |
 | `Remove.cs` | The Danger zone |
 | `Phone.cs`, `PhoneFx.cs`, `Qr.cs`, `Http.cs` | Phone sharing, effects, the code, the small web server |
+| `PhoneShow.cs`, `effects/` | The effects drawn by the graphics card (WebGL) in a see-through WebView2 window |
 | `Routines.cs`, `Features.cs` | Reminders; timer, tasks, shelf, lyrics |
 | `Panels.cs`, `Panels2.cs`, `Apps.cs`, `Extras.cs`, `BgApps.cs` | Control Center, panels, Start menu, background apps |
 | `Theme.cs`, `Wallpaper.cs`, `Settings.cs`, `UI.cs` | Colours, wallpaper, saved choices, shared controls |

@@ -8,7 +8,7 @@ using System.Windows.Media;
 // Love .. Stargaze are the acts Germu plays by herself (see Mascot.DayActs / NightActs).
 enum Mood { Idle, Blink, Happy, Sleep, Charge, Love, Surprised, Tilt, Treat, Yawn, Stargaze }
 
-static class Mascot
+static partial class Mascot
 {
     public static readonly string[] Styles = { "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L" };
     public static readonly string[] Names = { "Chibi puppy", "Derpy", "Shadow", "Winky", "Pixel pup", "Sticker", "Cool shades", "Bandana", "Neon line", "Sparkle eyes", "Sleepy", "Peekaboo" };
@@ -37,7 +37,7 @@ static class Mascot
     // look: -1 (cursor far left) .. 1 (far right), rounded to a few steps by the caller so the cache stays small.
     public static DrawingImage Get(string style, Mood mood, int look)
     {
-        string key = style + (int)mood + look;
+        string wear = Bond.Wear, key = style + (int)mood + look + wear;
         DrawingImage img;
         if (cache.TryGetValue(key, out img)) return img;
         var g = new DrawingGroup();
@@ -196,6 +196,7 @@ static class Mascot
                 Eyes(g, mood, 29, 51, 49, Ink, () => { E(g, 29 + lk, 49, 5, 5, Ink); E(g, 51 + lk, 49, 5, 5, Ink); E(g, 30.5 + lk, 47.5, 1.8, 1.8, 0xFFFFFFFF); E(g, 52.5 + lk, 47.5, 1.8, 1.8, 0xFFFFFFFF); });
                 break;
         }
+        string wear = Bond.Wear; if (wear.Length > 0) Dress(g, style, wear);
         if (mood == Mood.Sleep) Zz(g);
         if (mood == Mood.Charge && style != "C" && style != "I") Bolt(g);
         Act(g, style, mood);

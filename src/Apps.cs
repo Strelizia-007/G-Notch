@@ -211,7 +211,10 @@ class StartPanel : DropPanel
         content.Children.Clear();
         if (drawer) { var all_ = new WrapPanel(); foreach (var a in search.Text.Trim().Length > 0 ? Matches() : AppCatalog.All()) all_.Children.Add(Big(a)); content.Children.Add(all_); return; }
         for (int i = 0; i < tabs.Children.Count; i++)
-            ((Border)tabs.Children[i]).Background = new[] { "Groups", "All apps", "Recent" }[i] == tab && search.Text.Length == 0 ? (Brush)UI.Accent : UI.Tile;
+        {
+            var b = (Border)tabs.Children[i]; bool on = new[] { "Groups", "All apps", "Recent" }[i] == tab && search.Text.Length == 0;
+            b.Background = on ? (Brush)UI.Accent : UI.Tile; ((TextBlock)b.Child).Foreground = on ? UI.OnAccent : UI.White;
+        }
         if (search.Text.Trim().Length > 0) { foreach (var a in Matches()) content.Children.Add(Row(a)); return; }
         if (tab == "All apps") { foreach (var a in AppCatalog.All()) content.Children.Add(Row(a)); return; }
         if (tab == "Recent")

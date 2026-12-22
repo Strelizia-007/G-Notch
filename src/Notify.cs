@@ -75,8 +75,16 @@ class NoteCard : System.Windows.Window
 
 static class Notify
 {
-    public class Item { public string App, AppId, Title, Body; public Tuple<string, Action>[] Acts = new Tuple<string, Action>[0]; }   // Acts: buttons on the card
+    public class Item { public uint Id; public string App, AppId, Title, Body; public Tuple<string, Action>[] Acts = new Tuple<string, Action>[0]; }   // Acts: buttons on the card
     public static event Action<Item> Arrived;
+    // Came since G-Notch started and still in Windows' list, for the numbers in the dock. UI thread only.
+    public class Waiting { public uint Id; public string App, AppId; }
+    public static readonly List<Waiting> Unread = new List<Waiting>(); public static event Action UnreadChanged;
+    static void Count(List<Item> fresh)
+    {
+        int gone = Unread.RemoveAll(u => !seen.Contains(u.Id)); if (fresh != null) Unread.AddRange(fresh.Select(f => new Waiting { Id = f.Id, App = f.App, AppId = f.AppId }));
+        if ((gone > 0 || fresh != null && fresh.Count > 0) && UnreadChanged != null) UnreadChanged();
+    }
 
     // a card from G-Notch itself (a file from your phone, a meeting, a download)
     public static void Own(string id, string title, string body, params Tuple<string, Action>[] acts) { if (Arrived != null) Arrived(new Item { App = "G-Notch", AppId = id, Title = title, Body = body ?? "", Acts = acts }); }
@@ -112,9 +120,9 @@ static class Notify
         // raises no change events, so it can't be watched.)
         try
         {
-            var q = new EventLogQuery("Microsoft-Windows-PushNotification-Platform/Operational", PathType.LogName, "*[System[(EventID=3153)]]");
+            var q = new EventLogQuery("Microsoft-Windows-PushNotification-Platform/Operational", PathType.LogName, "*[System[(EventID=3153 or EventID=3055)]]");
             watcher = new EventLogWatcher(q);
-            watcher.EventRecordWritten += (s, e) => { changed = true; if (e.EventRecord != null) e.EventRecord.Dispose(); };
+            watcher.EventRecordWritten += (s, e) => { if (e.EventRecord == null || e.EventRecord.Id != 3055 || Unread.Count > 0) changed = true; if (e.EventRecord != null) e.EventRecord.Dispose(); };   // 3055: some were cleared, which only the numbers in the dock care about
             watcher.Enabled = true;
         }
         catch (Exception e) { App.Log("notifications: no delivery events, polling every 1.5 s: " + e.Message); watcher = null; }
@@ -139,7 +147,7 @@ static class Notify
             // every call on a notification crosses into Windows' notification service (~20 ms a poll with a full
             // notification centre), so the whole read runs on a worker thread; only new ones come back to the UI
             var items = await System.Threading.Tasks.Task.Run(() => ReadNew());
-            if (items != null && Arrived != null) foreach (var it in items) { WithCode(it); Arrived(it); }
+            if (items != null && Arrived != null) foreach (var it in items) { WithCode(it); Arrived(it); } Count(items);
         }
         catch (Exception e) { App.Log("notifications: " + (e is AggregateException ? e.InnerException.Message : e.Message)); }
         finally { busy = false; }
@@ -169,7 +177,7 @@ static class Notify
         string app = "", id = "";
         try { app = n.AppInfo.DisplayInfo.DisplayName; id = n.AppInfo.AppUserModelId; } catch (Exception) { }
         if (texts.Count == 0 && app.Length == 0) return null;
-        return Split(app, id, texts);
+        var it = Split(app, id, texts); it.Id = n.Id; return it;
     }
 
     // First text is the title, the rest is the message; an app that only sends one line gets its name as the title.

@@ -9,13 +9,14 @@ using System.Windows.Media;
 // at the bottom), so for dock clicks Germu switches Windows' animation off for that window and draws its own instead:
 // a live picture of the window (a DWM thumbnail, the same thing Alt+Tab shows) shrinking into the dock icon or growing
 // out of it, from whichever side the dock is on.
-// shortcut: only minimizes and restores started from the dock animate this way; the title bar's minimize button still goes to the bottom, as Windows draws that itself
 static class Zoom
 {
     const int Ms = 260;
     static Window overlay;
-    static IntPtr ov, thumb;
+    internal static IntPtr ov; static IntPtr thumb;
     static bool busy;
+    static Action drop;   // takes the still away early (see Hold)
+    static bool Busy { get { if (drop != null) drop(); return busy; } }
 
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] struct MARGINS { public int L, R, T, B; }
@@ -53,8 +54,11 @@ static class Zoom
             SetWindowLong(ov, -20, GetWindowLong(ov, -20) | 0x20 | 0x80 | 0x08000000);   // click-through, no Alt+Tab, never takes focus
             int round = 1, border = unchecked((int)0xFFFFFFFE); DwmSetWindowAttribute(ov, 33, ref round, 4); DwmSetWindowAttribute(ov, 34, ref border, 4);   // no Windows 11 corners or edge
         };
-        overlay.Show(); overlay.Hide();
+        overlay.Show(); HideOverlay();
     }
+
+    // Hidden behind WPF's back: a window WPF itself hides is no longer drawn, and the still in Hold would stay blank
+    static void HideOverlay() { SetWindowPos(ov, IntPtr.Zero, 0, 0, 0, 0, 0x1 | 0x2 | 0x4 | 0x10 | 0x80); }
 
     // The screen in pixels; the thumbnail's coordinates are the overlay's, which covers it from (0,0)
     static System.Drawing.Rectangle Screen { get { return System.Windows.Forms.Screen.PrimaryScreen.Bounds; } }
@@ -106,7 +110,7 @@ static class Zoom
             ai.iMinAnimate = 0; SystemParametersInfo(0x49, 8, ref ai, 2);        // SPI_SETANIMATION, this session only
             proc = (h, ev, w, obj, child, th, t) =>
             {
-                if (obj != 0 || busy) return;   // the window itself; a dock-click minimize is already animating
+                if (obj != 0 || Busy) return;   // the window itself; a dock-click minimize is already animating
                 var icon = iconFor(w);
                 if (icon != null) Shrink(w, RestoredBounds(w), icon.Value);
             };
@@ -130,21 +134,38 @@ static class Zoom
     public static void Minimize(IntPtr w, RECT icon)
     {
         RECT from = Bounds(w);
-        if (busy || from.Right <= from.Left) { Native.ShowWindow(w, Native.SW_MINIMIZE); return; }
+        if (Busy || from.Right <= from.Left) { Native.Minimize(w); return; }
         Transitions(w, false);
-        if (!Start(w, from, 255)) { Native.ShowWindow(w, Native.SW_MINIMIZE); Transitions(w, true); return; }
-        Native.ShowWindow(w, Native.SW_MINIMIZE);   // gone at once; the picture shrinks in its place
-        if (!Native.IsIconic(w)) { End(w, null); return; }   // runs as administrator (Task Manager): Windows ignored it, so no picture either
+        if (!Start(w, from, 255)) { Native.Minimize(w); Transitions(w, true); return; }
+        Native.Minimize(w);   // gone at once; the picture shrinks in its place
+        if (!System.Threading.SpinWait.SpinUntil(() => Native.IsIconic(w), 120)) { End(w, null); return; }   // a window that can't be minimized: no picture either
         Run(from, icon, 255, 70, true, () => End(w, null));
     }
 
     public static void Restore(IntPtr w, RECT icon, Action bring)
     {
         RECT to = RestoredBounds(w);
-        if (busy || to.Right <= to.Left) { bring(); return; }
+        if (Busy || to.Right <= to.Left) { bring(); return; }
         Transitions(w, false);
         if (!Start(w, icon, 70)) { bring(); Transitions(w, true); return; }
-        Run(icon, to, 70, 255, false, () => End(w, bring));
+        Run(icon, to, 70, 255, false, () => Hold(w, to, bring));
+    }
+
+    // Our own window opens out of the dock and closes back into it. It is cloaked meanwhile: there for the picture, but not on screen.
+    static void Cloak(IntPtr w, bool on) { int v = on ? 1 : 0; DwmSetWindowAttribute(w, 13, ref v, 4); }
+    public static void Open(Window win, RECT? icon)
+    {
+        IntPtr w = new WindowInteropHelper(win).EnsureHandle(); Action front = () => { Cloak(w, false); win.Activate(); Native.SetForegroundWindow(w); };
+        if (icon == null || Busy || !SystemParameters.ClientAreaAnimation) { win.Show(); front(); return; }
+        Transitions(w, false); Cloak(w, true); EventHandler drawn = null;
+        drawn = (s, e) => { win.ContentRendered -= drawn; RECT to = Bounds(w); if (busy || !Start(w, icon.Value, 0)) { front(); Transitions(w, true); return; } Run(icon.Value, to, 40, 255, false, () => End(w, front)); };
+        win.ContentRendered += drawn; win.ShowActivated = false; win.Show();   // it gets the keyboard once it is there to see
+    }
+    public static bool Close(Window win, RECT? icon, Action done)
+    {
+        IntPtr w = new WindowInteropHelper(win).Handle; if (icon == null || Busy || win.WindowState == WindowState.Minimized || !SystemParameters.ClientAreaAnimation) return false;
+        RECT from = Bounds(w); Transitions(w, false); if (!Start(w, from, 255)) { Transitions(w, true); return false; }
+        Cloak(w, true); Run(from, icon.Value, 255, 40, true, () => { End(w, null); done(); }); return true;
     }
 
     static bool Start(IntPtr w, RECT at, byte opacity)
@@ -152,7 +173,7 @@ static class Zoom
         Ensure();
         var s = Screen;
         SetWindowPos(ov, new IntPtr(-1), s.Left, s.Top, s.Width, s.Height, 0x10 | 0x40);   // topmost, no activate, show
-        if (DwmRegisterThumbnail(ov, w, out thumb) != 0) { overlay.Hide(); return false; }
+        if (DwmRegisterThumbnail(ov, w, out thumb) != 0) { HideOverlay(); return false; }
         busy = true;
         Set(at, opacity);
         return true;
@@ -180,6 +201,35 @@ static class Zoom
         CompositionTarget.Rendering += tick;
     }
 
+    // Many apps (Chrome, Task Manager) are blank or black for a moment when they come back. A still of the picture stays over them until they have drawn themselves.
+    static void Hold(IntPtr w, RECT at, Action bring)
+    {
+        var s = Screen; var r = System.Drawing.Rectangle.Intersect(s, System.Drawing.Rectangle.FromLTRB(at.Left, at.Top, at.Right, at.Bottom)); if (r.Width < 1 || r.Height < 1 || Private.Hidden(w)) { End(w, bring); return; }
+        double k = s.Width / SystemParameters.PrimaryScreenWidth; System.Windows.Controls.Image still;
+        try
+        {
+            using (var b = new System.Drawing.Bitmap(r.Width, r.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb))
+            {
+                using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen(r.Location, System.Drawing.Point.Empty, r.Size);
+                var d = b.LockBits(new System.Drawing.Rectangle(0, 0, r.Width, r.Height), System.Drawing.Imaging.ImageLockMode.ReadOnly, b.PixelFormat);
+                var src = System.Windows.Media.Imaging.BitmapSource.Create(r.Width, r.Height, 96 * k, 96 * k, PixelFormats.Bgr32, null, d.Scan0, d.Stride * r.Height, d.Stride); b.UnlockBits(d); src.Freeze();
+                still = new System.Windows.Controls.Image { Source = src, Width = r.Width / k, Height = r.Height / k, SnapsToDevicePixels = true };
+            }
+        }
+        catch (Exception e) { App.Log("still: " + e.Message); End(w, bring); return; }
+        RenderOptions.SetBitmapScalingMode(still, BitmapScalingMode.NearestNeighbor); System.Windows.Controls.Canvas.SetLeft(still, (r.Left - s.Left) / k); System.Windows.Controls.Canvas.SetTop(still, (r.Top - s.Top) / k);
+        overlay.Content = new System.Windows.Controls.Canvas { Children = { still } }; int frame = 0; EventHandler tick = null;
+        tick = (o, e) =>
+        {
+            if (++frame < 3) return; CompositionTarget.Rendering -= tick;   // the still is on screen: the live picture can go, and the app can come
+            DwmUnregisterThumbnail(thumb); thumb = IntPtr.Zero; bring();
+            var fade = new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(120)) { BeginTime = TimeSpan.FromMilliseconds(380) };
+            Action mine = null; mine = drop = () => { drop = null; busy = false; overlay.Content = null; HideOverlay(); Transitions(w, true); };
+            fade.Completed += (a, b) => { if (drop == mine) mine(); }; still.BeginAnimation(UIElement.OpacityProperty, fade);
+        };
+        CompositionTarget.Rendering += tick;
+    }
+
     static void End(IntPtr w, Action bring)
     {
         if (bring != null) bring();   // the real window appears where the picture ended
@@ -187,8 +237,8 @@ static class Zoom
         t.Tick += (s, e) =>
         {
             t.Stop();
-            DwmUnregisterThumbnail(thumb); thumb = IntPtr.Zero;
-            SetWindowPos(ov, IntPtr.Zero, 0, 0, 0, 0, 0x1 | 0x2 | 0x4 | 0x10 | 0x80);   // hide
+            if (thumb != IntPtr.Zero) DwmUnregisterThumbnail(thumb); thumb = IntPtr.Zero;
+            HideOverlay();
             busy = false;
             var back = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
             back.Tick += (s2, e2) => { back.Stop(); Transitions(w, true); };   // Windows' own animation back for the title-bar buttons

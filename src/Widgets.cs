@@ -183,7 +183,7 @@ class DeskWidget : Window
                     {
                         bool now = day == today.Day;
                         grid.Children.Add(new Border { Width = 28, Height = 26, CornerRadius = new CornerRadius(13), Margin = new Thickness(1), Background = now ? (Brush)UI.Accent : Brushes.Transparent,
-                            Child = new TextBlock { Text = day.ToString(), FontSize = 12.5, Foreground = UI.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontWeight = now ? FontWeights.Bold : FontWeights.Normal } });
+                            Child = new TextBlock { Text = day.ToString(), FontSize = 12.5, Foreground = now ? UI.OnAccent : UI.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontWeight = now ? FontWeights.Bold : FontWeights.Normal } });
                     }
                 };
                 break;

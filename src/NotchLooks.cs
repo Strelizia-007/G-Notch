@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
@@ -21,10 +22,10 @@ partial class Notch
     public static readonly string[] StyleSays = {
         "Classic: Germu, your song, timer and battery, and everything in one panel when you rest the cursor on it.",
         "Minimal: one shape that springs from size to size, with pages for music, timer, quick settings, notifications, calls and your phone. Its dock is a small bar that springs open when the cursor comes near.",
-        "Horizon: clear glass hanging from the top edge, with a dashboard and a long row of thin icons. Its dock is one glass bar along the whole edge, with your song, headphones, weather and clock in it.",
-        "Droplet: a black drop that stretches and wobbles, and splits off a second drop for the song or timer. Its dock is liquid too: the icons ride a drop and bounce.",
-        "Nook: a wide panel that rolls down, with a tray for files beside every page. Drop files on it at any time. Its dock magnifies like a lens and makes room.",
-        "Pulse: a thin notch whose edge glows and beats with the music. Light sweeps under its dock." };
+        "Horizon: frosted glass hanging from the top edge, bright over a bright window and dark over a dark one, with a dashboard and a long row of thin icons. Its dock is one glass bar along the whole edge, with your song, headphones, weather and clock in it.",
+        "Droplet: a black drop that stretches and wobbles, and splits off a second drop for the song or timer. Its dock is a string of wet drops, one per icon: they swell under the cursor and the icons bounce.",
+        "Nook: a wide panel that rolls down, with a tray for files beside every page. Drop files on it at any time. Its dock is a shelf on the screen's edge with a niche for every icon, and magnifies like a lens.",
+        "Pulse: a thin notch whose edge glows and beats with the music. Its dock is a neon sign with cut corners, and light sweeps along its foot." };
     internal static string Force;   // only for the pictures --render makes
     public static string Style { get { string s = Force ?? Settings.Get("notch.style", "classic"); return Array.IndexOf(Styles, s) < 0 ? "classic" : s; } }
     static bool Is(string s) { return Style == s; }
@@ -49,13 +50,47 @@ partial class Notch
         sat.MouseLeftButtonUp += (s, e) => { e.Handled = true; if (!FocusTimer.Active) Media.PlayPause(); else if (FocusTimer.Running) FocusTimer.Pause(); else FocusTimer.Resume(); PaintSat(); };
     }
 
+    // ---- Horizon: frosted glass. As the notch opens, what is behind it is looked at once, blurred, and mixed with the surface's colour. Over something
+    // bright the glass is bright and the text dark, over something dark the other way round.
+    // shortcut: looked at once per opening, not while it stays open; look again every second if someone keeps it open over a video
+    int frostNo;
+    void Frost()
+    {
+        if (!Is("horizon") || Force != null) return;
+        shape.Frosted(null, 0, 0, 0, SurfaceLight[Surface()]); int no = ++frostNo; double k = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth, wide = WinW, tall = 420; var tint = ((SolidColorBrush)UI.B(Fill(Surface()))).Color;
+        var at = new System.Drawing.Rectangle((int)(Left * k), 0, (int)(wide * k), (int)(tall * k)); double pw = pill.ActualWidth * zoom.ScaleX * k + 40, ph = (Top + pill.ActualHeight * zoom.ScaleY) * k;
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            int nx = at.Width / Glass.Cell, ny = at.Height / Glass.Cell; var px = new Color[nx, ny];
+            using (var full = new System.Drawing.Bitmap(at.Width, at.Height)) using (var small = new System.Drawing.Bitmap(nx, ny))
+            {
+                using (var g = System.Drawing.Graphics.FromImage(full)) g.CopyFromScreen(at.Location, System.Drawing.Point.Empty, at.Size);
+                using (var g = System.Drawing.Graphics.FromImage(small)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear; g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality; g.DrawImage(full, new System.Drawing.Rectangle(0, 0, nx, ny)); }
+                for (int x = 0; x < nx; x++) for (int y = 0; y < ny; y++) { var c = small.GetPixel(x, y); px[x, y] = Color.FromRgb(c.R, c.G, c.B); }
+            }
+            int skip = Math.Min(ny - 1, (int)Math.Ceiling(ph / Glass.Cell) + 1);   // the closed notch itself is in the picture: what is just below it takes its place
+            for (int x = 0; x < nx; x++) if (Math.Abs((x + .5) * Glass.Cell - at.Width / 2.0) < pw / 2) for (int y = 0; y < skip; y++) px[x, y] = px[x, skip];
+            bool light; var pic = Glass.Make(px, tint, out light); return Tuple.Create(pic, light);
+        }).ContinueWith(t => App.UI.BeginInvoke(new Action(() =>
+        {
+            if (t.Exception != null) { App.Log("glass: " + t.Exception.InnerException.Message); return; }   // locked screen: the plain glass stays
+            if (no != frostNo || !Is("horizon")) return;
+            bool light = t.Result.Item2; shape.Frosted(t.Result.Item1, wide / zoom.ScaleX, tall / zoom.ScaleY, Top / zoom.ScaleY, light);
+            if (light) { var a = Theme.Accent; double f = Math.Min(1, 70 / Math.Max(1, Skin.Light(a))); var ink = new SolidColorBrush(Color.FromRgb((byte)(a.R * f), (byte)(a.G * f), (byte)(a.B * f))); ink.Freeze(); Wear(UI.B(0xFF121015), UI.B(0xFF3B3742), ink, UI.B(0x17000000)); }
+            else Wear(UI.White, UI.B(0xFFD2D4DC), UI.Accent, UI.Tile);
+            ShowTab();
+        })));
+    }
+    // closing: the glass fades out by itself, the text goes back to the closed notch's colours
+    void Thaw() { frostNo++; if (Is("horizon")) { shape.Pale(SurfaceLight[Surface()]); ApplySurface(); } }
+
     // what differs between the styles and stays put: called when the settings change
     void Dress()
     {
         string s = Style; bool hz = s == "horizon", nk = s == "nook";
         double width = Math.Max(640, ((nk ? 660 : hz ? 580 : 500) + 60) * zoom.ScaleX);
         if (Math.Abs(width - WinW) > .5 || Math.Abs(Width - WinW) > .5) { WinW = width; Width = WinW; Left = (SystemParameters.PrimaryScreenWidth - WinW) / 2; }
-        shape.Look(s, UI.B(Solid(Fill(Surface()), hz ? 0xA6u : 0xFFu)), SurfaceLight[Surface()], Settings.NotchFloating);
+        frostNo++; shape.Frosted(null, 0, 0, 0, SurfaceLight[Surface()]); shape.Look(s, UI.B(Solid(Fill(Surface()), hz ? 0xA6u : 0xFFu)), SurfaceLight[Surface()], Settings.NotchFloating);
         if (hz) pill.Background = Brushes.Transparent; else if (s == "droplet") pill.Background = UI.B(Solid(Fill(Surface()), 0xFF));
         if (hz || s == "pulse" || s == "droplet") rim = null;
         sat.Background = pill.Background; satLine.Stroke = UI.Accent;
@@ -209,7 +244,7 @@ partial class Notch
         var todo = new DockPanel { Margin = new Thickness(12, 0, 0, 0) }; var plus = UI.IconButton("\uE710", 11, () => App.Open(new TodayPanel()), "Tasks and notes"); DockPanel.SetDock(plus, Dock.Right); plus.VerticalAlignment = VerticalAlignment.Center; todo.Children.Add(plus); hTasks.VerticalAlignment = VerticalAlignment.Center; todo.Children.Add(hTasks);
         tile(todo, 1, 1, () => App.Open(new TodayPanel()));
         // the round bell where the four tiles meet
-        var bell = new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(21), Background = UI.B(0xFF15161C), BorderBrush = UI.B(0x40FFFFFF), BorderThickness = new Thickness(1), Cursor = Cursors.Hand, ToolTip = "Notifications" };
+        var bell = new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(21), Background = UI.B(0xFF15161C), BorderBrush = UI.B(0x40FFFFFF), BorderThickness = new Thickness(1), Cursor = Cursors.Hand, ToolTip = "Notifications", Tag = "own" };
         hBellCount.HorizontalAlignment = HorizontalAlignment.Right; hBellCount.VerticalAlignment = VerticalAlignment.Top; hBellCount.Margin = new Thickness(0, 5, 8, 0); hBellCount.Foreground = UI.Accent; bell.Child = new Grid { Children = { UI.Glyph("\uEA8F", 15, UI.White), hBellCount } };
         bell.MouseLeftButtonUp += (s, e) => { e.Handled = true; Choose(Tab.Notes); };
         var over = new Grid { Width = 42, Height = 42, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Children = { bell } }; Grid.SetColumnSpan(over, 2); Grid.SetRowSpan(over, 2); g.Children.Add(over); g.SizeChanged += (s, e) => over.Margin = new Thickness(g.ActualWidth * 1.25 / 2.25 - 21, 0, 0, 0);
@@ -220,13 +255,14 @@ partial class Notch
     {
         var now = DateTime.Now; hDay.Text = now.ToString("dddd").ToUpper(); hDate.Text = now.ToString("d MMMM").ToUpper(); hTime.Text = now.ToString("h:mm"); hBellCount.Text = history.Count > 0 ? history.Count.ToString() : "";
         bool known = !double.IsNaN(Weather.Temp); hTemp.Text = known ? Math.Round(Weather.Temp) + "\u00B0" : "\u2013"; hSky.Text = known ? Weather.Describe(Weather.Code) + (Weather.City.Length > 0 ? ", " + Weather.City : "") : "No weather yet"; hSkyGlyph.Text = Weather.Icon(Weather.Code);
-        hTasks.Children.Clear(); var left = Today.Tasks.Where(t => !t.Done).Take(3).ToList();
+        hTasks.Children.Clear(); string big = BigDays.Line; var left = Today.Tasks.Where(t => !t.Done).Take(big.Length > 0 ? 2 : 3).ToList();
         if (left.Count == 0) hTasks.Children.Add(UI.Text("Nothing to do", 12, fg2, FontWeights.Normal));
         foreach (var t in left)
         {
             var task = t; var row = new StackPanel { Orientation = Orientation.Horizontal }; row.Children.Add(new Ellipse { Width = 11, Height = 11, Stroke = UI.Accent, StrokeThickness = 1.4, Margin = new Thickness(0, 0, 7, 0) }); var n = UI.Text(t.Text, 11.5, fg, FontWeights.Normal); n.MaxWidth = 130; row.Children.Add(n);
             var b = UI.Clickable(row, 6, () => { task.Done = true; Today.Save(); PaintHome(); }, "Done"); b.Padding = new Thickness(0, 2, 0, 2); hTasks.Children.Add(b);
         }
+        if (big.Length > 0) { var b = UI.Text(big, 11.5, UI.Accent, FontWeights.SemiBold); b.MaxWidth = 150; b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 3, 0, 0); hTasks.Children.Add(b); }
         if (!home.IsEnabled) { netAt = DateTime.MinValue; Feed(); home.Start(); }
     }
     void Feed()
@@ -274,7 +310,7 @@ partial class Notch
                 if (i >= 0 && (s == "horizon" ? i == (int)Tab.More : i == (int)Tab.Home)) continue;
                 var n = new Notch(); n.weatherText.Text = "24\u00B0"; n.pill.BeginAnimation(OpacityProperty, null);
                 if (i >= 0) { n.expanded = true; n.tab = (Tab)i; n.tabChosen = true; n.ShowTab(); n.home.Stop(); }
-                n.Layout(); if (n.springing) { CompositionTarget.Rendering -= n.Spring; n.springing = false; }
+                n.Layout(); n.UpdateMascot(DateTime.Now); if (n.springing) { CompositionTarget.Rendering -= n.Spring; n.springing = false; }
                 n.pill.BeginAnimation(WidthProperty, null); n.pill.BeginAnimation(HeightProperty, null); n.pill.Width = n.goalW; n.pill.Height = n.goalH; n.Round(n.goalH); n.shape.Fit(n.goalW, n.goalH); n.satMoving = false; CompositionTarget.Rendering -= n.SatStep; n.satGap = n.satOn ? 9 : -36; n.sat.Visibility = n.satOn ? Visibility.Visible : Visibility.Collapsed; ((Grid)n.Content).UpdateLayout(); n.PlaceSat();
                 foreach (var e in new UIElement[] { n.collapsed, n.open, n.strip, n.osd, n.note, n.expandedMedia, n.expandedIdle }) { e.BeginAnimation(OpacityProperty, null); e.Opacity = e == (i >= 0 ? (UIElement)n.open : n.collapsed) ? 1 : 0; }
                 for (int k = 0; k < n.page.Length; k++) { n.page[k].BeginAnimation(OpacityProperty, null); n.page[k].Opacity = k == i ? 1 : 0; n.page[k].Effect = null; }
@@ -285,6 +321,29 @@ partial class Notch
     }
 }
 
+static class Glass
+{
+    public const int Cell = 24;   // pixels of screen that become one of the glass
+    // px: the screen behind, small. Blurs it, evens it out, and mixes in the surface's colour; light: the result is bright, so the text on it must be dark.
+    internal static BitmapSource Make(Color[,] px, Color tint, out bool light)
+    {
+        int nx = px.GetLength(0), ny = px.GetLength(1); var v = new double[nx, ny, 3]; var mean = new double[3];
+        for (int x = 0; x < nx; x++) for (int y = 0; y < ny; y++) { v[x, y, 0] = px[x, y].R; v[x, y, 1] = px[x, y].G; v[x, y, 2] = px[x, y].B; for (int i = 0; i < 3; i++) mean[i] += v[x, y, i] / nx / ny; }
+        for (int pass = 0; pass < 3; pass++)
+        {
+            var o = new double[nx, ny, 3];
+            for (int x = 0; x < nx; x++) for (int y = 0; y < ny; y++) for (int i = 0; i < 3; i++) { double s = 0; for (int a = -1; a < 2; a++) for (int b = -1; b < 2; b++) s += v[Math.Max(0, Math.Min(nx - 1, x + a)), Math.Max(0, Math.Min(ny - 1, y + b)), i]; o[x, y, i] = s / 9; } v = o;
+        }
+        Func<double, double, double, double> lum = (r, g, b) => .2126 * r + .7152 * g + .0722 * b; bool plain = Math.Max(tint.R, Math.Max(tint.G, tint.B)) - Math.Min(tint.R, Math.Min(tint.G, tint.B)) < 24;
+        if (plain && lum(mean[0], mean[1], mean[2]) > 135) tint = Color.FromRgb(0xF4, 0xF4, 0xF6);   // black, grey or white glass goes with the light behind it; a coloured one keeps its colour
+        double[] t = { tint.R, tint.G, tint.B }, sum = new double[3]; for (int i = 0; i < 3; i++) sum[i] = mean[i] * (1 - Tint) + t[i] * Tint; light = lum(sum[0], sum[1], sum[2]) > 128;
+        var bytes = new byte[nx * ny * 4];
+        for (int x = 0; x < nx; x++) for (int y = 0; y < ny; y++) { int n = (y * nx + x) * 4; for (int i = 0; i < 3; i++) bytes[n + 2 - i] = (byte)Math.Max(0, Math.Min(255, (mean[i] + (v[x, y, i] - mean[i]) * .55) * (1 - Tint) + t[i] * Tint)); bytes[n + 3] = 255; }
+        var pic = BitmapSource.Create(nx, ny, 96, 96, PixelFormats.Bgra32, null, bytes, nx * 4); pic.Freeze(); return pic;
+    }
+    const double Tint = .62;
+}
+
 // What a style draws behind the notch: Horizon's glass, Droplet's neck between its two drops, Pulse's glowing edge.
 class NotchShape : FrameworkElement
 {
@@ -293,6 +352,9 @@ class NotchShape : FrameworkElement
     public NotchShape() { IsHitTestVisible = false; HorizontalAlignment = HorizontalAlignment.Center; VerticalAlignment = VerticalAlignment.Top; }
     public void Look(string s, Brush b, bool pale, bool floating) { look = s; fill = b; light = pale; floats = floating; Fit(w, h); InvalidateVisual(); }
     public void Fit(double width, double height) { w = width; h = height; Width = w + 2 * M; Height = h + M; if (look == "horizon" || look == "pulse" || neck < 20) InvalidateVisual(); }
+    BitmapSource frost; double frostW, frostH, frostTop;
+    public void Frosted(BitmapSource pic, double width, double height, double top, bool pale) { frost = pic; frostW = width; frostH = height; frostTop = top; light = pale; InvalidateVisual(); }
+    public void Pale(bool pale) { light = pale; InvalidateVisual(); }
     public double Neck { set { if (neck == value) return; neck = value; InvalidateVisual(); } }
     public double Level { set { double v = level + (value - level) * (value > level ? .7 : .25); if (Math.Abs(v - level) < .01) return; level = v; InvalidateVisual(); } }
     static readonly DependencyProperty RunProperty = DependencyProperty.Register("Run", typeof(double), typeof(NotchShape), new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -323,7 +385,7 @@ class NotchShape : FrameworkElement
         Geometry g = floats ? new RectangleGeometry(new Rect(M, .5, w, h), r, r) : Outline(M, w, h, r, Math.Min(15, h * .36), true);
         c.DrawGeometry(fill, null, g);
         if (wide < 1) { c.PushOpacity((1 - wide) * .55); c.DrawGeometry(light ? Brushes.White : Brushes.Black, null, g); c.Pop(); }   // closed it is darker, so the time stays readable over a bright window
-        c.PushClip(g);
+        c.PushClip(g); if (frost != null && wide > 0) { c.PushOpacity(wide); c.DrawImage(frost, new Rect(M + w / 2 - frostW / 2, -frostTop, frostW, frostH)); c.Pop(); }
         var sheen = new LinearGradientBrush(A(Colors.White, .16), A(Colors.White, 0), 90); c.DrawRectangle(sheen, null, new Rect(0, 0, w + 2 * M, Math.Max(12, h * .42)));
         var lamp = new RadialGradientBrush(A(Theme.Accent, .22 * wide), A(Theme.Accent, 0)) { MappingMode = BrushMappingMode.Absolute, Center = new Point(M + w * .8, h), GradientOrigin = new Point(M + w * .8, h), RadiusX = w * .5, RadiusY = h * .8 }; c.DrawRectangle(lamp, null, new Rect(0, 0, w + 2 * M, h));
         c.Pop();

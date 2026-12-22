@@ -58,7 +58,7 @@ class LayoutEditor : Window
         var r = DeskLayout.Box(piece, W, H);
         var g = new Grid { Width = r.Width / k, Height = r.Height / k, Cursor = Cursors.SizeAll };
         g.Children.Add(new Rectangle { Stroke = UI.Accent, StrokeThickness = 2, StrokeDashArray = new DoubleCollection { 5, 3 }, RadiusX = 14, RadiusY = 14, Fill = UI.B(0x22FFFFFF) });
-        var tag = new Border { Background = UI.Accent, CornerRadius = new CornerRadius(7), Padding = new Thickness(8, 2, 8, 3), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(10, -12, 0, 0), Child = UI.Text(Label[piece], 12, Brushes.White, FontWeights.SemiBold) };
+        var tag = new Border { Background = UI.Accent, CornerRadius = new CornerRadius(7), Padding = new Thickness(8, 2, 8, 3), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(10, -12, 0, 0), Child = UI.Text(Label[piece], 12, UI.OnAccent, FontWeights.SemiBold) };
         g.Children.Add(tag);
         var handle = new Thumb { Width = 22, Height = 22, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -11, -11), Cursor = Cursors.SizeNWSE };
         var dot = new FrameworkElementFactory(typeof(Ellipse));   // set up before it goes in the template: it is sealed once used

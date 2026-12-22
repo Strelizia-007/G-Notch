@@ -17,28 +17,48 @@ using Microsoft.Win32;
 // memory sits in EACefSubProcess.exe, not EADesktop.exe). Memory is Task Manager's figure too: the private working set.
 class BgApps : DropPanel
 {
-    public class App_ { public string Exe, Path, Name; public byte[] Snapshot; public List<Proc> Procs = new List<Proc>(); public double Cpu = -1; public long Mem; }
+    public class App_ { public string Exe, Path, Name; public byte[] Snapshot; public List<Proc> Procs = new List<Proc>(); public double Cpu = -1, Disk = -1, Net = -1; public long Mem; public double By(int page) { return page == 0 ? Cpu : page == 1 ? Mem : page == 2 ? Disk : Net; } }
 
     // never offered for closing: Windows' own shell, Germu itself, and Windows' security and helper hosts
     static readonly string[] Protected = { "explorer.exe", "germunotch.exe", "rundll32.exe", "svchost.exe", "securityhealthsystray.exe", "microsoftsecurityapp.exe", "monotificationux.exe" };
 
-    readonly StackPanel list = new StackPanel();
-    readonly TextBlock sum = UI.Text("", 12, UI.Grey, FontWeights.Normal);
-    readonly DispatcherTimer tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-    Dictionary<int, TimeSpan> lastCpu = new Dictionary<int, TimeSpan>();
-    DateTime lastAt;
-    string armed; DateTime armedAt;   // End needs a second tap within 3 s
+    // ---- what the panel shows: one measure at a time, the heaviest app first ----
+    static readonly string[] Pages = { "Processor", "Memory", "Disk", "Network" }; const double RowH = 50, Wide = 372;
+    int page = (int)Settings.Num("apps.by", 0);
+    class Line { public Border View; public TextBlock Value, More; public Border Bar; public App_ App; }
+    readonly Dictionary<string, Line> lines = new Dictionary<string, Line>(StringComparer.OrdinalIgnoreCase);
+    readonly Canvas rows = new Canvas { Width = Wide }; readonly TextBlock total = UI.Text("", 26, UI.White, FontWeights.Light), says = UI.Text("", 12, UI.Grey, FontWeights.Normal);
+    readonly System.Windows.Shapes.Polyline curve = new System.Windows.Shapes.Polyline { StrokeThickness = 1.6, StrokeLineJoin = PenLineJoin.Round, Stroke = UI.Accent }; readonly System.Windows.Shapes.Polygon under = new System.Windows.Shapes.Polygon { Fill = UI.AccentSoft, Opacity = .5 };
+    readonly Border mark = new Border { CornerRadius = new CornerRadius(10), Background = UI.B(0x30FFFFFF), HorizontalAlignment = HorizontalAlignment.Left, Width = Wide / 4 - 1 }; readonly TranslateTransform markAt = new TranslateTransform(); readonly TextBlock[] tabs = new TextBlock[4];
+    readonly List<double>[] past = { new List<double>(), new List<double>(), new List<double>(), new List<double>() };   // the last minute of each measure
+    readonly Border ask = new Border { Visibility = Visibility.Collapsed }; readonly DispatcherTimer tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+    Dictionary<int, Proc> before; Dictionary<int, long> netBefore; DateTime lastAt; const int Kept = 40;
+    static readonly System.Windows.Media.Animation.IEasingFunction Ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+    void To(System.Windows.Media.Animation.IAnimatable o, DependencyProperty p, double v, int ms) { if (!IsLoaded) { ((DependencyObject)o).SetValue(p, v); return; } o.BeginAnimation(p, new System.Windows.Media.Animation.DoubleAnimation(v, TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? ms : 0)) { EasingFunction = Ease }); }
 
-    public BgApps() : base(400)
+    public BgApps() : base(Wide + 48)
     {
-        Body.Children.Add(Kit.Title("Background apps"));
-        Body.Children.Add(new ScrollViewer { Content = list, MaxHeight = 480, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden });
-        sum.Margin = new Thickness(2, 6, 0, 0); sum.TextWrapping = TextWrapping.Wrap;
-        Body.Children.Add(sum);
-        Refresh();
-        tick.Tick += (s, e) => Refresh();
-        tick.Start();
-        Closed += (s, e) => tick.Stop();
+        page = Math.Max(0, Math.Min(3, page));
+        var head = new DockPanel { Margin = new Thickness(2, 0, 2, 10) }; var chart = new Canvas { Width = 150, Height = 40, ClipToBounds = true, VerticalAlignment = VerticalAlignment.Bottom }; chart.Children.Add(under); chart.Children.Add(curve); DockPanel.SetDock(chart, Dock.Right); head.Children.Add(chart);
+        var words = new StackPanel(); words.Children.Add(UI.Text("Background apps", 13, UI.Grey, FontWeights.SemiBold)); words.Children.Add(total); words.Children.Add(says); head.Children.Add(words); Body.Children.Add(head);
+        mark.RenderTransform = markAt; markAt.X = page * Wide / 4; var names = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
+        for (int i = 0; i < 4; i++) { int n = i; tabs[i] = UI.Text(Pages[i], 12.5, UI.Grey, FontWeights.SemiBold); tabs[i].HorizontalAlignment = HorizontalAlignment.Center; var b = new Border { Child = tabs[i], Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand, Height = 32 }; b.MouseLeftButtonUp += (s, e) => Turn(n); names.Children.Add(b); }
+        Body.Children.Add(new Border { Background = UI.B(0x16FFFFFF), CornerRadius = new CornerRadius(12), Padding = new Thickness(2), Margin = new Thickness(0, 0, 0, 10), Child = new Grid { Children = { mark, names } } });
+        Body.Children.Add(ask); Body.Children.Add(new ScrollViewer { Content = rows, MaxHeight = RowH * 9, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden });
+        Paint(); Refresh(); tick.Tick += (s, e) => Refresh(); tick.Start(); var soon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) }; soon.Tick += (s, e) => { soon.Stop(); Refresh(); }; soon.Start();   // the first real figures come at once, not after a whole tick
+        if (page == 3) NetApps.Start(); Closed += (s, e) => { tick.Stop(); soon.Stop(); NetApps.Stop(); };
+        PreviewKeyDown += (s, e) => { int go = e.Key == System.Windows.Input.Key.Right ? 1 : e.Key == System.Windows.Input.Key.Left ? 3 : 0; if (go > 0) { Turn((page + go) % 4); e.Handled = true; } };
+    }
+    internal void Turn(int n) { if (n == page) return; page = n; Settings.Set("apps.by", n); To(markAt, TranslateTransform.XProperty, n * Wide / 4, 260); if (n == 3) NetApps.Start(); Paint(); Show(last); }
+    void Paint() { for (int i = 0; i < 4; i++) { tabs[i].Foreground = i == page ? UI.White : UI.Grey; } Permission(); }
+
+    // Windows shows each program's network use only to members of one group: a button asks for it, once
+    void Permission()
+    {
+        bool need = page == 3 && !Fps.Ready; ask.Visibility = need ? Visibility.Visible : Visibility.Collapsed; rows.Visibility = need ? Visibility.Collapsed : Visibility.Visible; if (!need) return;
+        bool given = Fps.Granted; var p = new StackPanel(); var t = UI.Text(given ? "Allowed. Sign out of Windows and in again once, and it shows here." : "Windows only shows each app's network use to people you allow. G-Notch asks once, and Windows asks you to confirm. It reads how much, never what.", 12.5, UI.White, FontWeights.Normal); t.TextWrapping = TextWrapping.Wrap; p.Children.Add(t);
+        if (!given) { var b = Kit.Pill("Allow", () => { Admin.Run(Fps.Command(true), true); Permission(); }); b.Background = UI.Accent; ((TextBlock)b.Child).Foreground = UI.OnAccent; b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 10, 0, 0); p.Children.Add(b); }
+        ask.Child = Card(p);
     }
 
     // Tray apps Windows knows of, joined to running processes by program file name
@@ -97,7 +117,7 @@ class BgApps : DropPanel
     // One process as Windows reports it. Unlike the Process class this also covers apps running as administrator.
     public class Proc
     {
-        public int Id, Parent, Session; public string Name, Path; public long Created, Mem; public TimeSpan Cpu;
+        public int Id, Parent, Session; public string Name, Path; public long Created, Mem, Io; public TimeSpan Cpu;   // Io: bytes read and written since it started
 
         [System.Runtime.InteropServices.DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int what, IntPtr buf, int size, out int need);
         public static List<Proc> All()
@@ -119,7 +139,7 @@ class BgApps : DropPanel
                         if (len > 0) list.Add(new Proc
                         {
                             Mem = n8(8), Created = n8(32), Cpu = TimeSpan.FromTicks(n8(40) + n8(48)), Name = System.Runtime.InteropServices.Marshal.PtrToStringUni((IntPtr)n8(64), len),
-                            Id = (int)n8(80), Parent = (int)n8(88), Session = System.Runtime.InteropServices.Marshal.ReadInt32(p, 100)
+                            Id = (int)n8(80), Parent = (int)n8(88), Session = System.Runtime.InteropServices.Marshal.ReadInt32(p, 100), Io = n8(232) + n8(240)
                         });
                         int next = System.Runtime.InteropServices.Marshal.ReadInt32(p, 0);
                         if (next == 0) return list;
@@ -154,86 +174,89 @@ class BgApps : DropPanel
     // processor % of the whole PC since the last look (all cores = 100%), like Task Manager
     internal static double CpuPercent(TimeSpan used, TimeSpan wall) { return wall.TotalMilliseconds <= 0 ? 0 : Math.Min(100, used.TotalMilliseconds / wall.TotalMilliseconds / Environment.ProcessorCount * 100); }
 
-    void Refresh()
+    // what each app used per second between two looks
+    internal static void Measure(List<App_> apps, Dictionary<int, Proc> before, Dictionary<int, long> net, Dictionary<int, long> netBefore, double seconds)
     {
-        var apps = Read();
-        var now = DateTime.UtcNow;
-        var seen = new Dictionary<int, TimeSpan>();
         foreach (var a in apps)
         {
-            TimeSpan used = TimeSpan.Zero; bool any = false;
+            a.Mem = a.Procs.Sum(p => p.Mem); if (before == null || seconds <= 0) continue; TimeSpan used = TimeSpan.Zero; double io = 0, sent = 0;
             foreach (var p in a.Procs)
             {
-                a.Mem += p.Mem; seen[p.Id] = p.Cpu; any = true;
-                TimeSpan before; if (lastCpu.TryGetValue(p.Id, out before) && p.Cpu > before) used += p.Cpu - before;
+                Proc was; if (before.TryGetValue(p.Id, out was) && was.Created == p.Created) { if (p.Cpu > was.Cpu) used += p.Cpu - was.Cpu; io += Math.Max(0, p.Io - was.Io); }
+                long n, o = 0; if (net != null && net.TryGetValue(p.Id, out n)) { if (netBefore != null) netBefore.TryGetValue(p.Id, out o); sent += Math.Max(0, n - o); }
             }
-            if (any && lastCpu.Count > 0) a.Cpu = CpuPercent(used, now - lastAt);
+            a.Cpu = CpuPercent(used, TimeSpan.FromSeconds(seconds)); a.Disk = io / seconds; if (net != null) a.Net = sent / seconds;
         }
-        lastCpu = seen; lastAt = now;
-        Show(apps.OrderByDescending(a => Math.Max(0, a.Cpu)).ThenByDescending(a => a.Mem).ToList());
-
     }
+    List<App_> last = new List<App_>();
+    internal void Refresh()
+    {
+        var apps = Read(); var now = DateTime.UtcNow; var net = page == 3 && Fps.Ready && !NetApps.Failed ? NetApps.Now() : null; Measure(apps, before, net, netBefore, (now - lastAt).TotalSeconds);
+        bool real = before != null; before = apps.SelectMany(a => a.Procs).GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First()); netBefore = net; lastAt = now;
+        if (real) for (int i = 0; i < 4; i++) { past[i].Add(apps.Sum(a => Math.Max(0, a.By(i)))); if (past[i].Count > Kept) past[i].RemoveAt(0); }
+        Show(apps);
+    }
+
+    internal static string Says(int page, double v) { return v < 0 ? "\u2013" : page == 0 ? v.ToString(v < 10 ? "0.0" : "0") + "%" : page == 1 ? Size((long)v) : v < 1024 ? "0 KB/s" : v < 1 << 20 ? (v / 1024).ToString("0") + " KB/s" : (v / (1 << 20)).ToString(v < 10 << 20 ? "0.0" : "0") + " MB/s"; }
+    static bool Heavy(int page, double v) { return page == 0 ? v >= 10 : page == 1 ? v >= 1L << 30 : v >= 10 << 20; }
 
     void Show(List<App_> apps)
     {
-        list.Children.Clear();
-        if (apps.Count == 0) list.Children.Add(UI.Text("No apps are running in the background.", 12.5, UI.Grey, FontWeights.Normal));
-        foreach (var a in apps) list.Children.Add(Row(a));
-        double cpu = apps.Sum(a => Math.Max(0, a.Cpu)); long mem = apps.Sum(a => a.Mem);
-        sum.Text = apps.Count + " apps · " + (apps.Any(a => a.Cpu >= 0) ? cpu.ToString("0") + "% processor · " : "") + Size(mem) + " memory. Ending an app closes it at once: unsaved work in it is lost.";
+        last = apps; var order = apps.OrderByDescending(a => Math.Round(Math.Max(0, a.By(page)), page == 0 ? 1 : 0)).ThenByDescending(a => a.Mem).ToList(); double top = Math.Max(page == 0 ? 5 : page == 1 ? 200 << 20 : 1 << 20, order.Count == 0 ? 0 : order.Max(a => a.By(page)));
+        double sum = apps.Sum(a => Math.Max(0, a.By(page))); bool known = apps.Any(a => a.By(page) >= 0); total.Text = Says(page, known ? sum : -1); says.Text = apps.Count == 0 ? "Nothing runs in the background" : apps.Count + (apps.Count == 1 ? " app" : " apps"); Draw();
+        foreach (var gone in lines.Keys.Where(k => !apps.Any(a => a.Exe == k)).ToList()) { var v = lines[gone].View; lines.Remove(gone); v.IsHitTestVisible = false; var fade = new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(180)); fade.Completed += (s, e) => rows.Children.Remove(v); v.BeginAnimation(OpacityProperty, fade); }
+        for (int i = 0; i < order.Count; i++)
+        {
+            var a = order[i]; Line l; bool fresh = !lines.TryGetValue(a.Exe, out l); if (fresh) { l = lines[a.Exe] = Make(a); rows.Children.Add(l.View); Canvas.SetTop(l.View, i * RowH); if (IsLoaded) { l.View.Opacity = 0; To(l.View, OpacityProperty, 1, 220); } }
+            l.App = a; double v = a.By(page); l.Value.Text = Says(page, v); l.Value.Foreground = Heavy(page, v) ? UI.B(0xFFFF9F0A) : UI.White; string more = a.Procs.Count > 1 ? a.Procs.Count + " processes" : ""; l.More.Text = more; l.More.Visibility = more.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            To(l.Bar, WidthProperty, Math.Max(0, Math.Min(1, v / top)) * (Wide - 48), 420); if (!fresh) To(l.View, Canvas.TopProperty, i * RowH, 380);
+        }
+        To(rows, HeightProperty, Math.Max(1, order.Count) * RowH, 260);
+    }
+    void Draw()
+    {
+        var h = past[page]; curve.Points.Clear(); under.Points.Clear(); if (h.Count < 2) return; double top = Math.Max(h.Max() * 1.15, page == 0 ? 5 : page == 1 ? 1 : 1 << 18), low = page == 1 ? h.Min() * .9 : 0;
+        for (int i = 0; i < h.Count; i++) { var p = new Point(150 - (h.Count - 1 - i) * 150.0 / (Kept - 1), 38 - (h[i] - low) / (top - low) * 34); curve.Points.Add(p); under.Points.Add(p); }
+        under.Points.Add(new Point(150, 40)); under.Points.Add(new Point(curve.Points[0].X, 40));
     }
 
     static string Size(long b) { return b >= 1L << 30 ? (b / (double)(1L << 30)).ToString("0.0") + " GB" : (b >> 20) + " MB"; }
 
-    UIElement Row(App_ a)
+    // the picture Windows shows for it in the tray, or its own icon
+    public static ImageSource Icon(App_ a)
     {
-        var row = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
-        ImageSource icon = null;
         try
         {
-            if (a.Snapshot != null && a.Snapshot.Length > 0)
-            {
-                var bi = new BitmapImage(); bi.BeginInit(); bi.StreamSource = new MemoryStream(a.Snapshot); bi.CacheOption = BitmapCacheOption.OnLoad; bi.EndInit(); bi.Freeze(); icon = bi;
-            }
+            if (a.Snapshot != null && a.Snapshot.Length > 0) { var bi = new BitmapImage(); bi.BeginInit(); bi.StreamSource = new MemoryStream(a.Snapshot); bi.CacheOption = BitmapCacheOption.OnLoad; bi.EndInit(); bi.Freeze(); if (bi.PixelWidth >= 24) return bi; }
         }
         catch (Exception) { }
-        if (icon == null && File.Exists(a.Path)) icon = ShellIcon.Get(a.Path, 48);
-        var img = new Image { Source = icon, Width = 24, Height = 24, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
-        DockPanel.SetDock(img, Dock.Left); row.Children.Add(img);
+        return File.Exists(a.Path) ? ShellIcon.Get(a.Path, 48) : null;
+    }
 
-        bool armedHere = armed == a.Exe && DateTime.Now - armedAt < TimeSpan.FromSeconds(3);
-        var end = Kit.Pill(armedHere ? "Sure?" : "End", () =>
-        {
-            if (armed == a.Exe && DateTime.Now - armedAt < TimeSpan.FromSeconds(3)) { armed = null; End(a.Exe); }
-            else { armed = a.Exe; armedAt = DateTime.Now; Refresh(); }
-        });
-        if (armedHere) end.Background = UI.B(0xFFD13438);
-        end.VerticalAlignment = VerticalAlignment.Center; end.Margin = new Thickness(8, 0, 0, 0);
-        DockPanel.SetDock(end, Dock.Right); row.Children.Add(end);
-
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var name = UI.Text(a.Name, 13, UI.White, FontWeights.SemiBold); name.TextTrimming = TextTrimming.CharacterEllipsis;
-        text.Children.Add(name);
-        bool heavy = a.Cpu >= 10 || a.Mem >= 1L << 30;
-        string cpu = a.Cpu >= 0 ? a.Cpu.ToString(a.Cpu < 10 ? "0.0" : "0") + "% processor · " : "";
-        text.Children.Add(UI.Text(cpu + Size(a.Mem) + (a.Procs.Count > 1 ? " · " + a.Procs.Count + " processes" : ""), 11.5, heavy ? UI.B(0xFFFF9F0A) : UI.Grey, FontWeights.Normal));
-        var open = UI.Clickable(text, 10, () => { Open(a); Close(); }, "Open " + a.Name);
-        row.Children.Add(open);
-
-        var card = new Border { Background = UI.Tile, CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 8, 8, 8), Child = row };
-        return card;
+    Line Make(App_ a)
+    {
+        var l = new Line { App = a }; string exe = a.Exe, name = a.Name; var g = new Grid { Height = RowH - 6, Width = Wide };
+        var img = new Image { Source = Icon(a), Width = 24, Height = 24, Margin = new Thickness(8, 0, 0, 4), HorizontalAlignment = HorizontalAlignment.Left }; g.Children.Add(img);
+        var words = new StackPanel { Margin = new Thickness(44, 0, 100, 5), VerticalAlignment = VerticalAlignment.Center }; words.Children.Add(UI.Text(name, 13, UI.White, FontWeights.SemiBold)); l.More = UI.Text("", 11, UI.Grey, FontWeights.Normal); words.Children.Add(l.More); g.Children.Add(words);
+        l.Value = UI.Text("", 13, UI.White, FontWeights.SemiBold); l.Value.HorizontalAlignment = HorizontalAlignment.Right; l.Value.Margin = new Thickness(0, 0, 10, 5); System.Windows.Documents.Typography.SetNumeralAlignment(l.Value, FontNumeralAlignment.Tabular); g.Children.Add(l.Value);
+        g.Children.Add(new Border { Height = 2, CornerRadius = new CornerRadius(1), Background = UI.B(0x18FFFFFF), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(44, 0, 4, 0) });
+        l.Bar = new Border { Height = 2, Width = 0, CornerRadius = new CornerRadius(1), Background = UI.Accent, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(44, 0, 0, 0) }; g.Children.Add(l.Bar);
+        Border end = null; var calm = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) }; bool sure = false; Action rest = () => { calm.Stop(); sure = false; ((TextBlock)end.Child).Text = "End"; end.Background = UI.B(0xFF3A3A42); }; calm.Tick += (s, e) => rest();
+        end = Kit.Pill("End", () => { if (sure) { rest(); says.Text = "Closing " + name + "\u2026"; End(exe, Refresh); } else { sure = true; ((TextBlock)end.Child).Text = "Sure?"; end.Background = UI.B(0xFFD13438); calm.Start(); } }); end.ToolTip = "Closes it at once: unsaved work in it is lost"; end.HorizontalAlignment = HorizontalAlignment.Right; end.VerticalAlignment = VerticalAlignment.Center; end.Margin = new Thickness(0, 0, 6, 5); end.Visibility = Visibility.Collapsed; rest(); g.Children.Add(end);
+        l.View = UI.Clickable(g, 12, () => { Close(); Open(l.App); }, "Open " + name); Canvas.SetLeft(l.View, 0);
+        l.View.MouseEnter += (s, e) => { end.Visibility = Visibility.Visible; l.Value.Opacity = 0; }; l.View.MouseLeave += (s, e) => { rest(); end.Visibility = Visibility.Collapsed; l.Value.Opacity = 1; };
+        return l;
     }
 
     // Open: bring its window forward if it has one; otherwise start it again, which makes a tray app show its window
-    static void Open(App_ a)
+    public static void Open(App_ a)
     {
-        var ids = new HashSet<int>(Process.GetProcessesByName(System.IO.Path.GetFileNameWithoutExtension(a.Exe)).Select(p => p.Id));
-        foreach (var w in DockBar.OpenWindows()) if (string.Equals(System.IO.Path.GetFileName(w.Value), a.Exe, StringComparison.OrdinalIgnoreCase)) { DockBar.Bring(w.Key, w.Value); return; }
+        foreach (var w in DockBar.OpenWindows()) if (string.Equals(System.IO.Path.GetFileName(w.Value), a.Exe, StringComparison.OrdinalIgnoreCase)) { DockBar.Bring(w.Key); return; }
         if (File.Exists(a.Path)) try { Process.Start(a.Path); } catch (Exception e) { global::App.Log("bg open: " + e.Message); }
     }
 
     // End: ask each window to close, then stop whatever is left after 2 s (tray apps usually have no window to close)
-    void End(string exe)
+    public static void End(string exe, Action after)
     {
         var procs = new List<Process>();
         foreach (var a in Read()) if (a.Exe == exe) foreach (var p in a.Procs) try { procs.Add(Process.GetProcessById(p.Id)); } catch (Exception) { }   // the app and its helpers
@@ -245,9 +268,8 @@ class BgApps : DropPanel
             bool denied = false;
             foreach (var p in procs) try { if (!p.HasExited) p.Kill(); } catch (Exception) { denied = true; }
             if (denied) Osd.Show("\uE7BA", System.IO.Path.GetFileNameWithoutExtension(exe) + " runs as administrator: close it from its own menu", -1);
-            Refresh();
+            if (after != null) after();
         };
         t.Start();
-        sum.Text = "Closing " + System.IO.Path.GetFileNameWithoutExtension(exe) + "…";
     }
 }

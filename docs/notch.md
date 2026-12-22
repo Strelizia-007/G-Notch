@@ -53,14 +53,57 @@ In the first full-screen game the notch asks **Count this game's frames per seco
 
 They have the same pages as Minimal. What is different:
 
-- **Horizon:** a dashboard with the date, weather, processor, graphics, memory, network speed and tasks; the bell in the middle opens your notifications. Every panel has its own icon in the row.
+- **Horizon:** frosted glass that takes the brightness of what is behind it when it opens, so its text is always readable. A dashboard with the date, weather, processor, graphics, memory, network speed and tasks; the bell in the middle opens your notifications. Every panel has its own icon in the row.
 - **Droplet:** the small drop shows how far the song or timer is. Click it to pause.
 - **Nook:** drop files on it at any time. Drag them out of the tray again, or click the tray for the whole shelf.
 - **Pulse:** two lights run up its edge when it opens or changes page.
 
+## What shows where
+
+In **Notch > What shows where** you decide what the closed notch shows: time, date, weather, battery, Wi-Fi, volume, notifications and headphones. With Horizon, each of them can go in the dock bar instead, or in both.
+
+## Drag to arrange
+
+Drag a window up to the notch and it opens into layouts: halves, two thirds, thirds and quarters. A soft pane shows where the window will land; let go and it glides there. Windows' own bar in the same spot is off meanwhile and comes back when you turn this off in **Notch > Windows**.
+
+Windows of programs that run as administrator can't be moved this way.
+
+## Claude Code
+
+Turn it on in **Notch > Alerts** and the notch shows when [Claude Code](https://claude.com/claude-code) is working, is done or needs an answer. **Tools > Claude Code** lists every session.
+
+- The switch adds a few lines (hooks) to Claude Code's settings file, `~/.claude/settings.json`, and takes them out again when you turn it off. A copy of the file from before stays in G-Notch's `data` folder.
+- It works in sessions you start after turning it on.
+- A session you stop with Esc can show as working for up to 15 minutes.
+
+## Extras
+
+Tap them on or off in **Notch > Extras**.
+
+| Extra | What it does |
+|---|---|
+| **Arrange** | Drag a window up to the notch and let go on a layout |
+| **Switcher** | Alt+Tab shows live pictures of your windows under the notch. While an administrator window is in front, Windows' own switcher opens instead |
+| **Sky** | The weather outside moves behind the closed notch; it rests on battery and while you are away |
+| **Recap** | At 9 PM, a card with your day |
+| **Floating** | The notch stands free of the edge |
+| **Private** | The notch, the dock and their panels are left out of screen shares, screenshots and recordings |
+| **Shake** | Shake files while you drag them and the shelf opens under the cursor |
+
 ## Alerts
 
-Each has its own switch in **Notch > Alerts**: volume, brightness, battery and microphone; Windows notifications; meetings; one-time codes; downloads; Bluetooth headphones; camera and microphone in use; call timer; game strip.
+Tap them on or off in **Notch > Alerts**: volume, brightness, battery and microphone; Windows notifications; Caps Lock and Num Lock; USB drives; energy saver; Claude Code; meetings; one-time codes; downloads; Bluetooth headphones; camera and microphone in use; call timer; game strip; typing language; device batteries; virtual desktops; air quality; breaks; scripts.
+
+### Your own scripts
+
+A script can show its progress in the notch:
+
+```powershell
+.\GermuNotch.exe --show "Backup" --progress 40 --text "42 of 70 files"
+.\GermuNotch.exe --show "Backup" --done
+```
+
+Up to three show at a time. One that says nothing for ten minutes goes away.
 
 When a notification brings a one-time code, the card has a **Copy** button. The code is not kept in the clipboard history.
 

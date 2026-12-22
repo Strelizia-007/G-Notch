@@ -171,7 +171,7 @@ static class Phone
     static string Free(string p) { string d = Path.GetDirectoryName(p), s = Path.GetFileNameWithoutExtension(p), e = Path.GetExtension(p); for (int i = 2; File.Exists(p); i++) p = Path.Combine(d, s + " (" + i + ")" + e); return p; }
     static BitmapSource Thumb(string f)
     {
-        try { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 420; b.UriSource = new Uri(f); b.EndInit(); b.Freeze(); return b; }
+        try { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 900; b.UriSource = new Uri(f); b.EndInit(); b.Freeze(); return b; }
         catch (Exception) { return null; }   // a video, a document, or a picture type Windows can't open: the effect draws a plain card
     }
 

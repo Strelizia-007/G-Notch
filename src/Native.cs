@@ -26,6 +26,19 @@ static class Native
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr h, bool altTab);
+    [DllImport("user32.dll")] static extern IntPtr GetLastActivePopup(IntPtr h);
+    // In front, or the box it has open ("Save as"): a window with such a box can't take the keyboard itself
+    public static void Front(IntPtr h) {
+        var p = GetLastActivePopup(h); if (SetForegroundWindow(p) && GetForegroundWindow() == p) return;
+        // Windows only lets an app hand over the front if it had the last key press, or while Alt is down. The key without a meaning keeps that Alt from opening a menu.
+        keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0xE8, 0, 0, UIntPtr.Zero); keybd_event(0xE8, 0, 2, UIntPtr.Zero); SetForegroundWindow(p); keybd_event(0x12, 0, 2, UIntPtr.Zero);
+    }
+    // Apps running as administrator (Task Manager) ignore ShowWindow from a normal app, but not the message their own title bar buttons send.
+    static void Show(IntPtr h, int cmd, int sys, Func<bool> done) { if (done()) return; ShowWindow(h, cmd); if (!done()) PostMessage(h, 0x112, (IntPtr)sys, IntPtr.Zero); }
+    public static void Minimize(IntPtr h) { Show(h, SW_MINIMIZE, 0xF020, () => IsIconic(h)); }
+    public static void Restore(IntPtr h) { bool min = IsIconic(h); Show(h, SW_RESTORE, 0xF120, () => min ? !IsIconic(h) : !IsZoomed(h)); }   // out of the dock, or out of maximized
+    public static void Maximize(IntPtr h) { Show(h, 3, 0xF030, () => IsZoomed(h) && !IsIconic(h)); }
     public delegate bool EnumProc(IntPtr h, IntPtr l);
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
     [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);

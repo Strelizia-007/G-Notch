@@ -76,4 +76,4 @@ Chrome allows no program to add an extension by itself, so this step is yours, o
 
 ## Video quality on Stage
 
-Videos come in at their own size, up to 1080p. On YouTube the helper asks once per video for 1080p: more would only fill memory on a Full HD screen, less looks soft. On a sharper screen 4K stays. With YouTube Premium it asks for the best quality the video has, which takes more memory. Your own choice in the player stands after that. A video that only exists in 480p stays 480p. Over a video, Stage keeps to a soft edge in the video's colours that moves with the beat.
+On YouTube the helper asks once per video for the best quality it has, up to 8K, and the picture arrives in your screen's full size. 4K and 8K take more of Chrome's memory. Your own choice in the player stands after that. A video that only exists in 480p stays 480p. Over a video, Stage keeps to a soft edge in the video's colours that moves with the beat.

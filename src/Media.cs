@@ -31,7 +31,7 @@ static class Media
         try
         {
             mgr = await WinRt.Run(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
-            mgr.CurrentSessionChanged += (s, e) => ui.BeginInvoke(new Action(Attach)); mgr.SessionsChanged += (s, e) => ui.BeginInvoke(new Action(() => { if (Follow.Length > 0) Attach(); }));
+            mgr.CurrentSessionChanged += (s, e) => ui.BeginInvoke(new Action(Attach)); mgr.SessionsChanged += (s, e) => ui.BeginInvoke(new Action(() => { if (Follow.Length > 0 || Sources.Hidden.Count > 0) Attach(); }));
             Attach();
         }
         catch (Exception e) { global::App.Log("media unavailable: " + e.Message); }
@@ -43,12 +43,13 @@ static class Media
     static bool reading, again, newSong;
 
     public static string Follow { get { return Settings.Get("media.follow", ""); } }
-    public static void Choose(string app) { Settings.Set("media.follow", app); if (mgr != null) Attach(); }
+    public static void Choose(string app) { Settings.Set("media.follow", app); Look(); }
+    public static void Look() { if (mgr != null) Attach(); }
     // every player that is open now, and the chosen one even when it is closed
     public static List<string> Players()
     {
         var l = new List<string>(); try { if (mgr != null) l = mgr.GetSessions().Select(x => x.SourceAppUserModelId ?? "").Where(x => x.Length > 0).Distinct().ToList(); } catch (Exception) { }
-        if (Follow.Length > 0 && !l.Contains(Follow)) l.Add(Follow); return l;
+        if (Follow.Length > 0 && !l.Contains(Follow)) l.Add(Follow); var hidden = Sources.Hidden; l.RemoveAll(hidden.Contains); return l;
     }
     // "Spotify.exe", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "MSEdge" -> a short name
     public static string Short(string id)
@@ -58,7 +59,14 @@ static class Media
     }
     static void Attach()
     {
-        Session s = null; if (Follow.Length > 0) s = mgr.GetSessions().FirstOrDefault(x => x.SourceAppUserModelId == Follow); if (s == null) s = mgr.GetCurrentSession();   // the player you chose, while it is open
+        Session s = mgr.GetCurrentSession(); var hidden = Sources.Hidden;
+        if (Follow.Length > 0 || hidden.Count > 0)   // the player you chose, while it is open, and never one you left out
+            try
+            {
+                var open = mgr.GetSessions(); string cur = s == null ? null : s.SourceAppUserModelId, id = Sources.Pick(Follow, cur, open.Select(x => x.SourceAppUserModelId ?? "").ToList(), hidden, a => open.Any(x => x.SourceAppUserModelId == a && x.GetPlaybackInfo().PlaybackStatus == Status.Playing));
+                if (id != cur) s = open.FirstOrDefault(x => x.SourceAppUserModelId == id);
+            }
+            catch (Exception) { s = null; }   // one closed meanwhile: Windows tells about that, and this runs again
         if (session != null)
             try { session.MediaPropertiesChanged -= OnSong; session.PlaybackInfoChanged -= OnPlayback; session.TimelinePropertiesChanged -= OnTimeline; }
             catch (Exception) { }   // that player has closed

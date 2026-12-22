@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -124,6 +124,25 @@ static class Set
         paint(current); return new Border { Background = Skin.Line, CornerRadius = new CornerRadius(10), Padding = new Thickness(2), Child = row, HorizontalAlignment = HorizontalAlignment.Left };
     }
 
+    // A block of small tiles you tap on or off. What the one under the cursor does is said once, in the line below them.
+    public class Chip { public string Glyph, Name, Says; public Func<string> Now; public bool On; public Action<bool> Set; }   // Now: a line that changes, instead of Says
+    public static Chip Tap(string glyph, string name, string says, string key, bool on) { return new Chip { Glyph = glyph, Name = name, Says = says, On = on, Set = v => Settings.Set(key, v) }; }
+    public static TextBlock Hint(string rest) { var t = T(rest, 12, false, Skin.Soft); t.Tag = rest; t.MinHeight = 34; t.Margin = new Thickness(18, 4, 18, 10); return t; }
+    public static void Chips(StackPanel card, string lead, TextBlock hint, IEnumerable<Chip> chips)
+    {
+        var wrap = new WrapPanel(); var d = new DockPanel { Margin = new Thickness(16, card.Children.Count == 0 ? 14 : 4, 10, 4) };
+        if (lead != null) { var l = T(lead, 13, true, null); l.Width = 50; l.VerticalAlignment = VerticalAlignment.Center; l.Margin = new Thickness(0, 0, 0, 6); DockPanel.SetDock(l, Dock.Left); d.Children.Add(l); }
+        foreach (var one in chips)
+        {
+            var c = one; var g = UI.Glyph(c.Glyph, 16, null); g.HorizontalAlignment = HorizontalAlignment.Center; var t = T(c.Name, 10.5, false, null); t.TextWrapping = TextWrapping.NoWrap; t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, 5, 0, 0);
+            Border b = null; Action paint = () => { b.Background = c.On ? Skin.Pick : Skin.Line; g.Foreground = t.Foreground = c.On ? Skin.OnPick : Skin.Soft; System.Windows.Automation.AutomationProperties.SetName(b, c.Name + (c.On ? ", on" : ", off")); };
+            Action say = () => hint.Text = c.Now != null ? c.Now() : c.Says;
+            b = Press(new StackPanel { Children = { g, t }, VerticalAlignment = VerticalAlignment.Center }, 12, () => { c.On = !c.On; paint(); c.Set(c.On); say(); }, null);
+            b.Width = 58; b.Height = 52; b.Margin = new Thickness(0, 0, 6, 6); b.MouseEnter += (s, e) => { say(); b.Opacity = .85; }; b.MouseLeave += (s, e) => { hint.Text = (string)hint.Tag; b.Opacity = 1; }; b.GotKeyboardFocus += (s, e) => say(); paint(); wrap.Children.Add(b);
+        }
+        d.Children.Add(wrap); card.Children.Add(d);
+    }
+
     // A thin line with a round knob, and its value beside it. Drag, click, scroll or use the arrow keys; kept 0.3 s after the last move.
     public static UIElement Slide(double value, double min, double max, double step, Func<double, string> says, Action<double> live, Action<double> keep)
     {
@@ -209,18 +228,24 @@ class Framed : Decorator
     protected override Size ArrangeOverride(Size s) { Child.Arrange(new Rect(s)); return s; }
 }
 
-// A phone effect as a moving picture: still until the cursor is on it.
+// A phone effect as a moving picture: still until the cursor is on it. The ones PhoneShow plays come from a sheet of 40 pictures, open only while it moves.
 class FxPicture : FrameworkElement
 {
     readonly string name; readonly System.Diagnostics.Stopwatch clock = new System.Diagnostics.Stopwatch(); readonly DispatcherTimer run = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
     static readonly Brush Desk = new LinearGradientBrush(Color.FromRgb(11, 47, 99), Color.FromRgb(47, 127, 196), 45);
+    const int Across = 5, Down = 8, Rate = 10; BitmapSource sheet, still;
+    internal static string Sheet(string name) { return System.IO.Path.Combine(Wallpaper.Root, "thumbs", "fx-" + name.ToLowerInvariant() + ".jpg"); }
+    static BitmapSource Open(string name) { try { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.UriSource = new Uri(Sheet(name)); b.EndInit(); b.Freeze(); return b; } catch (Exception) { return null; } }
+    static BitmapSource One(BitmapSource s, int n) { int w = s.PixelWidth / Across, h = s.PixelHeight / Down; return new CroppedBitmap(s, new Int32Rect(n % Across * w, n / Across * h, w, h)); }
     public FxPicture(string name)
     {
-        this.name = name; ClipToBounds = true; run.Tick += (s, e) => InvalidateVisual();
-        MouseEnter += (s, e) => { if (!SystemParameters.ClientAreaAnimation) return; clock.Restart(); run.Start(); }; MouseLeave += (s, e) => { run.Stop(); clock.Reset(); InvalidateVisual(); }; Unloaded += (s, e) => run.Stop();
+        this.name = name; ClipToBounds = true; RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality); bool played = PhoneShow.Names.Contains(name); run.Tick += (s, e) => InvalidateVisual();
+        if (played) { var all = Open(name); if (all != null) { still = new WriteableBitmap(One(all, 17)); still.Freeze(); } }
+        MouseEnter += (s, e) => { if (!SystemParameters.ClientAreaAnimation) return; if (played) sheet = Open(name); clock.Restart(); run.Start(); }; MouseLeave += (s, e) => { run.Stop(); clock.Reset(); sheet = null; InvalidateVisual(); }; Unloaded += (s, e) => { run.Stop(); sheet = null; };
     }
     protected override void OnRender(DrawingContext c)
     {
-        double t = clock.ElapsedMilliseconds; c.DrawRectangle(Desk, null, new Rect(RenderSize)); PhoneFx.Draw(name, c, ActualWidth, ActualHeight, clock.IsRunning ? t % 3000 / 2600 : .42, t, null);
+        double t = clock.ElapsedMilliseconds; c.DrawRectangle(Desk, null, new Rect(RenderSize)); var pic = sheet != null ? One(sheet, (int)(t * Rate / 1000) % (Across * Down)) : still;
+        if (pic != null) c.DrawImage(pic, new Rect(RenderSize)); else PhoneFx.Draw(name, c, ActualWidth, ActualHeight, clock.IsRunning ? t % 3000 / 2600 : .42, t, null);
     }
 }

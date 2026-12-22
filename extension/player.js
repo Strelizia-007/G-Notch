@@ -48,7 +48,7 @@ const site = SITES[location.hostname];
 const ask = (to, data) => chrome.runtime.sendMessage({ to, data }).catch(() => null);
 
 // ---------- the video, picture only: the sound stays in this tab ----------
-let quality = '', finer = '';   // the video 1080p was asked for: once a video, so your own choice in the player stands
+let quality = '', finer = '';   // the video the best quality was asked for: once a video, so your own choice in the player stands
 function fine() {
   if (!/(^|\.)youtube\.com$/.test(location.hostname)) return; const at = new URL(location.href).searchParams.get('v') || location.pathname; if (at === finer) return;
   finer = at; ask('quality', true).then(r => { quality = r || ''; });

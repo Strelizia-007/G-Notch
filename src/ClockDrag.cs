@@ -175,7 +175,7 @@ static class ClockDrag
 
     public static void Start()
     {
-        DeskLayout.Write();
+        DeskLayout.Write(); AltDrag.Start();
         var t = new Thread(() =>
         {
             if (SetWindowsHookEx(WH_MOUSE_LL, proc, GetModuleHandle(null), 0) == IntPtr.Zero) { App.Log("desktop drag hook failed"); return; }
@@ -198,7 +198,7 @@ static class ClockDrag
             int msg = (int)w;
             var m = (MSLL)Marshal.PtrToStructure(l, typeof(MSLL));
             var p = m.pt;
-            var b = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+            var b = System.Windows.Forms.Screen.PrimaryScreen.Bounds; Corners.Mouse(msg, p.X, p.Y, b); Shake.Mouse(msg, p.X, p.Y, m.time); if (AltDrag.On && AltDrag.Mouse(msg, p.X, p.Y)) return (IntPtr)1;
             if (msg == WM_RBUTTONDOWN && !down && m.extra != (IntPtr)(long)StageMenu.Ours.ToUInt64() && Stage.Shown && !LayoutEditor.IsOpen && DesktopUnder(p)) { rightHeld = true; return (IntPtr)1; }
             if (msg == WM_RBUTTONUP && rightHeld) { rightHeld = false; int rx = p.X, ry = p.Y; App.UI.BeginInvoke(new Action(() => StageMenu.Clicked(rx, ry))); return (IntPtr)1; }
             if (msg == WM_LBUTTONDOWN && !LayoutEditor.IsOpen)

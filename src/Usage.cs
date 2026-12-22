@@ -23,11 +23,16 @@ static class AppVolume
     [ComImport, Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IVolume { [PreserveSig] int SetMasterVolume(float v, ref Guid g); [PreserveSig] int GetMasterVolume(out float v); [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool m, ref Guid g); [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool m); }
 
+    [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMeter { [PreserveSig] int GetPeakValue(out float v); }
+
     // One row: a program with all its sound streams (a browser has several).
     public class Item
     {
-        public string Name, Path; public bool Playing; internal readonly List<object> Streams = new List<object>();
+        public string Name, Path, Key; public bool Playing;   // Key: the way the dock and Start know the app
+        internal readonly List<object> Streams = new List<object>();
         public double Volume { get { float v; ((IVolume)Streams[0]).GetMasterVolume(out v); return v; } set { var g = Guid.Empty; foreach (IVolume s in Streams) { s.SetMasterVolume((float)Math.Max(0, Math.Min(1, value)), ref g); s.SetMute(false, ref g); } } }
+        public double Peak { get { double most = 0; foreach (var s in Streams) { float v; if (((IMeter)s).GetPeakValue(out v) == 0) most = Math.Max(most, v); } return most; } }
         public bool Muted { get { bool m; ((IVolume)Streams[0]).GetMute(out m); return m; } set { var g = Guid.Empty; foreach (IVolume s in Streams) s.SetMute(value, ref g); } }
     }
     public static List<Item> Read()
@@ -37,7 +42,7 @@ static class AppVolume
         {
             object o; int state; uint pid; if (list.GetSession(i, out o) != 0) continue; var c = (IControl)o; if (c.GetState(out state) != 0 || state == 2) continue;   // 2: that program has closed
             bool system = c.IsSystemSoundsSession() == 0; c.GetProcessId(out pid); string path = system ? "" : Native.ProcessPath(pid); if (!system && string.IsNullOrEmpty(path)) continue;
-            var it = all.FirstOrDefault(x => string.Equals(x.Path, path, StringComparison.OrdinalIgnoreCase)); if (it == null) all.Add(it = new Item { Path = path, Name = system ? "Windows sounds" : BgApps.Describe(path, null, System.IO.Path.GetFileName(path)) });
+            var it = all.FirstOrDefault(x => string.Equals(x.Path, path, StringComparison.OrdinalIgnoreCase)); if (it == null) all.Add(it = new Item { Path = path, Key = path.IndexOf(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) >= 0 && AppId.OfProcess(pid) != null ? AppId.Key(AppId.OfProcess(pid)) : path, Name = system ? "Windows sounds" : BgApps.Describe(path, null, System.IO.Path.GetFileName(path)) });
             it.Streams.Add(o); if (state == 1) it.Playing = true;
         }
         return all.OrderByDescending(x => x.Playing).ThenBy(x => x.Path.Length == 0).ThenBy(x => x.Name).ToList();

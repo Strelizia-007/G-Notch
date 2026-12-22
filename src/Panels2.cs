@@ -130,7 +130,7 @@ class FocusPanel : DropPanel
         playPause = UI.IconButton("\uE769", 16, () => { if (FocusTimer.Running) FocusTimer.Pause(); else FocusTimer.Resume(); }, "Pause / resume");
         ctl.Children.Add(playPause);
         ctl.Children.Add(UI.IconButton("\uE72C", 16, FocusTimer.Reset, "Reset"));
-        Body.Children.Add(ctl);
+        Body.Children.Add(ctl); Body.Children.Add(Sounds.Row(this));
         FocusTimer.Changed += Paint; Closed += (s, e) => FocusTimer.Changed -= Paint;
         Paint();
     }
@@ -157,6 +157,7 @@ class TodayPanel : DropPanel
         var hint = UI.Text("Type a task and press Enter. Add a time (18:30) for a reminder.", 11.5, UI.Grey, FontWeights.Normal); hint.Margin = new Thickness(2, 0, 0, 6);
         Body.Children.Add(hint);
         Body.Children.Add(add);
+        if (BigDays.Line.Length > 0) { var big = UI.Text(BigDays.Line, 12.5, UI.Accent, FontWeights.SemiBold); big.Margin = new Thickness(2, 10, 0, 0); Body.Children.Add(big); }
         tasks.Margin = new Thickness(0, 8, 0, 10);
         Body.Children.Add(new ScrollViewer { Content = tasks, MaxHeight = 200, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         FillTasks();
@@ -232,10 +233,10 @@ class ToolsPanel : DropPanel
     [StructLayout(LayoutKind.Sequential)] struct MEM { public uint dwLength, dwMemoryLoad; public ulong a, b, c, d, e, f, g; }
     [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref MEM m);
 
-    public ToolsPanel() : base(380)
+    public ToolsPanel() : base(570)
     {
         Body.Children.Add(Kit.Title("Tools"));
-        var g = new UniformGrid { Columns = 2 };
+        var g = new UniformGrid { Columns = 3 };
         g.Children.Add(Kit.Action("\uEF3C", "Color picker", () => "Screen or camera", () => { Close(); App.Open(new ColourPanel(null)); }));
         g.Children.Add(Kit.Action("\uE721", "Search", () => "Ctrl+Alt+F", () => { Close(); App.Open(new SearchPanel()); }));
         g.Children.Add(Kit.Action("\uE924", "Screenshot", () => "Snip an area", () => { Close(); Process.Start(new ProcessStartInfo("ms-screenclip:") { UseShellExecute = true }); }));
@@ -247,9 +248,17 @@ class ToolsPanel : DropPanel
         g.Children.Add(Kit.Action("\uE713", "Settings", () => App.Name, () => { Close(); App.ShowConfig(); }));
         g.Children.Add(Kit.Action("\uE767", "App volume", () => "Each app on its own", () => { Close(); App.Open(new MixerPanel()); }));
         g.Children.Add(Kit.Action("\uE916", "Screen time", () => ScreenTime.On ? ScreenTime.Says(ScreenTime.Day(DateTime.Today).Values.Sum()) + " today" : "Off", () => { Close(); App.Open(new ScreenTimePanel()); }));
-        Body.Children.Add(g);
+        g.Children.Add(Kit.Action("\uE7C4", "Workspaces", () => Workspaces.All().Count == 0 ? "Windows, together" : Workspaces.All().Count + " saved", () => { Close(); App.Open(new WorkspacePanel()); }));
+        g.Children.Add(Kit.Action("\uE708", "Your day", () => "Apps, songs, tasks", () => { Close(); App.Open(new RecapPanel()); }));
+        g.Children.Add(Kit.Action("\uE8B8", "Mirror", () => "Check yourself", () => { Close(); App.Open(new MirrorPanel()); }));
+        g.Children.Add(Kit.Action("\uE8C1", "Teleprompter", () => "For calls and videos", () => { Close(); App.Open(new PrompterPanel()); }));
+        g.Children.Add(Kit.Action("\uEC32", "Keep awake", () => Awake.On ? "On, " + Awake.Left : "Off", () => { Close(); Awake.Menu(); }));
+        g.Children.Add(Kit.Action("\uE787", "Big days", () => BigDays.Next.Length > 0 ? "Next " + BigDays.Next : "Count down", () => { Close(); App.Open(new DaysPanel("")); }));
+        g.Children.Add(Kit.Action("\uE7BE", "Quiz cards", () => Cards.Waiting > 0 ? Cards.Waiting + " due" : "Learn your own", () => { Close(); App.Open(new CardsPanel()); }));
+        if (ClaudeCode.On) g.Children.Add(Kit.Action("\uE756", "Claude Code", () => ClaudeCode.Says.Length > 0 ? ClaudeCode.Waits ? "Needs your answer" : "Working" : "Quiet", () => { Close(); App.Open(new ClaudePanel()); }));
+        Body.Children.Add(new ScrollViewer { Content = g, MaxHeight = Math.Max(300, SystemParameters.PrimaryScreenHeight - 330), VerticalScrollBarVisibility = ScrollBarVisibility.Auto });   // small screens: the tiles scroll, the numbers stay
 
-        var mon = new UniformGrid { Columns = 2, Margin = new Thickness(0, 4, 0, 0) };
+        var mon = new UniformGrid { Columns = 4, Margin = new Thickness(0, 4, 0, 0) };
         mon.Children.Add(Stat("CPU", cpu)); mon.Children.Add(Stat("Memory", ram)); mon.Children.Add(Stat("Download", down)); mon.Children.Add(Stat("Upload", sent));
         Body.Children.Add(mon);
         t.Tick += (s, e) => Sample(); t.Start(); Closed += (s, e) => t.Stop();

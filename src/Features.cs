@@ -42,14 +42,14 @@ static class FocusTimer
 
     static void Tick()
     {
-        var now = DateTime.Now; var dt = now - last; last = now;
+        var now = DateTime.Now; var dt = now - last; last = now; bool skipped = Left <= TimeSpan.FromMilliseconds(1);   // Skip() leaves just that much
         if (Mode == Kind.Stopwatch) { Elapsed += dt; Fire(); return; }
         Left -= dt;
         if (Left > TimeSpan.Zero) { Fire(); return; }
         System.Media.SystemSounds.Asterisk.Play();
         if (Mode == Kind.Pomodoro)
         {
-            if (!OnBreak) Rounds++;
+            if (!OnBreak) { Rounds++; if (!skipped) { Treats.Give("focus " + now.Ticks); Diary.Add((int)Math.Round(Total.TotalMinutes), 1, 0, 0); } Cards.Offer(); }
             OnBreak = !OnBreak;
             Left = Total = TimeSpan.FromMinutes(OnBreak ? Settings.PomodoroBreak : Settings.PomodoroWork);
             Osd.Show("\uE916", OnBreak ? "Break time · " + Settings.PomodoroBreak + " min" : "Focus · round " + (Rounds + 1), -1);
@@ -70,7 +70,7 @@ static class FocusTimer
 // Tasks (with optional reminder time), notes and today's water count, saved in germu-notch\data.
 static class Today
 {
-    public class TaskItem { public string Text; public bool Done; public DateTime? At; public bool Reminded; }
+    public class TaskItem { public string Text; public bool Done; public DateTime? At; public bool Reminded, Treated; }
     public static readonly List<TaskItem> Tasks = new List<TaskItem>();
     static readonly string TasksFile = Path.Combine(Settings.DataDir, "tasks.txt");
     static readonly string NotesFile = Path.Combine(Settings.DataDir, "notes.txt");
@@ -85,13 +85,14 @@ static class Today
                 var p = l.Split(new[] { '\t' }, 3);
                 if (p.Length < 3) continue;
                 DateTime at; bool hasAt = DateTime.TryParse(p[1], CultureInfo.InvariantCulture, DateTimeStyles.None, out at);
-                Tasks.Add(new TaskItem { Done = p[0] == "1", At = hasAt ? at : (DateTime?)null, Text = p[2], Reminded = hasAt && at < DateTime.Now });
+                Tasks.Add(new TaskItem { Done = p[0] == "1", Treated = p[0] == "1", At = hasAt ? at : (DateTime?)null, Text = p[2], Reminded = hasAt && at < DateTime.Now });
             }
         check.Tick += (s, e) => Remind(); check.Start();
     }
 
     public static void Save()
     {
+        foreach (var t in Tasks.Where(t => t.Done && !t.Treated)) { t.Treated = true; Treats.Give("task " + t.Text); }
         File.WriteAllLines(TasksFile, Tasks.Select(t => (t.Done ? "1" : "0") + "\t" + (t.At.HasValue ? t.At.Value.ToString("s", CultureInfo.InvariantCulture) : "") + "\t" + t.Text.Replace("\t", " ").Replace("\n", " ")));
     }
 
@@ -135,7 +136,7 @@ static class Today
             var p = File.ReadAllText(WaterFile).Split(' ');
             int n; return p.Length == 2 && p[0] == DateTime.Today.ToString("yyyy-MM-dd") && int.TryParse(p[1], out n) ? n : 0;
         }
-        set { File.WriteAllText(WaterFile, DateTime.Today.ToString("yyyy-MM-dd") + " " + Math.Max(0, value)); }
+        set { File.WriteAllText(WaterFile, DateTime.Today.ToString("yyyy-MM-dd") + " " + Math.Max(0, value)); if (value >= Settings.WaterGoal) Treats.Give("water"); }
     }
 }
 
@@ -207,8 +208,10 @@ static class Lyrics
         Fetch(Media.Title, Media.Artist, Media.Duration, k);
     }
 
-    static async void Fetch(string title, string artist, TimeSpan dur, string k)
+    // the site is slow at times: once more after a while, if the song still plays
+    static async void Fetch(string title, string artist, TimeSpan dur, string k, bool again = false)
     {
+        bool late = false;
         try
         {
             var q = Clean(title, artist);
@@ -242,7 +245,8 @@ static class Lyrics
                 lines = Parse(lrc);
             }
         }
-        catch (Exception e) { App.Log("lyrics: " + e.Message); }
+        catch (Exception e) { late = !again && (e is TaskCanceledException || e is HttpRequestException); if (!late) App.Log("lyrics: " + (e is TaskCanceledException ? "lrclib.net didn't answer in time" : e.Message)); }
+        if (late) { await Task.Delay(4000); if (k == key) Fetch(title, artist, dur, k, true); }
     }
 
     // "Artist - Song (Official Video) [4K]" by "Artist - Topic" -> ("Song", "Artist")

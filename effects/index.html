@@ -1,0 +1,29 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>G-Notch phone effects</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: file:; connect-src 'none'">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:transparent}canvas{position:fixed;inset:0;width:100vw;height:100vh}</style></head>
+<body><canvas id="fx"></canvas><script>
+const tell = x => window.chrome && chrome.webview ? chrome.webview.postMessage(x) : console.log(x);
+addEventListener('error', e => tell('fail ' + e.message)); addEventListener('unhandledrejection', e => tell('fail ' + (e.reason && e.reason.message || e.reason)));
+</script><script src="engine.js"></script><script src="scenes1.js"></script><script src="scenes2.js"></script><script src="scenes3.js"></script><script>
+// The app opens this page see-through over the whole screen, then calls go(name, photo), land(photo) and meet(pictures of Germu).
+const steps = [[1920, .36], [1600, .32], [1280, .30], [1280, .22], [960, .22]], warm = {}; let step = 0, loop = 0;
+{ const e = gl.getExtension('WEBGL_debug_renderer_info'); if (e && /Intel|Microsoft Basic/.test(gl.getParameter(e.UNMASKED_RENDERER_WEBGL))) step = 2; }   // built-in graphics start lighter, so the first second is smooth too
+cv.addEventListener('webglcontextlost', () => tell('fail the graphics card stopped'));
+function fit() { const [w, k] = steps[step], r = Math.min(1, w / (innerWidth * devicePixelRatio)); VS_ = k; size(Math.round(innerWidth * devicePixelRatio * r), Math.round(innerHeight * devicePixelRatio * r)); }
+addEventListener('resize', fit);
+const load = u => new Promise((r, x) => { const i = new Image; i.onload = () => r(i); i.onerror = () => x(new Error('a picture did not open')); i.src = u; });
+const empty = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); };
+function plain() { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 1024; c.height = 720; const g = x.createLinearGradient(0, 0, 0, 720); g.addColorStop(0, '#ff8a4c'); g.addColorStop(.6, '#ef2f7a'); g.addColorStop(1, '#5a1684'); x.fillStyle = g; x.fillRect(0, 0, 1024, 720); x.fillStyle = '#ffd76a'; x.arc(512, 330, 150, 0, 7); x.fill(); return c; }   // until the photo is here, and for files without a picture
+function ready(name) { if (warm[name]) return; warm[name] = 1; const d = FX[name].dur; for (const k of [.08, .3, .5, .7]) show(name, d * k); empty(); }   // makes this effect's programs before the first picture counts
+async function meet(pics) { setGermu(await Promise.all(pics.map(load))); }
+async function land(photo) { setPhoto(await load(photo)); }
+async function go(name, photo) {
+  if (photo) await land(photo); else setPhoto(plain()); fit(); ready(name); cancelAnimationFrame(loop); simFx = null; let from = 0, last = 0, slow = 0, n = 0, worst = 0;
+  const next = at => { if (!from) from = last = at; const t = (at - from) / 1000, d = at - last; last = at; if (t > .05) { n++; worst = Math.max(worst, d); }
+    if (d > 27 && t > .1 && ++slow > 14 && step < steps.length - 1) { step++; slow = 0; W = 0; fit(); }   // a slower graphics chip: draw with fewer dots
+    if (t >= FX[name].dur) { empty(); tell('done ' + name + ' ' + Math.round(n / t) + ' frames a second, longest gap ' + Math.round(worst) + ' ms, detail ' + step); return; }
+    show(name, t); loop = requestAnimationFrame(next); };
+  loop = requestAnimationFrame(next);
+}
+setPhoto(plain()); fit(); tell('ready');
+</script></body></html>

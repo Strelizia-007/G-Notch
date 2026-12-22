@@ -99,7 +99,7 @@ class Eye : IDisposable
 {
     readonly Action<BitmapSource, Color> show; readonly DispatcherTimer t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(70) };
     MediaCapture cap; MediaFrameReader reader; bool closed; public bool Seen;
-    public Eye(Action<BitmapSource, Color> show) { this.show = show; t.Tick += (s, e) => Read(); }
+    public Eye(Action<BitmapSource, Color> show, int every = 70) { this.show = show; t.Interval = TimeSpan.FromMilliseconds(every); t.Tick += (s, e) => Read(); }
 
     public async Task Open()
     {

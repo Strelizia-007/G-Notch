@@ -59,7 +59,7 @@ static class Routines
 
     public static void Snooze(string text) { later.Add(Tuple.Create(DateTime.Now.AddMinutes(10), text)); }
     public static void Tick(string text) { var i = All.FirstOrDefault(x => x.Text == text && x.Every == 0); if (i != null) Tick(i, true); }
-    public static void Tick(Item i, bool done) { i.Done = done ? Key(DateTime.Now) : ""; Save(); }
+    public static void Tick(Item i, bool done) { i.Done = done ? Key(DateTime.Now) : ""; Save(); if (done) Treats.Give("task " + i.Text); }
 
     // "9", "9:30", "21.15" to minutes after midnight, or -1
     public static int Minutes(string s)

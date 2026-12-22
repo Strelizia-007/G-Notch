@@ -33,5 +33,5 @@ jobs:
           if (-not $notes) { throw "CHANGELOG.md has no part for $v" }
           $notes -join "`n" | Set-Content notes.md
           Remove-Item data -Recurse -ErrorAction Ignore   # the self-test's own settings folder
-          Compress-Archive -DestinationPath "G-Notch-$v.zip" -Path GermuNotch.exe, Microsoft.Web.WebView2.Core.dll, WebView2Loader.dll, germu.ico, lively, phone, extension, thumbs, docs, README.md, CHANGELOG.md, LICENSE, THIRD-PARTY-NOTICES.md
+          Compress-Archive -DestinationPath "G-Notch-$v.zip" -Path GermuNotch.exe, Microsoft.Web.WebView2.Core.dll, WebView2Loader.dll, germu.ico, effects, lively, phone, extension, thumbs, docs, README.md, CHANGELOG.md, LICENSE, THIRD-PARTY-NOTICES.md
           gh release create $v "G-Notch-$v.zip" --title "G-Notch $v" --notes-file notes.md

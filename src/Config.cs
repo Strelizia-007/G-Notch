@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -25,15 +25,16 @@ class ConfigWindow : Window
     {
         bool inFront = open != null && open.IsLoaded && open.WindowState != WindowState.Minimized
             && (open.IsActive || DateTime.Now - lostFocusAt < TimeSpan.FromMilliseconds(400));   // the dock click itself may have taken focus a moment ago
-        if (inFront) open.WindowState = WindowState.Minimized; else ShowOrFocus();
+        if (inFront) open.Tuck(); else ShowOrFocus();
     }
+    void Tuck() { var icon = App.DockIcon(); if (icon == null) WindowState = WindowState.Minimized; else Zoom.Minimize(new WindowInteropHelper(this).Handle, icon.Value); }
+    bool closing;
 
     public static void ShowOrFocus()
     {
-        if (open == null || !open.IsLoaded) { open = new ConfigWindow(); open.Deactivated += (s, e) => lostFocusAt = DateTime.Now; open.Show(); }
-        if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
-        open.Activate();
-        Native.SetForegroundWindow(new WindowInteropHelper(open).Handle);
+        if (open == null || !open.IsLoaded) { open = new ConfigWindow(); open.Deactivated += (s, e) => lostFocusAt = DateTime.Now; Zoom.Open(open, App.DockIcon()); return; }
+        IntPtr w = new WindowInteropHelper(open).Handle; Action front = () => { if (Native.IsIconic(w)) Native.Restore(w); open.Activate(); Native.SetForegroundWindow(w); }; var icon = App.DockIcon();
+        if (Native.IsIconic(w) && icon != null) Zoom.Restore(w, icon.Value, front); else front();
     }
     public static void OpenPage(string title) { ShowOrFocus(); open.Go(open.sections.FindIndex(x => x.Title == title)); }
 
@@ -57,20 +58,25 @@ class ConfigWindow : Window
         Action tint = () => { Skin.Refresh(); TitleBar(); };
         UserPreferenceChangedEventHandler mode = (s, e) => { if (e.Category == UserPreferenceCategory.General) Dispatcher.BeginInvoke(tint); };
         SystemEvents.UserPreferenceChanged += mode; Theme.Changed += tint;
-        SourceInitialized += (s, e) => TitleBar();
+        SourceInitialized += (s, e) =>
+        {
+            TitleBar(); HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook((IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) =>
+            { if (msg == 0x112 && ((int)wp & 0xFFF0) == 0xF020 && App.DockIcon() != null) { handled = true; Tuck(); } return IntPtr.Zero; });   // its minimize button: into the dock too
+        };
+        Closing += (s, e) => { if (!closing && IsLoaded && Zoom.Close(this, App.DockIcon(), () => { closing = true; Close(); })) e.Cancel = true; };
         Closed += (s, e) => { SystemEvents.UserPreferenceChanged -= mode; Theme.Changed -= tint; if (leave != null) leave(); leave = null; };
 
         Action<string, string, string, bool, string, Action<StackPanel>> add = (g, t, sub, screen, words, build) => sections.Add(new Section { Glyph = g, Title = t, Sub = sub, Screen = screen, Words = words, Build = build });
         add("\uE80F", "General", "", false, "startup battery charger standby idle on off guide data update version download new release", General);
-        add("\uE790", "Appearance", "Your colour and the notch's surface.", false, "theme surface glass acrylic white black graphite rose lavender peach sakura candy colour color accent wheel brightness", Appearance);
-        add("\uE8D6", "Music and lyrics", "What plays along on your desktop and in the notch.", false, "template orbit edge glow microdots vinyl half record cascade stage video youtube lyrics kinetic fisheye code messages constellation clock highlighter poster liked favourite songs spotify chrome helper extension layout", MusicPage);
+        add("\uE790", "Appearance", "Your colour and the notch's surface.", false, "theme surface glass acrylic white black graphite rose lavender peach sakura candy colour color accent wheel brightness dark light mode night sunset", Appearance);
+        add("\uE8D6", "Music and lyrics", "What plays along on your desktop and in the notch.", false, "template orbit edge glow microdots vinyl half record cascade stage video youtube lyrics kinetic fisheye code messages constellation clock highlighter poster liked favourite songs spotify chrome helper extension layout player source hidden never show", MusicPage);
         add("\uE8EA", "Phone sharing", "Send photos and files from your phone, or use it as a remote.", false, "iphone android wifi qr code remote trackpad effects rainbow aurora portal meteor volcano wave goal plane germu fetch dig balloons firewall", PhonePage);
-        add("\uE737", "Notch", "The island at the top of your screen.", true, "classic minimal style germu mascot size floating thin alerts volume notifications privacy camera microphone meeting calendar downloads headphones call game", Notch);
+        add("\uE737", "Notch", "The island at the top of your screen.", true, "breaks eyes rest stand virtual desktops shake files shelf private screen share sharing record hide typing language script progress classic minimal style germu mascot size floating thin alerts volume notifications privacy camera microphone meeting calendar downloads headphones call game", Notch);
         add("\uE71D", "Dock", "The app bar on the edge of your screen.", true, "taskbar glass zoom icon size position recent autohide start menu drawer search", Dock);
         add("\uE8A9", "Widgets", "Cards on your desktop, under your apps.", true, "widget system monitor calendar weather clock music quick actions notes battery custom html web world city cities prayer salat", WidgetsPage);
         add("\uE91B", "Wallpaper and clock", "What is behind your icons.", true, "wallpaper photo live video wikimedia ascii date time clock crystal flip analog stacked words ring neon month layout drag resize", Looks);
         add("\uE916", "Focus and health", "Timer, water, reminders and daily tasks.", true, "screen time apps used today pomodoro break water glasses reminder reminders daily task tasks routine repeat", Focus);
-        add("\uE765", "Shortcuts", "", true, "keys keyboard mouse hotkeys", Keys);
+        add("\uE765", "Shortcuts", "", true, "keys keyboard mouse hotkeys hot corners corner own record paste text snippet open app web alt drag move resize window", Keys);
         add("\uE946", "About", "", true, "version services remove undo", About);
 
         ThinBars(this);
@@ -199,7 +205,10 @@ class ConfigWindow : Window
         Set.Row(c, "Standby by itself", "The full-screen clock, once nobody has touched the PC for this long. Not over a video, a call or a full-screen app.", Set.Choice(new[] { "Off", "3 min", "5", "10", "20" }, Math.Max(0, Array.IndexOf(AutoStandby.Minutes, Settings.Num("standby.after", 0))), n => Settings.Set("standby.after", AutoStandby.Minutes[n])));
         p.Children.Add(Set.Head("Help and data")); c = Set.Card(p);
         Set.Row(c, "Guide", "Every feature, explained.", Set.Button("Open", () => Open(Path.Combine(Wallpaper.Root, "README.md"))));
-        Set.Row(c, "Check for updates", App.Name + " " + App.Version + ". See what changed, and get the newest version.", Set.Button("Check", UpdateWindow.Open, true));
+        var up = new Border(); var upRow = (DockPanel)Set.Row(c, "Check for updates", " ", up); var upSays = (TextBlock)((StackPanel)upRow.Children[1]).Children[1];
+        // "Latest", plain, when there is nothing newer; "Check" in your colour when there is
+        Action state = () => { bool more = !string.IsNullOrEmpty(Update.Newer), latest = Update.Newer == ""; up.Child = Set.Button(latest ? "Latest" : "Check", UpdateWindow.Open, more); ((Border)up.Child).Margin = new Thickness(0); upSays.Text = more ? Update.Newer + " is here. You have " + App.Version + "." : latest ? "You have the newest version, " + App.Version + "." : App.Name + " " + App.Version + ". See what changed, and get the newest version."; };
+        state(); if (Skin.Force == null) Update.Know().ContinueWith(x => state(), System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());
         Set.Row(c, "All changes", "Every version, by date.", Set.Button("Open", () => Open(Path.Combine(Wallpaper.Root, "CHANGELOG.md"))));
         Set.Row(c, "Your data", "Tasks, notes, reminders and settings, on this PC only.", Set.Button("Open folder", () => Open(Settings.DataDir)));
         p.Children.Add(Set.Head("Danger zone")); c = Set.Card(p);
@@ -244,6 +253,9 @@ class ConfigWindow : Window
         var area = new DockPanel { Margin = new Thickness(18) }; DockPanel.SetDock(wheel, System.Windows.Controls.Dock.Left); area.Children.Add(wheel); area.Children.Add(right); Set.Add(c, area);
         p.Children.Add(Set.Note("Move over the wheel to try a colour everywhere, click to keep it. It is used by the notch, dock, panels, desktop clock, music, lyrics, this window and Windows' accent colour."));
 
+        p.Children.Add(Set.Head("Dark and light")); c = Set.Card(p);
+        Set.Row(c, "Dark mode by itself", "From sunset to sunrise where your weather is, or from 7 PM to 7 AM. Change it by hand and it stays so until the next switch.", Set.Choice(new[] { "Off", "Sunset", "7 to 7" }, AutoDark.Mode, n => AutoDark.Mode = n));
+
         p.Children.Add(Set.Head("Notch surface"));
         c = Set.Card(p); double f = Settings.Num("notch.bright", 1); var fills = new List<Border>(); int cur = global::Notch.Surface();
         // a little screen with the notch as it will look
@@ -281,8 +293,8 @@ class ConfigWindow : Window
         });
         LayoutRow(Set.Card(p));
         p.Children.Add(Set.Head("Player")); var pl = Set.Card(p); var ids = new List<string> { "" }; ids.AddRange(Media.Players()); string chosen = Media.Follow;
-        Action<string> line = id => Set.Row(pl, id == "" ? "Whichever plays" : Media.Short(id), id == "" ? "Windows picks the one you used last." : "The notch stays with it while it is open." , id == chosen ? (UIElement)Set.T("Followed", 12.5, true, Skin.Pick) : Set.Button("Follow", () => { Media.Choose(id); Again(); }));
-        foreach (var id in ids) line(id);
+        Action<string> line = id => Set.Row(pl, id == "" ? "Whichever plays" : Sources.Name(id), id == "" ? "Windows picks the one you used last." : "The notch stays with it while it is open." , id == chosen ? (UIElement)Set.T("Followed", 12.5, true, Skin.Pick) : Set.Button("Follow", () => { Media.Choose(id); Again(); }));
+        foreach (var id in ids) line(id); Sources.Row(pl, Again);
         p.Children.Add(Set.Head("In the notch")); var c = Set.Card(p);
         Set.SwitchRow(c, "Synced lyrics", "The notch widens to each line. Lyrics come from lrclib.net, which gets the song's title and artist.", "music.lyrics", Settings.Lyrics);
         var sv = Set.Input("http://192.168.1.5:4533", Settings.Get("music.server", ""), 230); sv.Margin = new Thickness(0, 0, 8, 0); TextBlock told = null;
@@ -363,45 +375,65 @@ class ConfigWindow : Window
         var c = Set.Card(p);
         Set.Row(c, "Show it now", null, Set.Button("Open the notch", App.ShowNotch));
         Set.Row(c, "Size", null, Set.Choice(new[] { "Small", "Medium", "Large", "Extra large" }, Math.Max(0, Array.FindIndex(NotchSizes, x => Math.Abs(x - Settings.NotchSize) < .01)), n => Settings.Set("notch.size", NotchSizes[n])));
-        if (global::Notch.Style != "droplet") Set.SwitchRow(c, "Floating island", "A little below the top edge instead of hanging from it.", "notch.floating", Settings.NotchFloating);
-        if (!global::Notch.Mini) Set.SwitchRow(c, "Thin line until I hover it", null, "notch.minimal", Settings.NotchMinimal);
-        Set.SwitchRow(c, "Thin line over full-screen and maximized apps", null, "notch.thin", Settings.Bool("notch.thin", false));
-        Set.SwitchRow(c, "Hide in full screen", "It still comes when you rest the cursor at the top edge.", "notch.fshide", Settings.Bool("notch.fshide", true));
-        Set.SwitchRow(c, "Keep it hidden", "Rest the cursor at the top edge to see it. Also in its right-click menu.", "notch.hide", Settings.Bool("notch.hide", false));
+        bool thin = !global::Notch.Mini; int rest = Settings.Bool("notch.hide", false) ? 2 : thin && Settings.NotchMinimal ? 1 : 0, over = Settings.Bool("notch.fshide", true) ? 2 : Settings.Bool("notch.thin", false) ? 1 : 0;
+        Set.Row(c, "At rest", "Thin and hidden come back when the cursor rests at the top edge.", Set.Choice(thin ? new[] { "Shown", "Thin line", "Hidden" } : new[] { "Shown", "Hidden" }, thin ? rest : rest / 2, n => { if (!thin) n *= 2; Settings.Set("notch.hide", n == 2); if (thin) Settings.Set("notch.minimal", n == 1); }));
+        Set.Row(c, "Over full-screen apps", "The thin line is also there over maximized ones.", Set.Choice(new[] { "Shown", "Thin line", "Hidden" }, over, n => { Settings.Set("notch.thin", n == 1); Settings.Set("notch.fshide", n == 2); }));
         Set.SlideRow(c, "Opens after", "How long the cursor rests on the notch, or on the edge of a hidden dock.", "reveal.delay", Settings.RevealDelay, 0, 6, .5, x => x == 0 ? "At once" : x + " s", null);
+
+        bool bar = global::Notch.Style == "horizon"; p.Children.Add(Set.Head("What shows where")); c = Set.Card(p); var hint = Set.Hint(bar ? "Tap to show or hide. Point at one to see what it is." : "Tap to show or hide. Only Horizon's dock has room for these as well.");
+        Action<string, Func<Shown.Spot, bool>, Func<string, bool>, string> put = (lead, can, on, key) => Set.Chips(c, lead, hint, Shown.All.Where(can).Select(x => new Set.Chip { Glyph = x.Glyph, Name = x.Short ?? x.Name, Says = x.Name + (x.Says == null ? "" : ". " + x.Says), On = on(x.Id), Set = v => { Settings.Set(key + x.Id, v); App.PaintDock(); } }));
+        put("Notch", x => x.CanTop, Shown.Top, "top."); if (bar) put("Dock", x => x.CanBar, Shown.Bar, "bar."); c.Children.Add(hint);
 
         p.Children.Add(Set.Head("Germu")); c = Set.Card(p);
         var acts = new StackPanel { Margin = new Thickness(16, 0, 16, 10), Visibility = Visibility.Collapsed };
         Border more = null; more = Set.Button("Her looks", () => { bool on = acts.Visibility != Visibility.Visible; if (on && acts.Children.Count == 0) Looks_(acts); acts.Visibility = on ? Visibility.Visible : Visibility.Collapsed; });
         more.Visibility = Settings.MascotOn ? Visibility.Visible : Visibility.Collapsed;
         Set.Row(c, "Show Germu", "She blinks, follows your cursor, sleeps late at night and shows a green bolt while charging.", Set.Side(more, Set.Switch(Settings.MascotOn, on => { Settings.Set("mascot.on", on); more.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (!on) acts.Visibility = Visibility.Collapsed; })));
-        c.Children.Add(acts); if (!global::Notch.Mini) Set.SwitchRow(c, "Colour dot next to her", null, "notch.logo", Settings.LogoOn);
+        c.Children.Add(acts);
 
-        p.Children.Add(Set.Head("Alerts")); c = Set.Card(p);
-        Set.SwitchRow(c, "Volume, brightness, battery and microphone", "In place of Windows' own volume pop-up.", "notch.osd", Settings.Osd);
-        Set.SwitchRow(c, "Windows notifications", "Turns on Do not disturb while it is on, so nothing pops up twice. Everything still waits in the notification centre (Win+N).", "notch.notify", Settings.NotifyOn);
-        double[] stays = { .6, 1, 2 }; Set.Row(c, "Notifications stay", null, Set.Choice(new[] { "Short", "Normal", "Long" }, Math.Max(0, Array.IndexOf(stays, Settings.Num("note.stay", 1))), n => Settings.Set("note.stay", stays[n])));
-        Set.SwitchRow(c, "Copy codes from messages", "A one-time code in a notification gets a Copy button.", "notch.codes", Settings.Bool("notch.codes", true));
-        Set.SwitchRow(c, "Meetings", "A countdown from 30 minutes before, and a card one minute before.", "meet.on", Settings.Bool("meet.on", true));
-        Set.SwitchRow(c, "Downloads", "How much has arrived, and a card when it is done.", "downloads.on", Settings.Bool("downloads.on", true));
-        Set.SwitchRow(c, "Bluetooth headphones", "Their battery next to yours, and a card when they connect or run low.", "earbuds.on", Settings.Bool("earbuds.on", true));
-        Set.SwitchRow(c, "Camera and microphone in use", "A green dot for the camera, an orange one for the microphone.", "privacy.dot", Settings.Bool("privacy.dot", true));
+        p.Children.Add(Set.Head("Extras")); c = Set.Card(p); hint = Set.Hint("Tap to switch one on or off."); var chips = new List<Set.Chip> {
+            Set.Tap("\uE9E9", "Arrange", "Drag a window up to the notch and it opens into layouts. Windows' own bar in that spot is off meanwhile.", "arrange.on", Settings.Bool("arrange.on", true)),
+            Set.Tap("\uE7C4", "Switcher", "Alt+Tab shows live pictures of your windows under the notch, in place of Windows' own.", "switch.on", Settings.Bool("switch.on", true)),
+            Set.Tap("\uE753", "Sky", "Rain, snow, clouds, sun or stars move behind the closed notch, as it is outside. Rests on battery and in games.", "sky.on", Settings.Bool("sky.on", true)),
+            Set.Tap("\uE708", "Recap", "Once in the evening: your day's apps, songs, tasks and water on one card. On Sunday your week.", "recap.on", Settings.Bool("recap.on", true)),
+            Set.Tap("\uED1A", "Private", "The notch, dock and their panels are left out of screen shares, screenshots and recordings. You still see them.", "share.hide", Settings.Bool("share.hide", false)),
+            Set.Tap("\uE7B8", "Shake", "While you drag files, shake them from side to side and the shelf opens under the cursor.", "shelf.shake", Settings.Bool("shelf.shake", false)) };
+        if (!global::Notch.Mini && Settings.MascotOn) chips.Add(Set.Tap("\uE91F", "Dot", "A dot in your colour next to Germu.", "notch.logo", Settings.LogoOn));
+        if (global::Notch.Style != "droplet") chips.Add(Set.Tap("\uE737", "Floating", "The notch hangs a little below the top edge, as an island.", "notch.floating", Settings.NotchFloating));
+        Set.Chips(c, null, hint, chips); c.Children.Add(hint);
+
+        p.Children.Add(Set.Head("Alerts")); c = Set.Card(p); var tell = Set.Hint("Tap to switch one on or off. Point at one to see what it does."); chips = new List<Set.Chip> {
+            Set.Tap("\uE767", "Volume", "Volume, brightness, battery and microphone, in place of Windows' own volume pop-up.", "notch.osd", Settings.Osd),
+            Set.Tap("\uEA8F", "Messages", "Windows notifications. Do not disturb is on meanwhile, so nothing pops up twice; everything still waits in the notification centre (Win+N).", "notch.notify", Settings.NotifyOn),
+            Set.Tap("\uE8C8", "Codes", "A one-time code in a notification gets a Copy button.", "notch.codes", Settings.Bool("notch.codes", true)),
+            Set.Tap("\uE787", "Meetings", "A countdown from 30 minutes before, and a card one minute before.", "meet.on", Settings.Bool("meet.on", true)),
+            Set.Tap("\uE7B3", "Breaks", "After 20 minutes at the PC a look into the distance for 20 seconds, after an hour a moment on your feet. Never in full screen, games, calls, meetings, recordings or a focus round.", "breaks.on", Settings.Bool("breaks.on", false)),
+            Set.Tap("\uE706", "Air", "Air quality and UV in the forecast, and a card in the morning when either is bad.", "air.on", Settings.Bool("air.on", true)),
+            Set.Tap("\uE896", "Downloads", "How much has arrived, and a card when it is done.", "downloads.on", Settings.Bool("downloads.on", true)),
+            Set.Tap("\uE7F6", "Earbuds", "The battery of Bluetooth headphones next to yours, and a card when they connect.", "earbuds.on", Settings.Bool("earbuds.on", true)),
+            new Set.Chip { Glyph = "\uE88E", Name = "Devices", Says = "Caps Lock and Num Lock, typing language, energy saver, a low battery in your mouse, keyboard, controller or headphones, and a card with Open and Eject when you plug in a drive.", On = Settings.Bool("keys.on", true) || Settings.Bool("usb.on", true) || Settings.Bool("saver.on", true) || Settings.Bool("lang.on", true) || Settings.Bool("gear.on", true), Set = v => { foreach (var k in new[] { "keys.on", "usb.on", "saver.on", "lang.on", "gear.on" }) Settings.Set(k, v); } },
+            Set.Tap("\uE7C4", "Desktops", "When you switch to another virtual desktop, they slide past in the notch.", "desktops.on", Settings.Bool("desktops.on", true)),
+            Set.Tap("\uE756", "Scripts", "A script can show how far it is: GermuNotch.exe --show \"Backup\" --progress 60. Say --done instead when it has finished.", "show.on", Settings.Bool("show.on", true)),
+            Set.Tap("\uE722", "Privacy", "A green dot while an app uses the camera, an orange one for the microphone.", "privacy.dot", Settings.Bool("privacy.dot", true)) };
         if (global::Notch.Mini)
         {
-            Set.SwitchRow(c, "Call timer and mute", "While an app uses your microphone.", "call.on", Settings.Bool("call.on", true));
-            Set.SwitchRow(c, "Game strip", "Processor, graphics, memory and time in a full-screen game.", "game.strip", Settings.Bool("game.strip", true));
-            Border fps = null; TextBlock state = null; Action tell = () => state.Text = !Fps.On ? "Off. When you turn it on, Windows asks you to confirm once: only administrators and the group Performance Log Users may read it."
-                : Fps.Ready ? "On, for DirectX games." : Fps.Granted ? "Allowed. Sign out of Windows and in again once, and it shows." : "Not allowed yet. Turn it off and on to be asked again.";
-            fps = Set.Switch(Fps.On, on => { Fps.Switch(on); tell(); var later = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) }; later.Tick += (s, e) => { later.Stop(); tell(); }; later.Start(); });
-            var fr = (DockPanel)Set.Row(c, "Frame rate in games", " ", fps); state = (TextBlock)((StackPanel)fr.Children[1]).Children[1]; tell();
+            chips.Add(Set.Tap("\uE717", "Calls", "Call time and a mute button while an app uses your microphone.", "call.on", Settings.Bool("call.on", true)));
+            chips.Add(Set.Tap("\uE7FC", "Games", "Processor, graphics, memory and time in a full-screen game.", "game.strip", Settings.Bool("game.strip", true)));
+            Func<string> state = () => "Frame rate in games. " + (!Fps.On ? "Off. When you turn it on, Windows asks you to confirm once: only administrators and the group Performance Log Users may read it."
+                : Fps.Ready ? "On, for DirectX games." : Fps.Granted ? "Allowed. Sign out of Windows and in again once, and it shows." : "Not allowed yet. Turn it off and on to be asked again.");
+            chips.Add(new Set.Chip { Glyph = "\uE9D9", Name = "FPS", Now = state, On = Fps.On, Set = Fps.Switch });
         }
-        c = Set.Card(p); var ics = Set.Input("https://\u2026 .ics", Settings.Get("meet.ics", ""), 250); Border save = null; TextBlock done = null;
+        if (ClaudeCode.Installed || ClaudeCode.On) chips.Add(new Set.Chip { Glyph = "\uE943", Name = "Claude", Says = "Shows when Claude Code is working, is done or needs an answer. This adds a few lines (hooks) to your Claude settings file, and takes them out again when off. It works in sessions you start from then on.", On = ClaudeCode.On,
+            Set = v => { if (!ClaudeCode.Switch(v)) MessageBox.Show("Claude Code's settings file could not be changed, so nothing was. The log says why.", App.Name); } });
+        Set.Chips(c, null, tell, chips); c.Children.Add(tell);
+        double[] stays = { .6, 1, 2 }; Set.Row(c, "Messages stay", null, Set.Choice(new[] { "Short", "Normal", "Long" }, Math.Max(0, Array.IndexOf(stays, Settings.Num("note.stay", 1))), n => Settings.Set("note.stay", stays[n])));
+        var ics = Set.Input("https://\u2026 .ics", Settings.Get("meet.ics", ""), 250); Border save = null; TextBlock done = null;
         save = Set.Button("Save", () =>
         {
             string v = Set.Box(ics).Text.Trim(); if (v.Length > 0 && !v.StartsWith("https://") && !v.StartsWith("webcal://")) { done.Text = "That is not a calendar address"; return; }   // only real web addresses
             Settings.Set("meet.ics", v); Meetings.Reset(); done.Text = "Saved";
         }); done = (TextBlock)save.Child; ics.Margin = new Thickness(0, 0, 8, 0); Set.Box(ics).TextChanged += (s, e) => done.Text = "Save";
-        Set.Row(c, "Online calendar", "Google or Outlook: paste the calendar's secret address (.ics). It stays on this PC.", Set.Side(ics, save)); save.Margin = new Thickness(0); ics.Margin = new Thickness(0, 0, 8, 0);
+        Set.Row(c, "Online calendar", "For meetings: the secret address (.ics) from Google or Outlook. It stays on this PC.", Set.Side(ics, save)); save.Margin = new Thickness(0); ics.Margin = new Thickness(0, 0, 8, 0);
     }
     static readonly double[] NotchSizes = { .85, 1, 1.15, 1.3 };
     static void Looks_(StackPanel to)
@@ -436,10 +468,14 @@ class ConfigWindow : Window
         // the dock
         var icons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, hz ? 3 : 8) }; uint[] cols = { 0xFF4CC9FF, 0xFFFFB02E, 0xFFFF5C9A, 0xFF7BE39A, 0xFFB98CFF };
         for (int i = 0; i < 5; i++) { double s = n == 4 ? new double[] { 10, 13, 18, 13, 10 }[i] : 10; icons.Children.Add(new Border { Width = s, Height = s, CornerRadius = new CornerRadius(s * .28), Background = UI.B(cols[i]), Margin = new Thickness(2.5, 0, 2.5, n == 3 && i == 2 ? 8 : 0), VerticalAlignment = VerticalAlignment.Bottom }); }
-        var bar = new Border { Height = hz ? 16 : 18, Width = hz ? double.NaN : n == 4 ? 102 : 88, Background = hz ? glass : n == 0 ? UI.B(0xB0F4F4F8) : black, CornerRadius = new CornerRadius(hz ? 0 : n == 3 ? 9 : 6), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, hz ? 0 : 4) };
-        if (hz) bar.HorizontalAlignment = HorizontalAlignment.Stretch; else bar.HorizontalAlignment = HorizontalAlignment.Center; if (n == 5) { bar.BorderBrush = UI.Accent; bar.BorderThickness = new Thickness(0, 0, 0, 1.6); }
+        var bar = new Border { Height = hz ? 16 : 18, Width = hz ? double.NaN : n == 4 ? 102 : 88, Background = hz ? glass : n == 0 ? UI.B(0xB0F4F4F8) : black, CornerRadius = n == 4 ? new CornerRadius(7, 7, 0, 0) : new CornerRadius(hz ? 0 : n == 5 ? 3 : 6), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, hz || n == 4 ? 0 : 4) }; if (n == 4) bar.Height = 22;
+        if (hz) bar.HorizontalAlignment = HorizontalAlignment.Stretch; else bar.HorizontalAlignment = HorizontalAlignment.Center; if (n == 5) { bar.BorderBrush = UI.Accent; bar.BorderThickness = new Thickness(1.2); }
         if (n == 1) { bar.Height = 4; bar.Width = 46; bar.CornerRadius = new CornerRadius(2); bar.Background = UI.B(0xE0FFFFFF); return Set.Screen(notch, bar); }
-        if (n == 3) return Set.Screen(notch, new Ellipse { Width = 30, Height = 26, Fill = black, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 5) }, bar, icons);
+        if (n == 3)
+        {
+            var drops = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 4) }; for (int i = 0; i < 5; i++) drops.Children.Add(new Ellipse { Width = 18, Height = 18, Fill = black, Margin = new Thickness(-1.5, 0, -1.5, 0) });
+            return Set.Screen(notch, new Ellipse { Width = 30, Height = 26, Fill = black, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 5) }, drops, icons);
+        }
         return Set.Screen(notch, bar, icons);
     }
 
@@ -449,7 +485,10 @@ class ConfigWindow : Window
         var c = Set.Card(p);
         Set.Row(c, "Show the dock", "Takes the place of the Windows taskbar.", Set.Switch(App.DockOn, App.SetDock));
         Set.Row(c, "Position", null, Set.Choice(new[] { "Bottom", "Left", "Right" }, Settings.DockSide, v => { Settings.Set("dock.side", v); after(); }));
+        Set.Row(c, "Sound on the icons", "Small bars on an app that is playing. Scroll on its icon for its volume, middle click to mute it.", Set.Switch(Settings.Bool("dock.sound", true), v => { Settings.Set("dock.sound", v); after(); }));
+        Set.Row(c, "Unread numbers on the icons", "How many new notifications an app has sent. The number goes when you look at the app.", Set.Switch(Settings.Bool("dock.badges", true), v => { Settings.Set("dock.badges", v); after(); }));
         Set.Row(c, "Hide it over full-screen and maximized apps", null, Set.Switch(Settings.DockAutoHide, v => { Settings.Set("dock.autohide", v); after(); }));
+        if (global::Notch.Style == "horizon") Set.Row(c, "What shows in the bar", "Battery, Wi-Fi, volume, time, weather and more, here or in the notch.", Set.Button("Choose", () => OpenPage("Notch")));
         p.Children.Add(Set.Head("Look")); p.Children.Add(Set.Note("The dock follows the notch style: " + global::Notch.StyleNames[Array.IndexOf(global::Notch.Styles, global::Notch.Style)] + ".")); c = Set.Card(p);
         if (!global::Notch.Mini) Set.SwitchRow(c, "Liquid glass", "The glass swells and lights up under your cursor, and the icons ride the wave.", "dock.glass", Settings.Bool("dock.glass", true));
         Set.SlideRow(c, "Icon size", null, "dock.icon", Settings.DockIcon, 24, 44, 1, x => x.ToString("0"), after);
@@ -459,6 +498,13 @@ class ConfigWindow : Window
         Set.Row(c, "Icons in the drawer", null, Set.Choice(new[] { "Small", "Medium", "Large" }, (int)Settings.Num("start.size", 1), n => Settings.Set("start.size", n)));
         Set.Row(c, "Search button", "A big search bar in the middle of the screen. Also with Ctrl+Alt+F.", Set.Switch(Settings.Bool("dock.search", true), v => { Settings.Set("dock.search", v); after(); }));
         p.Children.Add(Set.Head("Apps")); c = Set.Card(p);
+        Set.Row(c, "Recycle Bin", "Drop files on it to throw them away. Emptying it always asks first.", Set.Switch(Settings.Bool("dock.bin", true), v => { Settings.Set("dock.bin", v); after(); }));
+        Set.Row(c, "Folders", "Click one and its newest files come out of the icon, ready to open or drag into any app.", Set.Button("Add a folder", () =>
+        {
+            using (var d = new System.Windows.Forms.FolderBrowserDialog { Description = "Which folder goes in the dock?", ShowNewFolderButton = false }) if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) { DockBar.SetFolders(DockBar.Folders().Concat(new[] { d.SelectedPath })); Again(); }
+        }));
+        foreach (var f in DockBar.Folders()) { var one = f; Set.Row(c, ShellIcon.Name(f), f.Replace(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "~"), Set.Button("Remove", () => { DockBar.SetFolders(DockBar.Folders().Where(x => x != one)); Again(); })); }
+        foreach (var a in DockBar.Removed()) { var one = a; Set.Row(c, DockBar.NameOf(a), "Removed from the dock.", Set.Button("Put back", () => { DockBar.PutBack(one); Again(); })); }
         Set.SlideRow(c, "Recent apps", "The first half shows what you pin with Windows' Pin to taskbar. Open apps are always in the second half.", "dock.recent", Settings.DockRecent, 0, 10, 1, x => x.ToString("0"), after);
     }
 
@@ -602,10 +648,13 @@ class ConfigWindow : Window
 
     void Keys(StackPanel p)
     {
-        var c = Set.Card(p); Set.SwitchRow(c, "Keyboard shortcuts", "Alt+Space, Ctrl+Alt+F and Ctrl+Alt+Shift+M.", "hotkeys", Settings.Hotkeys);
-        c = Set.Card(p);
+        var c = Set.Card(p); Set.SwitchRow(c, "Keyboard shortcuts", "Alt+Space, Ctrl+Alt+F, Ctrl+Alt+Shift+M and your own.", "hotkeys", Settings.Hotkeys);
+        Set.SwitchRow(c, "Move windows with Alt", "Hold Alt and drag anywhere in a window, or with the right button to resize it. Apps then get no Alt+click.", "altdrag.on", Settings.Bool("altdrag.on", false));
+        MyKeys.Card(p, Pick, Again);
+        p.Children.Add(Set.Head("Hot corners")); c = Set.Card(p); Set.Row(c, "Rest the cursor in a corner of the screen", "Click a corner to choose what it does. Not in games or full screen.", null); c.Children.Add(Corners.Picture());
+        p.Children.Add(Set.Head("Keys and mouse")); c = Set.Card(p);
         string[,] rows = {
-            { "Alt+Space", "Open or close Control Center" }, { "Ctrl+Alt+F", "Search" }, { "Ctrl+Alt+Shift+M", "Turn the microphone off or on" }, { "Volume keys", "Change the volume, shown in the notch" },
+            { "Alt+Space", "Open or close Control Center" }, { "Ctrl+Alt+F", "Search, or say what to do" }, { "Alt+Tab", "Switch windows, with live pictures" }, { "Ctrl+Alt+Shift+M", "Turn the microphone off or on" }, { "Volume keys", "Change the volume, shown in the notch" },
             { "Esc", "Close any panel or menu" }, { "Rest on the notch", "Open it" }, { "Rest on the dock's edge", "Bring back the hidden dock" },
             { "Right-click a dock app", "New window, file location, close" }, { "Right-click the Start tile", "Task Manager, Settings, Run, power" }, { "Ctrl+Shift+Esc", "Task Manager (Windows)" },
         };
@@ -619,7 +668,7 @@ class ConfigWindow : Window
         var t = new StackPanel { Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }; t.Children.Add(Set.T(App.FullName + " " + App.Version, 20, true, null));
         t.Children.Add(Set.T("Built " + File.GetLastWriteTime(Process.GetCurrentProcess().MainModule.FileName).ToString("d MMMM yyyy, HH:mm"), 12.5, false, Skin.Soft)); t.Children.Add(Set.T("Free notch, dock and desktop for Windows 11", 12.5, false, Skin.Soft)); row.Children.Add(t); c.Children.Add(row);
         c = Set.Card(p);
-        Set.Row(c, "Online services", "Bing (photos), Wikimedia Commons (videos), Open-Meteo (weather), ipwho.is (your city, only if Windows location is off), mymemory.translated.net (translation, only when you press a language), the European Central Bank (exchange rates, only when you convert money), lrclib.net (lyrics, only if on). No accounts, no ads, no tracking.", null);
+        Set.Row(c, "Online services", "Bing (photos), Wikimedia Commons (videos), Open-Meteo (weather, air quality), dictionaryapi.dev (a word, only when you look one up), ipwho.is (your city, only if Windows location is off), mymemory.translated.net (translation, only when you press a language), the European Central Bank (exchange rates, only when you convert money), GitHub (new versions), lrclib.net (lyrics, only if on). No accounts, no ads, no tracking.", null);
         Set.Row(c, "Licence", "Free software under the GNU General Public License, version 3. It comes without a warranty.", Set.Button("Open", () => Open(Path.Combine(Wallpaper.Root, "LICENSE"))));
         Set.Row(c, "App folder", "To remove everything, use the Danger zone on the General page.", Set.Button("Open", () => Open(Wallpaper.Root)));
     }
