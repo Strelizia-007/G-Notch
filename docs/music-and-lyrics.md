@@ -19,6 +19,20 @@
 
 Half record, Cascade and Stage show the words themselves, so the lyric style below steps aside.
 
+## Change Stage from the desktop
+
+**Right-click a piece** on the desktop for its styles, **Hide** and **Reset**. Drag it to move it, Ctrl + scroll to resize it.
+
+| Piece | Styles |
+|---|---|
+| Date and time | Metal, Outline, Neon, Stacked, Thin, Big day |
+| Lyrics | Whole line, Barrel, Echo, Boxed word |
+| Recent songs | Tilted glass, Flat glass, No card |
+| Covers | Row, Fanned out, Round |
+| Player | Glass, Song's colour, No bar |
+
+**Right-click an empty spot** to bring back a hidden piece, add a widget (your own web page or HTML file too), or open Windows' menu. Desktop icons keep their own menu.
+
 ## Stage and videos
 
 With **Stage** on, go to your desktop while something plays:

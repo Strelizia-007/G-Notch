@@ -154,7 +154,7 @@ function buildTemplate() {
 let zonesDue = 0;
 function placeStage() {
   const at = layout && layout.stage; if (!at) return;
-  for (const e of box.querySelectorAll('.pl')) { const q = at[e.dataset.p]; e.style.left = q.x * 100 + 'vw'; e.style.top = q.y * 100 + 'vh'; e.style.transform = 'scale(' + q.s + ')'; }
+  for (const e of box.querySelectorAll('.pl')) { const q = at[e.dataset.p]; e.style.left = q.x * 100 + 'vw'; e.style.top = q.y * 100 + 'vh'; e.style.transform = 'scale(' + q.s + ')'; const l = (layout.looks || {})[e.dataset.p] || ''; if (e.dataset.look !== l) { e.dataset.look = l; e.style.display = l === 'off' ? 'none' : ''; clockText = ''; if (e.dataset.p === 'words') { own.line = -2; e.textContent = ''; e.drum = null; e.className = 'pl say'; } } }
   clearTimeout(zonesDue); if (!layout.editing) zonesDue = setTimeout(zones, 60);
 }
 function setVars(o) { for (const k in o) document.documentElement.style.setProperty(k, o[k]); }
@@ -514,18 +514,33 @@ function rimFrame(t, b) {
 }
 function stageFrame(b, p) {
   const now = new Date(), t = hm(now);
-  if (t !== clockText || !box.querySelector('.sck b').textContent) { clockText = t; box.querySelector('.sck b').textContent = t; box.querySelector('.sck span').textContent = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); }
+  if (t !== clockText || !box.querySelector('.sck b').textContent) { clockText = t; const sck = box.querySelector('.sck'), look = sck.dataset.look, day = sck.querySelector('span'); sck.querySelector('b').textContent = look === 'stack' ? t.replace(':', '\n') : t;
+    day.textContent = now.toLocaleDateString(undefined, look === 'day' ? { weekday: 'long' } : { weekday: 'long', day: 'numeric', month: 'long' }); if (look === 'day') day.append(el('i', '', now.toLocaleDateString(undefined, { day: 'numeric', month: 'long' }))); }
   const want = music.playing ? 'pause' : 'play', btn = box.querySelector('[data-z=play] path'); if (btn.getAttribute('d') !== ICON[want]) btn.setAttribute('d', ICON[want]);
   rimFrame(performance.now(), b);
   box.querySelector('.bar em').style.width = (music.dur > 0 ? Math.min(100, p / music.dur * 100) : 0).toFixed(1) + '%';
   const say = box.querySelector('.say'), sung = (music.lines || []).length > 0, i = sung ? lineIndex(p) : -1;
+  const one = say.dataset.look === 'roll' || say.dataset.look === 'echo';   // these show one word at a time
   if (i !== own.line) {
-    own.line = i; own.cur = -1; say.textContent = ''; own.ts = [];
-    if (i >= 0) { const tm = timing(i); own.ts = tm.ts; say.append(...tm.ws.map(w => el('span', '', w))); }
+    own.line = i; own.cur = -1; own.ts = []; own.ws = []; if (!one) say.textContent = '';
+    if (i >= 0) { const tm = timing(i); own.ts = tm.ts; own.ws = tm.ws; if (!one) say.append(...tm.ws.map(w => el('span', '', w))); }
   }
   let cur = -1; for (let j = 0; j < own.ts.length && own.ts[j] <= p; j++) cur = j;
   if (cur === own.cur) return;
-  own.cur = cur; [...say.children].forEach((e, j) => { e.className = j === cur ? 'on now' : j < cur ? 'on' : ''; });
+  own.cur = cur;
+  if (say.dataset.look === 'roll') { rollTo(say, own.line, own.ws, own.ts, cur); return; }
+  if (one) { say.textContent = ''; if (cur >= 0) { const w = el('b', '', own.ws[cur]); w.dataset.w = own.ws[cur]; say.append(w); } return; }
+  [...say.children].forEach((e, j) => { e.className = j === cur ? 'on now' : j < cur ? 'on' : ''; });
+}
+// The drum of the Barrel style: the word sung now in front, two before it and two after it on the round. A new line rolls on from the last.
+function rollTo(host, line, ws, ts, cur) {
+  let d = host.drum; if (!d || d.at.parentNode !== host) { host.textContent = ''; d = host.drum = { at: el('div', 'drum'), line: -9, base: 0, n: 0, on: new Map() }; host.append(d.at); }
+  if (d.line !== line) { for (const [id, e] of d.on) if (id >= d.base + d.n) { e.remove(); d.on.delete(id); } d.base += d.n; d.n = ws.length; d.line = line; }
+  if (cur < 0) return;
+  const mid = d.base + cur; d.at.classList.toggle('fast', cur > 0 && ts[cur] - ts[cur - 1] < .24);
+  for (let j = Math.max(0, cur - 2); j <= Math.min(ws.length - 1, cur + 2); j++) if (!d.on.has(d.base + j)) { const e = el('b', '', ws[j]); e.style.setProperty('--fit', Math.min(1, 11 / ws[j].length)); e.style.setProperty('--k', Math.min(3, j - cur + 1)); d.at.append(e); d.on.set(d.base + j, e); }
+  void d.at.offsetWidth;
+  for (const [id, e] of d.on) { const k = id - mid; e.style.setProperty('--k', Math.max(-3, Math.min(3, k))); e.classList.toggle('now', k === 0); if (k < -3) { e.remove(); d.on.delete(id); } }
 }
 // ---------- word-by-word lyrics ----------
 // LRC gives line times only: each word gets a share of the line's time by its length (85% of the gap, so the line finishes before the next).
@@ -571,7 +586,7 @@ function buildLine(i) {
     for (let k = i + 1; k < Math.min(L.length, i + 4); k++) h += safe(L[k][1]) + ' ';
     lyr.innerHTML = '<div class="pg">' + h + '</div>';
   } else if (sty === 'poster') lyr.innerHTML = '<div class="big"></div><div class="small">' + words.map(span).join(' ') + '</div>';
-  else lyr.innerHTML = words.map(span).join(' ');
+  else if (sty !== 'roll') lyr.innerHTML = words.map(span).join(' ');
 }
 
 function lyricFrame() {
@@ -592,6 +607,7 @@ function lyricFrame() {
   }
   if (cur === lastCur) return;
   lastCur = cur;
+  if (sty === 'roll') { rollTo(lyr, i, words, times, cur); return; }
   for (const el of lyr.querySelectorAll('[data-j]')) {
     const j = +el.dataset.j;
     el.classList.toggle('on', j <= cur); el.classList.toggle('cur', j === cur);

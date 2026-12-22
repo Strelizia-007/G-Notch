@@ -264,7 +264,7 @@ class ConfigWindow : Window
     }
 
     static readonly string[] TplNames = { "Off", "Orbit", "Edge glow", "Microdots", "Vinyl", "Half record", "Cascade", "Stage" };
-    static readonly string[] StyleNames = { "Off", "Kinetic", "Fisheye", "Code", "Messages", "Constellation", "Clock line", "Highlighter", "Poster" };
+    static readonly string[] StyleNames = { "Off", "Kinetic", "Fisheye", "Code", "Messages", "Constellation", "Clock line", "Highlighter", "Poster", "Barrel" };
     void MusicPage(StackPanel p)
     {
         p.Children.Add(Set.Head("On the desktop"));

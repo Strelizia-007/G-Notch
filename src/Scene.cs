@@ -22,7 +22,7 @@ static class Scene
     // Half record, Cascade and Stage are whole scenes that show the sung words themselves, so the lyric style steps aside
     public static bool OwnWords { get { string t = Settings.Get("music.tpl", "off"); return t == "half" || t == "cascade" || t == "stage"; } }
     public static readonly string[] Clocks = { "glass", "flip", "analog", "stack", "words", "ring", "neon", "month" };
-    public static readonly string[] Styles = { "off", "kinetic", "fisheye", "code", "chat", "stars", "clock", "page", "poster" };
+    public static readonly string[] Styles = { "off", "kinetic", "fisheye", "code", "chat", "stars", "clock", "page", "poster", "roll" };
     static string lastScene = "", lastMusic = "", artFile = "";
     static int artHash;
     static string artDots = "", artColor = "";

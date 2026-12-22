@@ -69,7 +69,7 @@ static class DeskLayout
     // Is the piece turned on at all (the layout editor shows it even before a song plays)?
     public static bool Used(string p)
     {
-        if (OnStage.ContainsKey(p)) return Stage.On;
+        if (OnStage.ContainsKey(p)) return Stage.On && !StageMenu.Hidden(p);
         if (p == "clock") return !Stage.Shown;   // Stage brings its own
         if (p == "music") return Settings.Get("music.tpl", "off") != "off" && !Stage.On;   // Stage fills the screen: nothing to place
         string sty = Settings.Get("music.style", "off");
@@ -129,6 +129,7 @@ static class DeskLayout
     }
     static double Live(string p, int i, double saved) { double[] v; lock (moving) return moving.TryGetValue(Key(p), out v) ? v[i] : saved; }
 
+    public static void Reset(string p) { Set(p, DefaultX(p), DefaultY(p), 1); }
     public static void Reset() { foreach (var p in Pieces) if (Used(p)) Set(p, DefaultX(p), DefaultY(p), 1); }
 
     static string Js()
@@ -136,7 +137,7 @@ static class DeskLayout
         var c = CultureInfo.InvariantCulture; string h = Held;
         var scr = System.Windows.Forms.Screen.PrimaryScreen.Bounds; var b = h == null ? new Rect() : Box(h, scr.Width, scr.Height);
         Func<string, string> js = p => string.Format(c, "{{ x: {0}, y: {1}, s: {2} }}", X(p), Y(p), S(p));
-        return "{ music: " + js("music") + ", lyric: " + js("lyric") + ", clock: " + js("clock") + ", stage: { " + string.Join(", ", OnStage.Keys.Select(q => q.Substring(3) + ": " + js(q))) + " }, editing: " + (LayoutEditor.IsOpen || Moving ? "true" : "false")
+        return "{ music: " + js("music") + ", lyric: " + js("lyric") + ", clock: " + js("clock") + ", stage: { " + string.Join(", ", OnStage.Keys.Select(q => q.Substring(3) + ": " + js(q))) + " }, looks: " + StageMenu.Js() + ", editing: " + (LayoutEditor.IsOpen || Moving ? "true" : "false")
             + (h == null ? "" : string.Format(c, ", held: [{0:0.####}, {1:0.####}, {2:0.####}, {3:0.####}]", b.X / scr.Width, b.Y / scr.Height, b.Width / scr.Width, b.Height / scr.Height)) + " }";
     }
 
@@ -168,9 +169,9 @@ static class ClockDrag
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
 
-    const int WH_MOUSE_LL = 14, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_MOUSEWHEEL = 0x20A;
+    const int WH_MOUSE_LL = 14, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_MOUSEWHEEL = 0x20A, WM_RBUTTONDOWN = 0x204, WM_RBUTTONUP = 0x205;
     static readonly Proc proc = Hook;   // kept alive: the hook calls it for as long as Germu runs
-    static bool down, live; static POINT start; static string piece, button; static double x0, y0;
+    static bool rightHeld; static bool down, live; static POINT start; static string piece, button; static double x0, y0;
 
     public static void Start()
     {
@@ -198,6 +199,8 @@ static class ClockDrag
             var m = (MSLL)Marshal.PtrToStructure(l, typeof(MSLL));
             var p = m.pt;
             var b = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+            if (msg == WM_RBUTTONDOWN && !down && m.extra != (IntPtr)(long)StageMenu.Ours.ToUInt64() && Stage.Shown && !LayoutEditor.IsOpen && DesktopUnder(p)) { rightHeld = true; return (IntPtr)1; }
+            if (msg == WM_RBUTTONUP && rightHeld) { rightHeld = false; int rx = p.X, ry = p.Y; App.UI.BeginInvoke(new Action(() => StageMenu.Clicked(rx, ry))); return (IntPtr)1; }
             if (msg == WM_LBUTTONDOWN && !LayoutEditor.IsOpen)
             {
                 button = Stage.Hit((double)p.X / b.Width, (double)p.Y / b.Height); if (button != null && !DesktopUnder(p)) button = null;

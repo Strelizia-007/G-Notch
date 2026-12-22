@@ -17,6 +17,8 @@ All changes to G-Notch, newest first, grouped by date.
 - **Tools:** convert units and money, like `5 km in miles` or `100 usd in inr`.
 - **Shelf:** right-click a file to zip it, make a picture or video smaller, or change a picture to PNG or JPG. The original stays.
 - **Control Center:** battery of Bluetooth mice, keyboards and headphones and of Xbox controllers, with a warning at 15%.
+- **Stage:** right-click the clock, lyrics, songs, covers or player to change its style, hide it or reset it. Right-click an empty spot to add a widget. Six clock styles and four lyric styles.
+- **Lyrics:** Barrel, one word at a time on a turning drum. Also a lyric style on Stage.
 - **Music:** choose the player the notch follows.
 
 #### Changed
