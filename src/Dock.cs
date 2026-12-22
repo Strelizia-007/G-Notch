@@ -18,14 +18,14 @@ using System.Windows.Threading;
 
 // Mac-style dock: Start, your taskbar pins, then other open apps. Icons magnify under the mouse.
 // While it runs, the Windows taskbar is set to auto-hide (restored on exit) and the dock reserves its strip.
-class DockBar : Window
+partial class DockBar : Window
 {
     // Sizes come from Settings (default 30-unit icons, a little larger than the Windows taskbar's 24); the dock is rebuilt when they change.
     static double IconSize, Slot, MaxScale, Reach, Base, MaxIcon;
     double mouseX = double.NaN;
     DateTime lastFrame;
     bool animating;
-    class Item { public string Name, Lnk, Exe; public bool Pinned; public Grid View; public Image Img; public Ellipse Dot; public ScaleTransform Zoom; public TranslateTransform Lift; public double Center; }
+    class Item { public string Name, Lnk, Exe; public bool Pinned; public Grid View; public Image Img; public Rectangle Dot; public ScaleTransform Zoom; public TranslateTransform Lift; public double Center, VS, VY; }
 
     readonly StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(6, 0, 6, 6) };
     readonly DockGlass glass = new DockGlass { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 6) };
@@ -75,6 +75,7 @@ class DockBar : Window
         if (!near) nearSince = DateTime.MaxValue; else if (nearSince == DateTime.MaxValue) nearSince = DateTime.Now;
         if (near && (!tucked || DateTime.Now - nearSince >= TimeSpan.FromSeconds(Settings.RevealDelay))) lastNear = DateTime.Now;
         if (near) preview.KeepOpen();
+        Near(inSpan, fromEdge / k);
         bool hide = Settings.DockAutoHide && Native.ForegroundCoversScreen() && DateTime.Now - lastNear > TimeSpan.FromMilliseconds(500);
         if (hide == tucked) return;
         tucked = hide;
@@ -90,19 +91,20 @@ class DockBar : Window
         // Only as wide as the dock: a transparent window repaints its whole area every frame.
         Width = 400; Left = (sw - Width) / 2;
         Sizes();
-        var host = new Grid { RenderTransform = slide }; host.Children.Add(glass); host.Children.Add(row);
-        DockSurface(); Settings.Changed += DockSurface;
+        var host = new Grid { RenderTransform = slide }; host.Children.Add(glass); host.Children.Add(row); BuildBar(host);
+        DockSurface(); Settings.Changed += () => { if (look != global::Notch.Style) Apply(); DockSurface(); };
         row.HorizontalAlignment = HorizontalAlignment.Center;
         Content = new Grid { LayoutTransform = turn, Children = { host } };   // the slide happens inside the turn, so it always moves toward the screen edge
         watch.Tick += (s, e) => AutoHide(); watch.Start();
         row.MouseMove += (s, e) => { mouseX = e.GetPosition(row).X; StartAnimating(); };
         row.MouseLeave += (s, e) => { mouseX = double.NaN; StartAnimating(); };
-        row.PreviewMouseLeftButtonDown += (s, e) => { glass.Click(e.GetPosition(row).X + 2); StartAnimating(); };
+        row.PreviewMouseLeftButtonDown += (s, e) => { Jump(e.GetPosition(row).X); glass.Click(e.GetPosition(row).X + Off); StartAnimating(); };
         row.SizeChanged += (s, e) => Fit();
         Fit = () =>
         {
             glass.Width = row.ActualWidth + 4;
-            double len = row.ActualWidth + 60;   // room for magnified edge icons
+            double len = row.ActualWidth + (look == "nook" ? 240 : 60);   // room for magnified edge icons
+            if (look == "horizon") { len = side == 0 ? sw : SystemParameters.PrimaryScreenHeight; glass.Width = len; }
             if (side == 0) { Width = len; Left = (sw - Width) / 2; }
             else { Height = len; Top = (SystemParameters.PrimaryScreenHeight - Height) / 2; }
         };
@@ -131,12 +133,14 @@ class DockBar : Window
     // so the Windows taskbar never gets a moment to come back.
     void Sizes()
     {
-        IconSize = Settings.DockIcon; MaxScale = Settings.DockZoom; Slot = IconSize + 20; Reach = IconSize * 3.3; Base = IconSize + 26; MaxIcon = IconSize * MaxScale;
+        look = global::Notch.Style; bool edge = look == "horizon";
+        IconSize = Settings.DockIcon; MaxScale = look == "nook" ? Math.Max(1.6, Settings.DockZoom) : look == "classic" ? Settings.DockZoom : 1.24; Slot = IconSize + (look == "nook" ? 16 : 20); Reach = IconSize * 3.3; Base = IconSize + (edge ? 20 : 26); MaxIcon = IconSize * MaxScale;
+        glass.Look = look; glass.Margin = new Thickness(0, 0, 0, edge ? 0 : 6); row.Margin = new Thickness(6, 0, 6, edge ? 0 : 6);
         double thick = Base + MaxIcon + 20;
         side = Settings.DockSide; turn.Angle = Angle(side);
         if (side == 0) { Height = thick; Top = SystemParameters.PrimaryScreenHeight - Height; }
         else { Width = thick; Left = side == 1 ? 0 : SystemParameters.PrimaryScreenWidth - thick; }
-        glass.Height = Base + DockGlass.Head;
+        glass.Height = Base + DockGlass.Head; Rest();
     }
 
     // the dock wears the notch's surface (Appearance page): same fill, with a light edge on dark and see-through
@@ -153,7 +157,7 @@ class DockBar : Window
     {
         double icon = IconSize, zoom = MaxScale;
         shownTail = null;
-        if (icon != Settings.DockIcon || zoom != Settings.DockZoom || side != Settings.DockSide)
+        if (look != global::Notch.Style || icon != Settings.DockIcon || look == "classic" && zoom != Settings.DockZoom || look == "nook" && zoom != Math.Max(1.6, Settings.DockZoom) || side != Settings.DockSide)
         {
             Sizes();
             foreach (var it in items.ToList()) row.Children.Remove(it.View);
@@ -199,7 +203,7 @@ class DockBar : Window
     {
         var logo = new UniformGrid { Width = 20, Height = 20, Rows = 2, Columns = 2 };
         for (int i = 0; i < 4; i++) logo.Children.Add(new Rectangle { Fill = UI.Accent, RadiusX = 1.5, RadiusY = 1.5, Margin = new Thickness(0.9) });
-        var tile = new Border { Width = 38, Height = 38, CornerRadius = new CornerRadius(10), Background = UI.B(0xE6FFFFFF), Child = logo, Margin = new Thickness(6, 0, 6, 9), VerticalAlignment = VerticalAlignment.Bottom, Cursor = Cursors.Hand, ToolTip = "Start" };
+        var tile = new Border { Width = 38, Height = 38, CornerRadius = new CornerRadius(10), Background = UI.B(0xE6FFFFFF), Child = logo, Margin = new Thickness(6, 0, 6, 9), VerticalAlignment = VerticalAlignment.Bottom, Cursor = Cursors.Hand, ToolTip = "Start" }; startTile = tile; Rest();
         tile.MouseLeftButtonUp += (s, e) =>
         {
             if (preview.IsVisible || PopMenu.IsOpen) { preview.Hide(); PopMenu.CloseOpen(); return; }
@@ -237,8 +241,9 @@ class DockBar : Window
         var zoomBox = new Grid { Width = IconSize, Height = IconSize, VerticalAlignment = VerticalAlignment.Center, RenderTransformOrigin = new Point(0.5, 1), RenderTransform = new TransformGroup { Children = { it.Zoom, it.Lift } }, Children = { it.Img } };
         // Source is exactly the fully-zoomed pixel size, so HighQuality only ever shrinks it a little: crisp edges, cheap on a 56-px image
         RenderOptions.SetBitmapScalingMode(it.Img, BitmapScalingMode.HighQuality);
-        it.Dot = new Ellipse { Width = 5, Height = 5, Fill = UI.B(0xCC1A1A1A), VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 3), Visibility = Visibility.Hidden };
+        it.Dot = new Rectangle { Width = look == "horizon" ? 16 : 5, Height = look == "horizon" ? 3 : 5, RadiusX = 2.5, RadiusY = 2.5, Fill = look == "classic" ? UI.B(0xCC1A1A1A) : UI.Accent, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 3), Visibility = Visibility.Hidden };
         it.View = new Grid { Width = Slot, Height = Base, VerticalAlignment = VerticalAlignment.Bottom, Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = it.Name };
+        ToolTipService.SetInitialShowDelay(it.View, look == "horizon" ? 80 : 500);
         it.View.Children.Add(zoomBox); it.View.Children.Add(it.Dot);
         if (self) { var img = it.Img; Theme.Changed += () => img.Source = SelfIcon(px); }
         it.View.MouseLeftButtonUp += (s, e) => { preview.Hide(); Click(it); };
@@ -283,6 +288,7 @@ class DockBar : Window
         double dt = Math.Min(0.05, (now - lastFrame).TotalSeconds);
         if (dt < 0.012) return;   // about 70 steps a second, however fast the screen is: half the work of 144, and it looks the same
         lastFrame = now;
+        if (look != "classic") { if (!Motion(dt)) { CompositionTarget.Rendering -= Frame; animating = false; } return; }
         double k = 1 - Math.Exp(-dt / (double.IsNaN(mouseX) ? 0.07 : 0.035));   // ~35 ms follow, ~70 ms settle on leave
         bool moving = glass.Step(mouseX + 2, dt), waves = Settings.Bool("dock.glass", true);
         foreach (var it in items)
@@ -314,7 +320,7 @@ class DockBar : Window
     // shortcut: use is sampled every 1.5 s, so an app in front for less than that may not count; a foreground WinEvent hook would catch it.
     void Poll()
     {
-        KeepTaskbarHidden();
+        if (global::Notch.Force == null) KeepTaskbarHidden(); if (look == "horizon") PaintBar();
         var open = OpenWindows();
         var running = new HashSet<string>(open.Values, StringComparer.OrdinalIgnoreCase) { SelfExe };   // Germu is always running, even with no window open
         string fgExe; if (open.TryGetValue(Native.GetForegroundWindow(), out fgExe)) RecentApps.Touch(fgExe);

@@ -26,7 +26,9 @@ flowchart LR
 | File | Job |
 |---|---|
 | `App.cs` | Start-up order, tray icon, self-test |
-| `Notch.cs`, `NotchMini.cs` | The Classic and Minimal notch |
+| `Notch.cs`, `NotchMini.cs`, `NotchLooks.cs` | The Classic notch, the pages of the others, and what each style looks like |
+| `DockLooks.cs`, `DockGlass.cs` | The dock of each style |
+| `Glide.cs` | Smooth scrolling |
 | `Dock.cs`, `DockGlass.cs`, `Zoom.cs` | The dock, its glass, and minimizing into it |
 | `Config.cs`, `ConfigKit.cs` | The settings window and its parts |
 | `Desk.cs`, `Scene.cs`, `ClockDrag.cs`, `LayoutEditor.cs` | The desktop page, what it shows, and moving its pieces |

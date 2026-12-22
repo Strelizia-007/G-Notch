@@ -11,6 +11,17 @@
 | **First half** | The Start tile and every app you pinned with Windows' *Pin to taskbar* |
 | **Second half** | Open apps, and the ones you used last |
 
+## One for each notch style
+
+| Notch | Its dock |
+|---|---|
+| **Classic** | Liquid glass, below |
+| **Minimal** | A small bar that springs open when the cursor comes near |
+| **Horizon** | One glass bar along the whole edge, with your song, headphones, weather, clock and notifications |
+| **Droplet** | A drop swells under the cursor and lifts the icon; clicked icons jump |
+| **Nook** | Icons grow like under a lens and the others make room |
+| **Pulse** | Light along its foot follows the cursor, and sweeps by when a new song starts |
+
 ## Liquid glass
 
 Under the cursor the glass swells into a dome that follows with a little weight, stretches when you move fast and wobbles as it settles. A light in your colour travels inside it, its rim catches the light, the icons ride up on the wave, and a click sends out a ring. It draws only while something moves. Turn it off in **Dock > Liquid glass**.

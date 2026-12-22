@@ -29,7 +29,7 @@
 
 ## Features
 
-- **Notch in two styles.** Classic with Germu the dog, or Minimal, which springs between pages for music, timer, quick settings, notifications, calls and your phone. One-time codes get a **Copy** button.
+- **Notch in six styles, each with its own dock.** Classic with Germu the dog, Horizon, Droplet, Nook, Pulse, or Minimal, which springs between pages for music, timer, quick settings, notifications, calls and your phone. One-time codes get a **Copy** button.
 - **Liquid glass dock.** The glass swells and lights up under your cursor, and windows minimize into their icons.
 - **Music on the desktop.** Seven scenes that move with the real sound, and lyrics word by word in eight styles. On **Stage**, the video you play in Chrome fills your desktop.
 - **Phone sharing.** Throw photos from an iPhone or Android to your PC with one of eleven effects, or use the phone as a remote. Disconnect a phone from the notch.
@@ -76,7 +76,7 @@ The app works right away. These parts need a step from you, all in [Setup](docs/
 |---|---|
 | [Getting started](docs/getting-started.md) | From download to a running notch in a minute. |
 | [Setup](docs/setup.md) | Chrome helper, phone, frame rate and calendar, step by step. |
-| [The notch](docs/notch.md) | One island at the top of the screen, in two styles. |
+| [The notch](docs/notch.md) | One island at the top of the screen, in six styles. |
 | [The dock](docs/dock.md) | An app bar of liquid glass, at the bottom, left or right. |
 | [Wallpaper and clock](docs/desktop.md) | What is behind your icons: a photo, a video or text art, with a clock on top. |
 | [Music and lyrics](docs/music-and-lyrics.md) | Scenes on the desktop that move with the real sound, and words as they are sung. |

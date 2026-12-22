@@ -5,7 +5,8 @@ using System.Windows.Media;
 // The dock's glass. At rest: a plain rounded bar. Under the cursor it behaves like thick liquid glass: the top edge swells
 // into a dome that follows with a little inertia, stretches when you move fast, and wobbles as it settles; a light travels
 // inside the glass and along its rim, and a click sends a ring outwards. It is only redrawn while something moves.
-class DockGlass : FrameworkElement
+// That is Classic's dock; the other notch styles draw theirs in DockLooks.cs.
+partial class DockGlass : FrameworkElement
 {
     public const double Head = 30;   // empty room above the bar for the dome
     Brush fill; Color light; Pen edge; bool pale;
@@ -20,12 +21,12 @@ class DockGlass : FrameworkElement
     // One step towards the cursor (NaN: it left). True while anything still moves.
     public bool Step(double mouse, double dt)
     {
-        bool on = !double.IsNaN(mouse) && Settings.Bool("dock.glass", true);
+        bool on = !double.IsNaN(mouse) && (Look != "classic" || Settings.Bool("dock.glass", true));
         if (on && up < .02) { x = mouse; vx = 0; }   // comes up under the cursor instead of rushing in from where it last was
         if (on) Spring(ref x, ref vx, mouse, 420, 30, dt); else vx *= Math.Exp(-dt * 8);
         Spring(ref up, ref vUp, on ? 1 : 0, on ? 260 : 190, on ? 19 : 15, dt);
-        speed += (Math.Min(1, Math.Abs(vx) / 1500) - speed) * (1 - Math.Exp(-dt * 14)); if (ring < 1) ring = Math.Min(1, ring + dt / .55);
-        bool moving = Math.Abs(vx) > 2 || on && Math.Abs(mouse - x) > .3 || Math.Abs(vUp) > .01 || Math.Abs(up - (on ? 1 : 0)) > .003 || speed > .01 || ring < 1;
+        speed += (Math.Min(1, Math.Abs(vx) / 1500) - speed) * (1 - Math.Exp(-dt * 14)); if (ring < 1) ring = Math.Min(1, ring + dt / .55); if (sweep < 1) sweep = Math.Min(1, sweep + dt / 1.3);
+        bool moving = Math.Abs(vx) > 2 || on && Math.Abs(mouse - x) > .3 || Math.Abs(vUp) > .01 || Math.Abs(up - (on ? 1 : 0)) > .003 || speed > .01 || ring < 1 || sweep < 1;
         if (!moving) { up = on ? 1 : 0; vUp = speed = 0; if (!on) vx = 0; }
         InvalidateVisual(); return moving;
     }
@@ -34,6 +35,7 @@ class DockGlass : FrameworkElement
     protected override void OnRender(DrawingContext c)
     {
         double w = ActualWidth, h = ActualHeight; if (w < 40 || h < Head + 20 || fill == null) return;
+        if (Look != "classic") { Draw(c, w, h); return; }
         double wide = 46 + 34 * speed, tall = up * (13 - 4 * speed), r = 17;
         // the top edge, drawn from left to right with the dome in it; the dome fades out towards the round corners
         Func<double, double> top = px => { double d = (px - x) / wide, soft = Math.Min(1, Math.Min(px - r, w - r - px) / 34); return Head - (soft <= 0 ? 0 : tall * soft * Math.Exp(-d * d)); };

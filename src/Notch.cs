@@ -17,7 +17,7 @@ using WF = System.Windows.Forms;
 // Drop files on it to park them on the shelf.
 partial class Notch : Window
 {
-    const double WinW = 640, WinH = 360, SmallH = 80;   // room for the open notch at the largest size (scaled 1.3x); closed: 54 high at most, scaled
+    const double WinH = 360, SmallH = 80;   // room for the open notch at the largest size (scaled 1.3x); closed: 54 high at most, scaled
     readonly DispatcherTimer shrink = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
     readonly Border pill = new Border { Width = 170, Height = 34, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, ClipToBounds = true };
     readonly Grid collapsed = new Grid(), osd = new Grid(), expandedMedia = new Grid(), expandedIdle = new Grid();
@@ -100,7 +100,7 @@ partial class Notch : Window
         UI.Overlay(this, true);
         Width = WinW; Height = WinH; Left = (SystemParameters.PrimaryScreenWidth - WinW) / 2;
         pill.Background = UI.Black;
-        var root = new Grid(); root.Children.Add(pill); Content = root;
+        var root = new Grid(); root.Children.Add(pill); Content = root; BuildLooks(root);
         var host = new Grid(); host.Children.Add(collapsed); host.Children.Add(osd); host.Children.Add(note); host.Children.Add(expandedMedia); host.Children.Add(expandedIdle); pill.Child = host;
 
         BuildCollapsed(); BuildOsd(); BuildNote(); BuildMedia(); BuildIdle(); BuildMini(host);
@@ -125,9 +125,9 @@ partial class Notch : Window
         clock.Tick += (s, e) => { Tick(); int sec = DateTime.Now.Second; if (sec != fitSecond) { fitSecond = sec; Refit(); } }; clock.Start();
 
         AllowDrop = true;
-        pill.DragEnter += (s, e) => { dragOver = e.Data.GetDataPresent(DataFormats.FileDrop); Layout(); };
-        pill.DragLeave += (s, e) => { dragOver = false; Layout(); };
-        pill.Drop += (s, e) => { dragOver = false; if (e.Data.GetDataPresent(DataFormats.FileDrop)) Shelf.Add((string[])e.Data.GetData(DataFormats.FileDrop)); Layout(); };
+        pill.DragEnter += (s, e) => { if (Is("nook") && e.Data.GetDataPresent(DataFormats.FileDrop)) { if (!expanded) Expand(true); Glow_(true); return; } dragOver = e.Data.GetDataPresent(DataFormats.FileDrop); Layout(); };
+        pill.DragLeave += (s, e) => { Glow_(false); if (expanded) collapseTimer.Start(); dragOver = false; Layout(); };
+        pill.Drop += (s, e) => { Glow_(false); if (expanded) collapseTimer.Start(); dragOver = false; if (e.Data.GetDataPresent(DataFormats.FileDrop)) Shelf.Add((string[])e.Data.GetData(DataFormats.FileDrop)); Layout(); };
 
         Media.Changed += () => { Lyrics.Track(); Refresh(); };
         FocusTimer.Changed += Layout;
@@ -153,7 +153,7 @@ partial class Notch : Window
     bool clickThrough; DateTime overSince = DateTime.MaxValue;
     void PassThrough(DateTime now)
     {
-        bool on = CursorOnPill();
+        bool on = CursorOnPill() || OnSat();
         if (!on) overSince = DateTime.MaxValue; else if (overSince == DateTime.MaxValue) overSince = now;
         bool armed = on && now - overSince >= TimeSpan.FromSeconds(1);
         bool want = !expanded && !armed && Native.ForegroundIsApp() && DateTime.Now >= keepOpenUntil;
@@ -211,7 +211,7 @@ partial class Notch : Window
         pill.Background = UI.B(Fill(i));
         bool glassy = (SurfaceFill[i] >> 24) < 0xFF;
         rim = glassy ? UI.B(0x40FFFFFF) : SurfaceLight[i] ? UI.B(0x22000000) : null;   // see-through surfaces get a thin light edge
-        Brush nf = SurfaceLight[i] ? UI.B(0xFF1E1A22) : UI.White, nf2 = SurfaceLight[i] ? UI.B(0xFF5A5560) : UI.Grey;
+        Brush nf = SurfaceLight[i] ? UI.B(0xFF1E1A22) : UI.White, nf2 = SurfaceLight[i] ? UI.B(0xFF5A5560) : Is("horizon") ? UI.B(0xFFD2D4DC) : UI.Grey;   // brighter on clear glass
         Recolor(pill, nf, nf2);
         fg = nf; fg2 = nf2;
     }
@@ -228,8 +228,9 @@ partial class Notch : Window
     void ApplyStyle()
     {
         ApplySurface(); batDirty = true;   // battery text and charging colour follow the surface
-        Top = Settings.NotchFloating ? 8 : 0;
+        Top = Floats ? 8 : 0;
         zoom.ScaleX = zoom.ScaleY = Math.Max(0.7, Math.Min(1.4, Settings.NotchSize));
+        Dress();
         if (!Settings.Enabled) { Visibility = Visibility.Hidden; return; }   // Germu switched off in settings
         if (!hidden) Visibility = Visibility.Visible;
         mascotKey = ""; Layout();
@@ -276,6 +277,7 @@ partial class Notch : Window
     void MoveBars()
     {
         if (!Beat.Bars(barNow)) for (int i = 0; i < 4; i++) barNow[i] *= 0.8;   // nothing to hear (another device, muted): they rest
+        if (Is("pulse")) shape.Level = (barNow[0] + barNow[1] + barNow[2] + barNow[3]) / 4;
         for (int i = 0; i < barZoom.Count; i++) { double y = Math.Round((0.2 + 0.8 * barNow[i]) * 16) / 16; if (y != barZoom[i].ScaleY) barZoom[i].ScaleY = y; }   // whole pixels, redrawn only when one changes
     }
     void BuildOsd()
@@ -475,7 +477,7 @@ partial class Notch : Window
         }
         if (buds.Count == 0) buds[""] = new Earbuds.Device();   // marks the first look as done
         string txt = shown != null ? shown.Battery + "%" : "";
-        if (budsText.Text != txt) { budsText.Text = txt; Show(budsBox, txt.Length > 0); Layout(); }
+        Headphones = txt; if (budsText.Text != txt) { budsText.Text = txt; Show(budsBox, txt.Length > 0); Layout(); }
     }
 
     // minutes between glasses: the goal spread over 9:00 to 21:00
@@ -662,7 +664,7 @@ partial class Notch : Window
         if (line != shownLyric) { shownLyric = line; lyricLine.Text = line; Layout(); }
         if (FocusTimer.Active) { timerText.Text = FocusTimer.Label(); ring.Data = Arc(FocusTimer.Fraction); ring.Stroke = FocusTimer.OnBreak && FocusTimer.Mode == FocusTimer.Kind.Pomodoro ? UI.B(0xFF5AC8FA) : UI.Accent; }
         if (expanded) UpdateTiles();
-        if (now.Second != extrasSecond) { extrasSecond = now.Second; CheckWater(now); Extras(now); }
+        if (now.Second != extrasSecond) { extrasSecond = now.Second; if (satOn) PaintSat(); CheckWater(now); Extras(now); }
         if (osdUntil != DateTime.MinValue && now >= osdUntil) { osdUntil = DateTime.MinValue; Layout(); }
         PassThrough(now);
         // battery: at once on plug/unplug (event below), and re-read every 10 s by elapsed time (not by clock second, which a drifting tick can skip for minutes)
@@ -738,6 +740,7 @@ partial class Notch : Window
     {
         expanded = on;
         if (Mini) { if (on) MiniOpened(); else MiniClosed(); }
+        if (on && Is("pulse")) shape.Sweep(700); if (on && Is("horizon")) wideVol.Value = Audio.Muted ? 0 : Audio.Volume;
         if (on && !Media.HasSession) Weather.RefreshIfOld();
         if (on) SyncVolume();
         idleStale = true; Layout(); Tick(); idleStale = false;   // fill date/time/weather right away, not at the next full second
@@ -787,9 +790,11 @@ partial class Notch : Window
         if (expanded) Height = mini ? Math.Max(Height, h * 1.1 * zoom.ScaleY + 10) : WinH; else if (Height > SmallH && !springs) shrink.Start();
         Move(w, h);
         double r = expanded ? 30 : h / 2;
-        if (!mini) pill.CornerRadius = Settings.NotchFloating ? new CornerRadius(r) : new CornerRadius(0, 0, r, r); else if (!springing) Round(h);
+        if (!mini) pill.CornerRadius = Floats ? new CornerRadius(r) : new CornerRadius(0, 0, r, r); else if (!springing) Round(h);
         pill.BorderBrush = dragOver ? UI.Accent : rim; pill.BorderThickness = new Thickness(dragOver ? 2 : rim != null ? 1 : 0);
-        SetBars(bars.Visibility == Visibility.Visible && !expanded && !showOsd && !hidden && !minimal && !lyricMode && !play);
+        Split((music || timer) && !expanded && !showOsd && !showNote && !dragOver && !play && !lyricMode && !hidden);
+        bool beats = Is("pulse") && music; if (!beats && !barTimer.IsEnabled) shape.Level = 0;
+        SetBars((bars.Visibility == Visibility.Visible || beats) && (!expanded || beats) && !showOsd && !hidden && !minimal && !lyricMode && !play);
         bool cover = mini && Media.Art != null && !showOsd && !showNote && !dragOver && !play && !minimal && (expanded ? tab == Tab.Music : music);
         UI.Animate(tint, OpacityProperty, cover ? 0.5 : 0, 300);
         if (minimal) showOsd = false;

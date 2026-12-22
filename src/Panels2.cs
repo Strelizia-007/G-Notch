@@ -88,21 +88,25 @@ class ShelfPanel : DropPanel
         if (Shelf.Items.Count == 0) { grid.Children.Add(UI.Text("Drop files on the notch (or here). Drag them out into any app. Files stay where they are.", 12, UI.Grey, FontWeights.Normal)); return; }
         foreach (var p in Shelf.Items)
         {
-            var path = p;
-            var cell = new StackPanel { Width = 84, Margin = new Thickness(0, 0, 6, 8), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = path + "\nDrag out · double-click to open · right-click to remove" };
-            cell.Children.Add(new Image { Source = ShellIcon.Get(path), Width = 44, Height = 44 });
-            var n = UI.Text(System.IO.Path.GetFileName(path), 11, UI.White, FontWeights.Normal); n.HorizontalAlignment = HorizontalAlignment.Center; n.MaxWidth = 80;
-            cell.Children.Add(n);
-            Point start = new Point();
-            cell.MouseLeftButtonDown += (s, e) => { start = e.GetPosition(this); if (e.ClickCount == 2) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); };
-            cell.MouseMove += (s, e) =>
-            {
-                if (e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(this) - start).Length < 6) return;
-                DragDrop.DoDragDrop(cell, new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Copy | DragDropEffects.Move);
-            };
-            cell.MouseRightButtonUp += (s, e) => { Shelf.Remove(path); Fill(); };
-            grid.Children.Add(cell);
+            grid.Children.Add(Cell(p, 44, 84, UI.White, Fill));
         }
+    }
+    // one file: drag it out, double-click to open it, right-click to take it off (Nook's tray uses it too)
+    internal static FrameworkElement Cell(string path, double size, double width, Brush ink, Action gone)
+    {
+        var cell = new StackPanel { Width = width, Margin = size < 40 ? new Thickness(0, 2, 0, 2) : new Thickness(0, 0, 6, 8), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = path + "\nDrag out · double-click to open · right-click to remove" };
+        cell.Children.Add(new Image { Source = ShellIcon.Get(path), Width = size, Height = size });
+        var n = UI.Text(System.IO.Path.GetFileName(path), size < 40 ? 9.5 : 11, ink, FontWeights.Normal); n.HorizontalAlignment = HorizontalAlignment.Center; n.MaxWidth = width - 4;
+        cell.Children.Add(n);
+        Point start = new Point();
+        cell.MouseLeftButtonDown += (s, e) => { start = e.GetPosition(cell); if (e.ClickCount == 2) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); };
+        cell.MouseMove += (s, e) =>
+        {
+            if (e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(cell) - start).Length < 6) return;
+            DragDrop.DoDragDrop(cell, new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Copy | DragDropEffects.Move);
+        };
+        cell.MouseRightButtonUp += (s, e) => { e.Handled = true; Shelf.Remove(path); if (gone != null) gone(); };
+        return cell;
     }
 }
 

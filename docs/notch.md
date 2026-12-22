@@ -1,6 +1,6 @@
 # The notch
 
-> One island at the top of the screen, in two styles.
+> One island at the top of the screen, in six styles, each with its own dock.
 
 ![Notch settings](images/settings-notch.png)
 
@@ -10,8 +10,12 @@
 |---|---|
 | **Classic** | Germu the dog, your song, timer and battery in a pill; one panel with everything when it opens |
 | **Minimal** | A smaller shape that springs from size to size, with one page at a time |
+| **Horizon** | Clear glass hanging from the edge, a long row of thin icons and a dashboard |
+| **Droplet** | A black drop that wobbles as it stretches, and splits off a second drop for the song or timer |
+| **Nook** | A wide panel that rolls down, with a tray for files beside every page |
+| **Pulse** | A thin notch whose edge glows and beats with the music |
 
-Choose in **Settings > Notch > Style**. Both can hang from the edge or float, in four sizes and 11 surfaces.
+Choose in **Settings > Notch > Style**. They hang from the edge or float (Droplet always floats), in four sizes and 11 surfaces.
 
 ## Open it
 
@@ -44,6 +48,15 @@ In a full-screen game it becomes a thin strip with processor, graphics, memory a
 ### Frame rate
 
 In the first full-screen game the notch asks **Count this game's frames per second?** Click **Allow**, or use the switch in **Notch > Alerts > Frame rate in games**. Windows shows other programs' frame rate only to administrators and to its **Performance Log Users** group, so it asks you to confirm; your account joins that group, and after you sign out and in once, the strip shows FPS. It needs a DirectX 9 to 12 game. Nothing is put into the game: G-Notch counts the pictures Windows reports.
+
+## Horizon, Droplet, Nook and Pulse
+
+They have the same pages as Minimal. What is different:
+
+- **Horizon:** a dashboard with the date, weather, processor, graphics, memory, network speed and tasks; the bell in the middle opens your notifications. Every panel has its own icon in the row.
+- **Droplet:** the small drop shows how far the song or timer is. Click it to pause.
+- **Nook:** drop files on it at any time. Drag them out of the tray again, or click the tray for the whole shelf.
+- **Pulse:** two lights run up its edge when it opens or changes page.
 
 ## Alerts
 

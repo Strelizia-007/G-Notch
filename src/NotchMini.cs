@@ -18,9 +18,10 @@ using Windows.Devices.Radios;
 // the pill and the shelf are the same code as the Classic notch.
 partial class Notch
 {
-    public static bool Mini { get { return Settings.Get("notch.style", "classic") == "mini"; } }
-    enum Tab { Music, Timer, Quick, Notes, Call, Phone, More }
-    static readonly string[] TabGlyphs = { "\uE8D6", "\uE916", "\uE706", "\uEA8F", "\uE717", "\uE8EA", "\uE712" }, TabTips = { "Music", "Timer", "Quick controls", "Notifications", "Call", "Phone sharing", "Everything else" };
+    public static bool Mini { get { return Style != "classic"; } }   // every style but Classic uses these pages (see NotchLooks.cs)
+    static bool Floats { get { return Settings.NotchFloating || Style == "droplet"; } }   // a drop never touches the edge
+    enum Tab { Music, Timer, Quick, Notes, Call, Phone, More, Home }
+    static readonly string[] TabGlyphs = { "\uE8D6", "\uE916", "\uE706", "\uEA8F", "\uE717", "\uE8EA", "\uE712", "\uE80F" }, TabTips = { "Music", "Timer", "Quick controls", "Notifications", "Call", "Phone sharing", "Everything else", "Dashboard" };
     const double Drawer = 232;
 
     // closed pill
@@ -46,18 +47,18 @@ partial class Notch
         host.Children.Insert(0, tint); host.Children.Add(open); host.Children.Add(strip);
 
         open.RowDefinitions.Add(new RowDefinition { Height = new GridLength(32) }); open.RowDefinitions.Add(new RowDefinition());
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 5, 0, 0) };
+        BuildTray(); BuildMore(); var bar = tabBar;
         for (int i = 0; i < TabGlyphs.Length; i++)
         {
             int n = i;
             var b = UI.IconButton(TabGlyphs[i], 13.5, () => Choose((Tab)n), TabTips[i]); b.Margin = new Thickness(3, 0, 3, 0);
             tabGlyph[i] = (TextBlock)((Grid)b.Child).Children[0];
             tabGlyph[i].RenderTransformOrigin = new Point(.5, .5); tabGlyph[i].RenderTransform = new ScaleTransform(1, 1);
-            bar.Children.Add(b);
+            tabButton[i] = b; if ((Tab)i == Tab.Home) bar.Children.Insert(0, b); else bar.Children.Add(b);
         }
-        open.Children.Add(bar); Grid.SetRow(pages, 1); open.Children.Add(pages);
-        page[0] = MusicPage(); page[1] = TimerPage(); page[2] = QuickPage(); page[3] = NotesPage(); page[4] = CallPage(); page[5] = PhonePage(); page[6] = MorePage();
-        foreach (var p in page) { p.VerticalAlignment = VerticalAlignment.Top; p.Opacity = 0; p.Visibility = Visibility.Collapsed; p.RenderTransform = new TranslateTransform(); pages.Children.Add(p); }
+        bar.Children.Add(more); Grid.SetRowSpan(tray, 2); open.Children.Add(tray); open.Children.Add(bar); open.Children.Add(tabDot); Grid.SetRow(pages, 1); open.Children.Add(pages);
+        page[0] = MusicPage(); page[1] = TimerPage(); page[2] = QuickPage(); page[3] = NotesPage(); page[4] = CallPage(); page[5] = PhonePage(); page[6] = MorePage(); page[7] = HomePage();
+        foreach (var p in page) { p.VerticalAlignment = VerticalAlignment.Top; p.Opacity = 0; p.Visibility = Visibility.Collapsed; p.RenderTransformOrigin = new Point(.5, .5); p.RenderTransform = new TransformGroup { Children = { new ScaleTransform(1, 1), new TranslateTransform() } }; pages.Children.Add(p); }
 
         string[] names = { "CPU", "GPU", "RAM", "" };
         var row = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, VerticalAlignment = VerticalAlignment.Center };
@@ -75,7 +76,8 @@ partial class Notch
         pill.MouseWheel += (s, e) =>
         {
             if (!expanded || !Mini || DateTime.Now - turned < TimeSpan.FromMilliseconds(250)) return;
-            turned = DateTime.Now; int n = tabGlyph.Length; Choose((Tab)(((int)tab + (e.Delta < 0 ? 1 : n - 1)) % n)); e.Handled = true;
+            turned = DateTime.Now; e.Handled = true; var shown = tabBar.Children.OfType<Border>().Where(b => b.Visibility == Visibility.Visible).ToList();
+            int n = shown.Count, at = shown.IndexOf(tabButton[(int)tab]); Choose((Tab)Array.IndexOf(tabButton, shown[(at + (e.Delta < 0 ? 1 : n - 1)) % n]));
         };
         Notify.Arrived += Remember;
         Phone.Changed += () => { PaintPhone(); if (expanded) Layout(); }; Liked.Changed += PaintLiked;
@@ -83,10 +85,11 @@ partial class Notch
     }
 
     // ---- which tab, and how big ----
-    void Choose(Tab t) { tab = t; tabChosen = true; drawer = false; ShowTab(); Layout(); }
+    int way = 1;
+    void Choose(Tab t) { way = Math.Sign(tabBar.Children.IndexOf(tabButton[(int)t]) - tabBar.Children.IndexOf(tabButton[(int)tab])); tab = t; tabChosen = true; drawer = false; ShowTab(); Layout(); }
     void MiniOpened()
     {
-        if (!tabChosen) tab = InCall ? Tab.Call : Media.HasSession ? Tab.Music : tab == Tab.Music || tab == Tab.Call ? Tab.Quick : tab;
+        if (!tabChosen) tab = InCall ? Tab.Call : Is("horizon") && !Media.HasSession ? Tab.Home : Media.HasSession ? Tab.Music : tab == Tab.Music || tab == Tab.Call ? Tab.Quick : tab;
         ShowTab(); Weather.RefreshIfOld();
     }
     void MiniClosed() { tabChosen = false; drawer = false; waveTimer.Stop(); }
@@ -102,6 +105,7 @@ partial class Notch
             case Tab.Call: PaintCall(); break;
             case Tab.Timer: PaintTimer(); break;
             case Tab.Music: PaintMusic(); PaintLiked(); break;
+            case Tab.Home: PaintHome(); break;
         }
         for (int i = 0; i < page.Length; i++)
         {
@@ -116,20 +120,16 @@ partial class Notch
             if (p.Visibility == Visibility.Visible && p.IsHitTestVisible && p.Opacity > .9) continue;
             p.Visibility = Visibility.Visible; p.IsHitTestVisible = true;
             if (!SystemParameters.ClientAreaAnimation) { p.BeginAnimation(OpacityProperty, null); p.Opacity = 1; continue; }
-            var ease = new CubicEase { EasingMode = EasingMode.EaseOut }; var wait = TimeSpan.FromMilliseconds(90);
-            p.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)) { BeginTime = wait });
-            p.RenderTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(12, 0, TimeSpan.FromMilliseconds(420)) { EasingFunction = ease });
-            var blur = new BlurEffect { Radius = 14, RenderingBias = RenderingBias.Performance }; p.Effect = blur;
-            var sharp = new DoubleAnimation(14, 0, TimeSpan.FromMilliseconds(300)) { BeginTime = wait, EasingFunction = ease }; sharp.Completed += (s, e) => { if (p.Effect == blur) p.Effect = null; };
-            blur.BeginAnimation(BlurEffect.RadiusProperty, sharp);
+            PageIn(p, way);
         }
     }
     void PaintTabs()
     {
+        bool drop = Is("droplet"); MoveDot();
         for (int i = 0; i < tabGlyph.Length; i++)
         {
-            bool on = i == (int)tab; tabGlyph[i].Foreground = on ? fg : fg2;
-            var a = new DoubleAnimation(on ? 1.2 : 1, TimeSpan.FromMilliseconds(260)) { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = .8 } };
+            bool on = i == (int)tab; tabGlyph[i].Foreground = on || Is("horizon") ? fg : fg2; tabGlyph[i].Opacity = !on && Is("horizon") ? .72 : 1;
+            var a = new DoubleAnimation(on ? drop ? 1.4 : Is("horizon") ? 1.08 : 1.2 : 1, TimeSpan.FromMilliseconds(drop ? 800 : 260)) { EasingFunction = drop ? (IEasingFunction)new ElasticEase { Oscillations = 2, Springiness = 4, EasingMode = EasingMode.EaseOut } : new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = .8 } };
             tabGlyph[i].RenderTransform.BeginAnimation(ScaleTransform.ScaleXProperty, a); tabGlyph[i].RenderTransform.BeginAnimation(ScaleTransform.ScaleYProperty, a);
         }
     }
@@ -144,8 +144,10 @@ partial class Notch
             case Tab.Notes: w = 420; h = history.Count == 0 ? 96 : 40 + Math.Min(4, history.Count) * 42 + 30; break;
             case Tab.Call: w = 340; h = 118; break;
             case Tab.Phone: w = 440; h = 196; break;
+            case Tab.Home: w = 540; h = 214; break;
             default: w = 420; h = 92; break;
         }
+        StyleSize(ref w, ref h);
     }
 
     // What the closed pill shows in this style; called from Layout after the Classic choices.
@@ -175,15 +177,15 @@ partial class Notch
     {
         double dt = (DateTime.UtcNow - springAt).TotalSeconds; if (dt < .011) return;   // at most about 90 steps a second, however fast the screen is
         springAt = DateTime.UtcNow; dt = Math.Min(.05, dt);
-        Step(ref springW, ref velW, goalW, dt); Step(ref springH, ref velH, goalH, dt);
+        var f = Feel(); Step(ref springW, ref velW, goalW, dt, f[0], f[1]); Step(ref springH, ref velH, goalH, dt, f[2], f[3]);
         if (Math.Abs(goalW - springW) < .3 && Math.Abs(goalH - springH) < .3 && Math.Abs(velW) < 6 && Math.Abs(velH) < 6) { springW = goalW; springH = goalH; springing = false; CompositionTarget.Rendering -= Spring; Still(); }
         pill.Width = Math.Max(20, springW); pill.Height = Math.Max(4, springH); Round(pill.Height);
     }
-    internal static void Step(ref double x, ref double v, double goal, double dt)
+    internal static void Step(ref double x, ref double v, double goal, double dt, double k = 210, double c = 21)
     {
-        for (double left = dt; left > 0; left -= .004) { double d = Math.Min(.004, left); v += (210 * (goal - x) - 21 * v) * d; x += v * d; }
+        for (double left = dt; left > 0; left -= .004) { double d = Math.Min(.004, left); v += (k * (goal - x) - c * v) * d; x += v * d; }
     }
-    void Round(double h) { double r = Math.Min(h / 2, 34); pill.CornerRadius = tint.CornerRadius = Settings.NotchFloating ? new CornerRadius(r) : new CornerRadius(0, 0, r, r); }
+    void Round(double h) { double r = Math.Min(h / 2, Is("droplet") ? 44 : Is("pulse") ? 20 : Is("horizon") ? 26 : 34); pill.CornerRadius = tint.CornerRadius = Floats ? new CornerRadius(r) : new CornerRadius(0, 0, r, r); }
     void Still() { if (!expanded && Height > SmallH) Height = SmallH; }
 
     // ---- music ----
@@ -215,7 +217,7 @@ partial class Notch
         var line = new Grid { Width = WaveW, Height = 22, Margin = new Thickness(0, 8, 0, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand };
         line.Children.Add(waveAll); line.Children.Add(waveDone); line.Children.Add(waveDot);
         line.MouseLeftButtonUp += (s, e) => { if (Media.Duration > TimeSpan.Zero) Media.Seek(TimeSpan.FromTicks((long)(Media.Duration.Ticks * Math.Max(0, Math.Min(1, e.GetPosition(line).X / WaveW))))); };
-        all.Children.Add(line);
+        all.Children.Add(line); all.Children.Add(wideVol);
 
         lyricLines.RenderTransform = lyricMove; lyricLines.Width = 360;
         var canvas = new Canvas { Height = Drawer - 14, Width = 372, ClipToBounds = true, Margin = new Thickness(0, 8, 0, 0) }; Canvas.SetLeft(lyricLines, 4); canvas.Children.Add(lyricLines);   // a canvas: the list keeps its full height above the clip
@@ -559,7 +561,7 @@ static class Game
             long i, k, u; GetSystemTimes(out i, out k, out u); long all = k + u;
             double cpu = all0 == 0 || all == all0 ? 0 : 100.0 * (1 - (i - idle0) / (double)(all - all0)); idle0 = i; all0 = all;
             var m = new MEM(); m.size = (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(MEM)); GlobalMemoryStatusEx(ref m);
-            return new[] { Math.Round(cpu) + "%", Gpu(), ((m.total - m.free) / 1073741824.0).ToString("0.0") + " GB" };
+            return new[] { Math.Round(cpu) + "%", Gpu(), ((m.total - m.free) / 1073741824.0).ToString("0.0") + " GB", m.load + "%" };
         }).ContinueWith(t => App.UI.BeginInvoke(new Action(() => { busy = false; if (t.Exception == null) show(t.Result); else App.Log("game strip: " + t.Exception.InnerException.Message); })));
     }
     static Dictionary<string, System.Diagnostics.CounterSample> before = new Dictionary<string, System.Diagnostics.CounterSample>();

@@ -10,6 +10,9 @@ All changes to G-Notch, newest first, grouped by date.
 - **Phone sharing:** two new effects, Fireworks and Genie.
 - **Settings and panels:** scrolling glides and gives a little at the ends, instead of jumping in steps.
 
+- **Notch:** four more styles, each with its own movement: Horizon (clear glass with a dashboard), Droplet (wobbles and splits in two), Nook (rolls down, with a file tray) and Pulse (an edge that beats with the music).
+- **Dock:** every notch style now has its own dock. Minimal's is a small bar that springs open when the cursor comes near.
+
 #### Removed
 - **Phone sharing:** the Fetch and Dig effects.
 

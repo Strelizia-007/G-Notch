@@ -12,7 +12,7 @@
 | **Appearance** | Your colour, the notch's surface and its brightness |
 | **Music and lyrics** | Desktop scene, lyric style, lyrics in the notch, Chrome helper |
 | **Phone sharing** | On or off, firewall, code, send zone, effect, remote |
-| **Notch** | Classic or Minimal, size, floating, Germu, alerts, online calendar |
+| **Notch** | Six styles, size, floating, Germu, alerts, online calendar |
 | **Dock** | On or off, position, liquid glass, icon size, zoom, recent apps |
 | **Widgets** | Desktop cards, web pages and HTML files |
 | **Wallpaper and clock** | Photo, video or text art, clock look, layout |

@@ -158,6 +158,7 @@ static class App
     [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int RegisterApplicationRestart(string args, int flags);
     const string ShowSignal = "GermuNotch.Show";
     static Notch notch;
+    public static void ShowNotes() { if (notch != null) notch.OpenNotes(); }
     public static void ShowNotch() { if (notch != null) notch.Open(); }
     public static void ShowConfig() { ConfigWindow.ShowOrFocus(); }
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
@@ -186,11 +187,11 @@ static class App
             var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
             t.Tick += (a, b) =>
             {
-                t.Stop();
+                t.Stop(); if (File.Exists(Path.Combine(dir, "only-styles"))) { Notch.Pictures(dir, Snap); DockBar.Pictures(dir, Snap); app.Shutdown(); return; }
                 ConfigWindow.Pictures(dir, Snap); foreach (bool dark in new[] { false, true }) { Skin.Force = dark; Snap(new UpdateWindow(), 430, Path.Combine(dir, "settings-" + (dark ? "dark" : "light") + "-update.png")); } Skin.Force = null; if (File.Exists(Path.Combine(dir, "only-settings"))) { app.Shutdown(); return; }
                 Snap(new ControlCenter(), 376, Path.Combine(dir, "control-center.png")); Snap(ControlCenter.InEditMode(), 376, Path.Combine(dir, "control-center-edit.png"));
                 Snap(new Widgets(), 760, Path.Combine(dir, "widgets.png"));
-                Snap(new Notch(), 540, Path.Combine(dir, "notch.png"));
+                Snap(new Notch(), 540, Path.Combine(dir, "notch.png")); Notch.Pictures(dir, Snap);
                 Snap(new TodayPanel(), 420, Path.Combine(dir, "today.png"));
                 Snap(new FocusPanel(), 360, Path.Combine(dir, "focus.png"));
                 Snap(new ToolsPanel(), 380, Path.Combine(dir, "tools.png"));
@@ -401,6 +402,10 @@ static class SelfTest
         moved8 = Update.Finish(fresh, home, 0); check("update: all or nothing", moved8 == 1 && File.ReadAllText(Path.Combine(home, "a.txt")) == "old");
         check("network speed in words", NetSpeed.Says(2048) == "2 KB/s" && NetSpeed.Says(1572864) == "1.5 MB/s");
         var st8 = new Dictionary<string, Dictionary<string, int>>(); ScreenTime.Add(st8, "d", "a", 5); ScreenTime.Add(st8, "d", "a", 5); check("screen time adds up", st8["d"]["a"] == 10 && ScreenTime.Says(3900) == "1 h 5 min" && ScreenTime.Says(59) == "0 min");
+        { double l, r; var x = DockBar.Push(new[] { 1, 1.5, 2, 1.5, 1.0 }, new double[] { 25, 75, 125, 175, 225 }, 50, 30, 125, out l, out r); check("dock lens: the icon under the cursor stays, the others make room", Math.Abs(x[2]) < .01 && x[1] < x[2] && x[3] > x[2] && Math.Abs(x[1] + x[3]) < .01 && Math.Abs(l + r - 60) < .01 && x[0] < x[1] + .01); }
+        try { foreach (var s in Notch.Styles) { Notch.Force = s; check("settings: every page opens in " + s, ConfigWindow.TryAll() > 8); } } catch (Exception e) { check("settings: every page opens (" + Notch.Style + "): " + e.Message + " " + e.StackTrace.Split('\n')[Math.Min(3, e.StackTrace.Split('\n').Length - 1)].Trim(), false); } Notch.Force = null;
+        check("notch styles: names, words and springs", Notch.Styles.Length == Notch.StyleNames.Length && Notch.Styles.Length == Notch.StyleSays.Length);
+        { double p = 0, v = 0, top2 = 0; for (int i = 0; i < 300; i++) { Notch.Step(ref p, ref v, 100, .016, 250, 13.5); top2 = Math.Max(top2, p); } double q = 0, u = 0, top3 = 0; for (int i = 0; i < 300; i++) { Notch.Step(ref q, ref u, 100, .016, 190, 27); top3 = Math.Max(top3, q); } check("notch styles: Droplet wobbles, Horizon glides, both arrive", top2 > 112 && top3 < 100.6 && Math.Abs(p - 100) < .5 && Math.Abs(q - 100) < .5); }
         { double a = 0, b = 0; for (int i = 0; i < 60; i++) a = Glide.Near(a, 100, 1 / 60.0, 11); for (int i = 0; i < 144; i++) b = Glide.Near(b, 100, 1 / 144.0, 11); check("scrolling: arrives, and the same at 60 and 144 frames a second", a > 99.9 && a <= 100 && Math.Abs(a - b) < .01); }
         check("phone effects: the chosen one exists", PhoneFx.Names.Contains(PhoneFx.Chosen));
         check("phone effects: every one has a group and words", PhoneFx.Groups.SelectMany(g => g.Item2).OrderBy(x => x).SequenceEqual(PhoneFx.Names.OrderBy(x => x)) && PhoneFx.Says.Length == PhoneFx.Names.Length);

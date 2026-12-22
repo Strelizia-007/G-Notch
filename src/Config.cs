@@ -139,6 +139,9 @@ class ConfigWindow : Window
     }
     void Again() { Go(shown); }
 
+    // opens every page once, for the self-test: how many opened
+    internal static int TryAll() { var w = new ConfigWindow(); int n = 0; for (; n < w.sections.Count; n++) w.Go(n); if (w.leave != null) w.leave(); w.leave = null; w.Close(); return n; }
+
     // every page, light and dark, as pictures (GermuNotch.exe --render <folder>)
     public static void Pictures(string dir, Action<Window, double, string> snap)
     {
@@ -349,13 +352,12 @@ class ConfigWindow : Window
     void Notch(StackPanel p)
     {
         p.Children.Add(Set.Head("Style"));
-        Set.Gallery(p, 2, new[] { "Classic", "Minimal" }, NotchPicture, global::Notch.Mini ? 1 : 0, n => { Settings.Set("notch.style", n == 1 ? "mini" : "classic"); Again(); }, .42);
-        p.Children.Add(Set.Note(global::Notch.Mini ? "Minimal: one shape that springs from size to size, with pages for music, timer, quick settings, notifications, calls and your phone. Scroll over it to change page."
-            : "Classic: Germu, your song, timer and battery, and everything in one panel when you rest the cursor on it."));
+        int now = Array.IndexOf(global::Notch.Styles, global::Notch.Style); Set.Gallery(p, 3, global::Notch.StyleNames, NotchPicture, now, n => { Settings.Set("notch.style", global::Notch.Styles[n]); Again(); }, .6);
+        p.Children.Add(Set.Note(global::Notch.StyleSays[now] + (now > 0 ? " Scroll over the open notch to change page." : "")));
         var c = Set.Card(p);
         Set.Row(c, "Show it now", null, Set.Button("Open the notch", App.ShowNotch));
         Set.Row(c, "Size", null, Set.Choice(new[] { "Small", "Medium", "Large", "Extra large" }, Math.Max(0, Array.FindIndex(NotchSizes, x => Math.Abs(x - Settings.NotchSize) < .01)), n => Settings.Set("notch.size", NotchSizes[n])));
-        Set.SwitchRow(c, "Floating island", "A little below the top edge instead of hanging from it.", "notch.floating", Settings.NotchFloating);
+        if (global::Notch.Style != "droplet") Set.SwitchRow(c, "Floating island", "A little below the top edge instead of hanging from it.", "notch.floating", Settings.NotchFloating);
         if (!global::Notch.Mini) Set.SwitchRow(c, "Thin line until I hover it", null, "notch.minimal", Settings.NotchMinimal);
         Set.SlideRow(c, "Opens after", "How long the cursor rests on the notch, or on the edge of a hidden dock.", "reveal.delay", Settings.RevealDelay, 0, 6, .5, x => x == 0 ? "At once" : x + " s", null);
 
@@ -401,21 +403,34 @@ class ConfigWindow : Window
             to.Children.Add(strip);
         }
     }
-    // the two notch styles, drawn small
+    // the notch styles, each open over its own dock, drawn small
     static UIElement NotchPicture(int n)
     {
-        Func<string, double, UIElement> g = (s, size) => UI.Glyph(s, size, UI.White);
+        Brush black = UI.B(0xFF0B0B0F), glass = UI.B(0x90101420); bool hz = n == 2; double w = new double[] { 128, 122, 158, 126, 168, 122 }[n], h = new double[] { 24, 50, 54, 48, 52, 44 }[n], r = new double[] { 12, 17, 14, 24, 17, 10 }[n];
+        var inside = new Grid();
         if (n == 0)
         {
-            var row = new DockPanel { LastChildFill = false, Margin = new Thickness(13, 0, 13, 0) }; var dog = new Image { Source = Mascot.Get(Mascot.DayActs[0].Item1, Mascot.DayActs[0].Item2, 0), Width = 30, Height = 25 }; var t = UI.Text("10:24", 12, UI.White, FontWeights.SemiBold); DockPanel.SetDock(t, System.Windows.Controls.Dock.Right);
-            row.Children.Add(dog); row.Children.Add(t);
-            return Set.Screen(new Border { Width = 190, Height = 34, Background = UI.B(0xFF0B0B0F), CornerRadius = new CornerRadius(0, 0, 17, 17), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center, Child = row });
+            var row = new DockPanel { LastChildFill = false, Margin = new Thickness(9, 0, 10, 0) }; var dog = new Image { Source = Mascot.Get(Mascot.DayActs[0].Item1, Mascot.DayActs[0].Item2, 0), Width = 22, Height = 18 }; var t = UI.Text("10:24", 10, UI.White, FontWeights.SemiBold); DockPanel.SetDock(t, System.Windows.Controls.Dock.Right); row.Children.Add(dog); row.Children.Add(t); inside.Children.Add(row);
         }
-        var tabs = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 7, 0, 7) }; foreach (var s in new[] { "\uE8D6", "\uE916", "\uE713", "\uEA8F", "\uE8EA" }) { var x = (FrameworkElement)g(s, 9); x.Margin = new Thickness(5, 0, 5, 0); x.Opacity = tabs.Children.Count == 0 ? 1 : .5; tabs.Children.Add(x); }
-        var song = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 0, 16, 0) }; song.Children.Add(new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(8), Background = new LinearGradientBrush(Color.FromRgb(255, 190, 120), Color.FromRgb(210, 60, 130), 60) });
-        var wave = new Polyline { Stroke = UI.Accent, StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round, Margin = new Thickness(12, 6, 0, 0) }; for (int i = 0; i <= 60; i++) wave.Points.Add(new Point(i * 2, 9 + Math.Sin(i * .75) * 6 * Math.Sin(i / 60.0 * Math.PI))); song.Children.Add(wave);
-        var inside = new StackPanel(); inside.Children.Add(tabs); inside.Children.Add(song);
-        return Set.Screen(new Border { Width = 196, Height = 78, Background = UI.B(0xFF000000), CornerRadius = new CornerRadius(0, 0, 24, 24), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center, Child = inside });
+        else
+        {
+            var tabs = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = n == 4 ? HorizontalAlignment.Left : HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(n == 4 ? 9 : 0, hz ? 9 : 6, 0, 0) };
+            foreach (var g in hz ? new[] { "\uE80F", "\uE8D6", "\uE916", "\uE713", "\uEA8F", "\uE717", "\uE8EA", "\uE77F", "\uE790" } : new[] { "\uE8D6", "\uE916", "\uE713", "\uEA8F", "\uE8EA" }) { var x = UI.Glyph(g, 7, UI.White); x.Margin = new Thickness(3.5, 0, 3.5, 0); x.Opacity = tabs.Children.Count == 0 ? 1 : .5; tabs.Children.Add(x); }
+            inside.Children.Add(tabs);
+            var art = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(5), Background = new LinearGradientBrush(Color.FromRgb(255, 190, 120), Color.FromRgb(210, 60, 130), 60), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(n == 3 ? 18 : 12, 0, 0, n == 3 ? 9 : 8) }; inside.Children.Add(art);
+            var wave = new Polyline { Stroke = UI.Accent, StrokeThickness = 1.6, StrokeLineJoin = PenLineJoin.Round, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(n == 3 ? 46 : 40, 0, 0, 12) }; for (int i = 0; i <= 40; i++) wave.Points.Add(new Point(i * (n == 4 ? 1.1 : hz ? 2.4 : 1.6), 5 + Math.Sin(i * .8) * 4 * Math.Sin(i / 40.0 * Math.PI))); inside.Children.Add(wave);
+            if (n == 4) inside.Children.Add(new Rectangle { Width = 58, Stroke = UI.B(0x66FFFFFF), StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 3, 2 }, RadiusX = 9, RadiusY = 9, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 7, 8, 7) });
+        }
+        var notch = new Border { Width = w, Height = h, Background = hz ? glass : black, CornerRadius = n == 3 ? new CornerRadius(r) : new CornerRadius(0, 0, r, r), Margin = new Thickness(0, n == 3 ? 5 : 0, 0, 0), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center, Child = inside, BorderBrush = hz ? UI.B(0x66FFFFFF) : n == 5 ? UI.Accent : null, BorderThickness = new Thickness(hz || n == 5 ? 1 : 0, 0, hz || n == 5 ? 1 : 0, hz ? 1 : n == 5 ? 2 : 0) };
+        if (hz) { notch.Child = null; notch.Child = new Grid { Children = { inside, new Border { Width = 26, Height = 5, CornerRadius = new CornerRadius(2.5), Background = Brushes.Black, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) } } }; }
+        // the dock
+        var icons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, hz ? 3 : 8) }; uint[] cols = { 0xFF4CC9FF, 0xFFFFB02E, 0xFFFF5C9A, 0xFF7BE39A, 0xFFB98CFF };
+        for (int i = 0; i < 5; i++) { double s = n == 4 ? new double[] { 10, 13, 18, 13, 10 }[i] : 10; icons.Children.Add(new Border { Width = s, Height = s, CornerRadius = new CornerRadius(s * .28), Background = UI.B(cols[i]), Margin = new Thickness(2.5, 0, 2.5, n == 3 && i == 2 ? 8 : 0), VerticalAlignment = VerticalAlignment.Bottom }); }
+        var bar = new Border { Height = hz ? 16 : 18, Width = hz ? double.NaN : n == 4 ? 102 : 88, Background = hz ? glass : n == 0 ? UI.B(0xB0F4F4F8) : black, CornerRadius = new CornerRadius(hz ? 0 : n == 3 ? 9 : 6), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, hz ? 0 : 4) };
+        if (hz) bar.HorizontalAlignment = HorizontalAlignment.Stretch; else bar.HorizontalAlignment = HorizontalAlignment.Center; if (n == 5) { bar.BorderBrush = UI.Accent; bar.BorderThickness = new Thickness(0, 0, 0, 1.6); }
+        if (n == 1) { bar.Height = 4; bar.Width = 46; bar.CornerRadius = new CornerRadius(2); bar.Background = UI.B(0xE0FFFFFF); return Set.Screen(notch, bar); }
+        if (n == 3) return Set.Screen(notch, new Ellipse { Width = 30, Height = 26, Fill = black, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 5) }, bar, icons);
+        return Set.Screen(notch, bar, icons);
     }
 
     void Dock(StackPanel p)
@@ -425,10 +440,10 @@ class ConfigWindow : Window
         Set.Row(c, "Show the dock", "Takes the place of the Windows taskbar.", Set.Switch(App.DockOn, App.SetDock));
         Set.Row(c, "Position", null, Set.Choice(new[] { "Bottom", "Left", "Right" }, Settings.DockSide, v => { Settings.Set("dock.side", v); after(); }));
         Set.Row(c, "Hide it over full-screen and maximized apps", null, Set.Switch(Settings.DockAutoHide, v => { Settings.Set("dock.autohide", v); after(); }));
-        p.Children.Add(Set.Head("Look")); c = Set.Card(p);
-        Set.SwitchRow(c, "Liquid glass", "The glass swells and lights up under your cursor, and the icons ride the wave.", "dock.glass", Settings.Bool("dock.glass", true));
+        p.Children.Add(Set.Head("Look")); p.Children.Add(Set.Note("The dock follows the notch style: " + global::Notch.StyleNames[Array.IndexOf(global::Notch.Styles, global::Notch.Style)] + ".")); c = Set.Card(p);
+        if (!global::Notch.Mini) Set.SwitchRow(c, "Liquid glass", "The glass swells and lights up under your cursor, and the icons ride the wave.", "dock.glass", Settings.Bool("dock.glass", true));
         Set.SlideRow(c, "Icon size", null, "dock.icon", Settings.DockIcon, 24, 44, 1, x => x.ToString("0"), after);
-        Set.SlideRow(c, "Zoom under the cursor", null, "dock.zoom", Settings.DockZoom, 1, 2, .05, x => x < 1.01 ? "Off" : Math.Round(x * 100) + "%", after);
+        if (!global::Notch.Mini || global::Notch.Style == "nook") Set.SlideRow(c, "Zoom under the cursor", null, "dock.zoom", Settings.DockZoom, 1, 2, .05, x => x < 1.01 ? "Off" : Math.Round(x * 100) + "%", after);
         p.Children.Add(Set.Head("Apps")); c = Set.Card(p);
         Set.SlideRow(c, "Recent apps", "The first half shows what you pin with Windows' Pin to taskbar. Open apps are always in the second half.", "dock.recent", Settings.DockRecent, 0, 10, 1, x => x.ToString("0"), after);
     }
