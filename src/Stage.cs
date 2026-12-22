@@ -49,12 +49,13 @@ static class Stage
 
     // ---- what the page says: "new", "sdp ...", "zones [[id,x,y,w,h],...]" (fractions of the screen) ----
     class Zone { public string Id; public Rect At; }
+    static string filmSize;
     static volatile Zone[] zones = new Zone[0];
     public static void FromPage(string m)
     {
         if (m == "new") { Interlocked.Increment(ref round); return; }
         if (m.StartsWith("sdp ")) { answer = m.Substring(4); answered.Set(); return; }
-        if (m.StartsWith("film ")) { App.Log("video on Stage: " + new string(m.Substring(5).Take(20).Where(c => char.IsDigit(c) || c == 'x').ToArray())); return; }
+        if (m.StartsWith("film ")) { string size = new string(m.Substring(5).Take(20).Where(c => char.IsDigit(c) || c == 'x').ToArray()); if (size != filmSize) App.Log("video on Stage: " + size); filmSize = size; return; }
         if (m.StartsWith("zones ")) zones = ReadZones(m.Substring(6));
     }
     static Zone[] ReadZones(string json)

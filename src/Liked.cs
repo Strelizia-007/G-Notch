@@ -28,7 +28,7 @@ static class Liked
     // the helper says hello once a minute while Chrome is open, and each second from a music tab
     public static bool Live { get { return DateTime.UtcNow - seen < TimeSpan.FromSeconds(100); } }
     public static string Version { get { return Settings.Get("helper.version", ""); } }   // of the helper that was here last; empty: never added
-    static string newest;
+    static string newest, quality = "";
     public static string Newest
     {
         get
@@ -46,7 +46,7 @@ static class Liked
 
     internal static bool SameSong(string a, string b)
     {
-        a = (a ?? "").Trim(); b = (b ?? "").Trim();
+        a = Regex.Replace(a ?? "", @"\s+", " ").Trim(); b = Regex.Replace(b ?? "", @"\s+", " ").Trim();   // Chrome shows two spaces in a title as one
         return a.Length > 0 && b.Length > 0 && (a.StartsWith(b, StringComparison.OrdinalIgnoreCase) || b.StartsWith(a, StringComparison.OrdinalIgnoreCase));
     }
     internal static bool Allowed(string origin) { return origin != null && origin.StartsWith("chrome-extension://"); }
@@ -73,6 +73,7 @@ static class Liked
         bool? was = State;
         d.TryGetValue("liked", out o); title = name; liked = o as bool?; site = where; at = DateTime.UtcNow;
         if (was != State) App.UI.BeginInvoke(new Action(() => { if (Changed != null) Changed(); }));
+        string q0 = d.TryGetValue("quality", out o) ? o as string ?? "" : ""; if (q0 != quality && Regex.IsMatch(q0, "^[A-Za-z0-9 ]{1,60}$")) App.Log("YouTube quality: " + (quality = q0));
         bool press = want && State.HasValue; want = false;
         bool film = mine && d.TryGetValue("video", out o) && o is bool && (bool)o; int round = film ? Stage.Round : 0; if (round != 0) Stage.StillPlaying();
         return Json("{\"press\":" + (press ? "true" : "false") + ",\"watch\":" + round + "}");

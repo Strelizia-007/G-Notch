@@ -14,7 +14,7 @@ static class App
 {
     static readonly string LogFile = Path.Combine(Wallpaper.Root, "germu.log");
     static readonly string DockOff = Path.Combine(Wallpaper.Root, "dock.off");
-    public const string FullName = "Germu Notch", Name = "G-Notch", Version = "v1.11";   // raise the version with every update, and add it to CHANGELOG.md
+    public const string FullName = "Germu Notch", Name = "G-Notch", Version = "v1.12";   // raise the version with every update, and add it to CHANGELOG.md
     public static Dispatcher UI;
     static WF.NotifyIcon tray;
     static DockBar dock;
@@ -413,7 +413,7 @@ static class SelfTest
         check("web server: a request is read, a broken one refused", rq != null && rq.Path == "/k/up" && rq.Q("name") == "a b.jpg" && rq.Q("left") == "2" && rq.Text() == "hello" && Http.Read(new MemoryStream(new byte[] { 65, 10 })) == null && Http.Same("abc", "abc") && !Http.Same("abd", "abc") && !Http.Same(null, "abc"));
         var qrm = Qr.Make("http://192.168.100.200:47616/0123456789abcdef0123/"); File.WriteAllLines(Path.Combine(Path.GetTempPath(), "germu-qr.txt"), Enumerable.Range(0, 33).Select(y => new string(Enumerable.Range(0, 33).Select(x => qrm[y, x] ? '1' : '0').ToArray())));
         check("phone code: the three corner marks and the fixed dot are there", qrm[0, 0] && qrm[3, 3] && !qrm[1, 1] && qrm[0, 32] && qrm[32, 0] && qrm[25, 8] && !qrm[7, 7]);
-        check("liked mark: only an extension may report, and only for the song that plays", Liked.Allowed("chrome-extension://abc") && !Liked.Allowed("https://evil.example") && !Liked.Allowed(null) && Liked.SameSong("Harbour", "harbour ") && !Liked.SameSong("", "x") && !Liked.SameSong("One", "Two"));
+        check("liked mark: only an extension may report, and only for the song that plays", Liked.Allowed("chrome-extension://abc") && !Liked.Allowed("https://evil.example") && !Liked.Allowed(null) && Liked.SameSong("Harbour", "harbour ") && Liked.SameSong("Tokyo  - Night", "Tokyo - Night") && !Liked.SameSong("", "x") && !Liked.SameSong("One", "Two"));
         double px = 172, pv = 0, top = 0; for (int i = 0; i < 90; i++) { Notch.Step(ref px, ref pv, 420, 1 / 60.0); top = Math.Max(top, px); }
         check("notch spring: overshoots a little, then settles", top > 422 && top < 450 && Math.Abs(px - 420) < 0.5);
         check("codes: found in messages", Notify.CodeIn("Your verification code is 482913. Do not share it.") == "482913" && Notify.CodeIn("G-551204 is your Google code") == "551204" && Notify.CodeIn("Use OTP 123-456 to pay Rs 5000") == "123456");

@@ -4,6 +4,14 @@ All changes to G-Notch, newest first, grouped by date.
 
 ## 2026-12-22
 
+### v1.12
+
+#### Changed
+- **Stage:** YouTube videos in 4K or 8K play at 1080p on a Full HD screen, so Chrome holds less memory. With YouTube Premium they play in the best quality the video has.
+
+#### Fixed
+- **Stage:** no video, and no like button, for songs with two spaces in their title.
+
 ### v1.11
 
 #### Added

@@ -48,10 +48,10 @@ const site = SITES[location.hostname];
 const ask = (to, data) => chrome.runtime.sendMessage({ to, data }).catch(() => null);
 
 // ---------- the video, picture only: the sound stays in this tab ----------
-let finer = '';   // the address the higher quality was asked for: once a video, so your own choice in the player stands
+let quality = '', finer = '';   // the video 1080p was asked for: once a video, so your own choice in the player stands
 function fine() {
   if (!/(^|\.)youtube\.com$/.test(location.hostname)) return; const at = new URL(location.href).searchParams.get('v') || location.pathname; if (at === finer) return;
-  finer = at; ask('quality', true);
+  finer = at; ask('quality', true).then(r => { quality = r || ''; });
 }
 // highest H.264 level first: the first in the list often stops at 720p
 const level = c => { const m = /profile-level-id=([0-9a-f]{6})/i.exec(c.sdpFmtpLine || ''); return m ? parseInt(m[1].slice(4), 16) * 2 + (m[1].slice(0, 2) === '64' ? 1 : 0) : 0; };
@@ -73,7 +73,7 @@ async function send(v, round) {
   if (live !== me) return;
   if (!a || !a.sdp) { stop(); return; }
   await pc.setRemoteDescription({ type: 'answer', sdp: quick(a.sdp) });
-  const p = out.sender.getParameters(); p.encodings[0].maxBitrate = 20e6; p.encodings[0].maxFramerate = 30; p.encodings[0].scaleResolutionDownBy = Math.max(1, v.videoHeight / 1080);
+  const p = out.sender.getParameters(); p.encodings[0].maxBitrate = 20e6; p.encodings[0].maxFramerate = 30; p.encodings[0].scaleResolutionDownBy = Math.max(1, v.videoHeight / Math.max(1080, Math.round(Math.min(screen.width, screen.height) * devicePixelRatio)));
   p.degradationPreference = 'maintain-resolution'; out.sender.setParameters(p).catch(() => {});
 }
 
@@ -84,7 +84,7 @@ async function tick() {
     const s = site.song();
     if (s && s.title) {
       let v = site.video(); if (v && !seen(v)) v = null;
-      const r = await ask('liked', { title: s.title.trim(), liked: s.liked, video: !!v, site: location.hostname });
+      const r = await ask('liked', { title: s.title.trim(), liked: s.liked, video: !!v, site: location.hostname, quality });
       if (!r) wait = 15000;   // G-Notch closed: ask again now and then
       if (r && r.press && s.button) s.button.click();
       if (!r || !r.watch || !v) stop();
