@@ -31,13 +31,13 @@
 
 - **Notch in six styles, each with its own dock.** Classic with Germu the dog, Horizon, Droplet, Nook, Pulse, or Minimal, which springs between pages for music, timer, quick settings, notifications, calls and your phone. One-time codes get a **Copy** button.
 - **Liquid glass dock.** The glass swells and lights up under your cursor, and windows minimize into their icons.
-- **Music on the desktop.** Seven scenes that move with the real sound, and lyrics word by word in eight styles. On **Stage**, the video you play in Chrome fills your desktop.
+- **Music on the desktop.** Seven scenes that move with the real sound, and lyrics word by word in nine styles. **Stage** fills your desktop with the album cover, or the video you play in Chrome; right-click any part of it to change it.
 - **Phone sharing.** Throw photos from an iPhone or Android to your PC with one of eleven effects, or use the phone as a remote. Disconnect a phone from the notch.
 - **Liked songs.** See and change the like of the song that is playing.
 - **Living wallpaper.** Daily photo, live video or your photo as moving text, with eight clocks.
 - **Yours to arrange.** Drag and resize the clock, scenes, lyrics and widgets on the desktop.
 - **Reminders and daily tasks.** Your own, with a focus timer and a water goal.
-- **Tools.** Volume for each app, network speed, background apps, clipboard, shelf and screen time.
+- **Tools.** Screen recording to MP4 or GIF, text from the screen with translation, unit and money converter, volume for each app, network speed, background apps, clipboard, a shelf that zips and converts files, and screen time.
 - **One colour.** Pick it on a wheel and everything follows, or let the wallpaper decide.
 
 ## Installation
