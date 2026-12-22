@@ -12,7 +12,7 @@ class PopMenu : DropPanel
     public static bool IsOpen { get { return open != null && open.IsVisible; } }
     public static void CloseOpen() { if (IsOpen) open.Close(); }
     readonly bool besideDock = DockBar.TakeBeside();
-    readonly double centerX, bottomY;
+    readonly double centerX, bottomY; public bool Down;   // Down: hang under the point instead
 
     // centerX / bottomY in screen DIPs: the menu is centred on centerX with its bottom edge at bottomY.
     public PopMenu(double centerX, double bottomY) : base(250)
@@ -29,7 +29,7 @@ class PopMenu : DropPanel
     {
         if (besideDock) { DockBar.PlaceBeside(this); return; }
         Left = Math.Max(4, Math.Min(SystemParameters.PrimaryScreenWidth - ActualWidth - 4, centerX - ActualWidth / 2));
-        Top = Math.Max(4, bottomY - ActualHeight);
+        Top = Down ? Math.Min(bottomY, SystemParameters.PrimaryScreenHeight - ActualHeight - 4) : Math.Max(4, bottomY - ActualHeight);
     }
 
     public PopMenu Header(string text)

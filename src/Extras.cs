@@ -164,10 +164,10 @@ static class Earbuds
     static readonly DEVPROPKEY ConnectedKey = Key("83DA6326-97A6-4088-9453-A1923F573B29", 15);
     static readonly DEVPROPKEY NameKey = Key("A45C254E-DF1C-4EFD-8020-67D146A850E0", 14);   // DEVPKEY_Device_FriendlyName
 
-    public static List<Device> Read()
+    public static List<Device> Read(string bus = "BTHENUM")   // BTHLE: Bluetooth Low Energy, most mice and keyboards
     {
         var res = new List<Device>();
-        IntPtr set = SetupDiGetClassDevs(IntPtr.Zero, "BTHENUM", IntPtr.Zero, 0x2 | 0x4);   // DIGCF_PRESENT | DIGCF_ALLCLASSES
+        IntPtr set = SetupDiGetClassDevs(IntPtr.Zero, bus, IntPtr.Zero, 0x2 | 0x4);   // DIGCF_PRESENT | DIGCF_ALLCLASSES
         if (set == new IntPtr(-1)) return res;
         try
         {

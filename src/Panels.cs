@@ -54,11 +54,11 @@ class ControlCenter : DropPanel
     DateTime lastBright;
 
     // Every block of the Control Center, in its default order. Small ones sit two to a row; wide ones take a full row.
-    static readonly string[] DefaultOrder = { "wifi", "bt", "dark", "power", "airplane", "mic", "night", "focus", "display", "sound", "media" };
+    static readonly string[] DefaultOrder = { "wifi", "bt", "dark", "power", "airplane", "mic", "night", "focus", "display", "sound", "media", "gear" };
     static readonly Dictionary<string, string> Names = new Dictionary<string, string> {
         { "wifi", "Wi-Fi" }, { "bt", "Bluetooth" }, { "dark", "Dark mode" }, { "power", "Power mode" }, { "airplane", "Airplane" }, { "mic", "Microphone" },
-        { "night", "Night light" }, { "focus", "Focus" }, { "display", "Display" }, { "sound", "Sound" }, { "media", "Now playing" } };
-    static bool Wide(string id) { return id == "display" || id == "sound" || id == "media"; }
+        { "night", "Night light" }, { "focus", "Focus" }, { "display", "Display" }, { "sound", "Sound" }, { "media", "Now playing" }, { "gear", "Device batteries" } };
+    static bool Wide(string id) { return id == "display" || id == "sound" || id == "media" || id == "gear"; }
     const double Inner = 324;   // room for the tiles; the panel is sized from it
 
     bool editing;
@@ -98,10 +98,23 @@ class ControlCenter : DropPanel
         if (editing) EditTools(hidden); else Footer();
     }
 
+    // mouse, keyboard, controller, headphones: only there when one of them says how full it is
+    UIElement Batteries()
+    {
+        if (Gear.Now.Count == 0) return null; var rows = new StackPanel();
+        foreach (var d in Gear.Now)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) }; var n = UI.Text(d.Battery + "%", 12.5, d.Battery <= 15 ? UI.B(0xFFFF6B5E) : UI.White, FontWeights.SemiBold); DockPanel.SetDock(n, Dock.Right); row.Children.Add(n);
+            var name = UI.Text(d.Name, 12.5, UI.White, FontWeights.Normal); name.TextTrimming = TextTrimming.CharacterEllipsis; row.Children.Add(name); rows.Children.Add(row);
+        }
+        var c = Card(rows); return c;
+    }
+
     UIElement Make(string id)
     {
         switch (id)
         {
+            case "gear": return Batteries();
             case "wifi": return RadioTile("\uE701", "Wi-Fi", RadioKind.WiFi);
             case "bt": return RadioTile("\uE702", "Bluetooth", RadioKind.Bluetooth);
             case "dark": return Toggle("\uE708", "Dark mode", DarkMode.On, on => DarkMode.On = on);

@@ -74,6 +74,7 @@ class ShelfPanel : DropPanel
     {
         var head = new DockPanel();
         var clear = Kit.Pill("Clear", () => { Shelf.Clear(); Fill(); }); DockPanel.SetDock(clear, Dock.Right); head.Children.Add(clear);
+        if (Shelf.Items.Count > 1) { var zip = Kit.Pill("Zip all", () => { Close(); ShelfWork.Do("Zipping", () => ShelfWork.Zip(Shelf.Items.ToArray())); }); DockPanel.SetDock(zip, Dock.Right); head.Children.Add(zip); }
         head.Children.Add(Kit.Title("Shelf"));
         Body.Children.Add(head);
         Body.Children.Add(grid);
@@ -91,10 +92,10 @@ class ShelfPanel : DropPanel
             grid.Children.Add(Cell(p, 44, 84, UI.White, Fill));
         }
     }
-    // one file: drag it out, double-click to open it, right-click to take it off (Nook's tray uses it too)
+    // one file: drag it out, double-click to open it, right-click for its menu (Nook's tray uses it too)
     internal static FrameworkElement Cell(string path, double size, double width, Brush ink, Action gone)
     {
-        var cell = new StackPanel { Width = width, Margin = size < 40 ? new Thickness(0, 2, 0, 2) : new Thickness(0, 0, 6, 8), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = path + "\nDrag out · double-click to open · right-click to remove" };
+        var cell = new StackPanel { Width = width, Margin = size < 40 ? new Thickness(0, 2, 0, 2) : new Thickness(0, 0, 6, 8), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = path + "\nDrag out · double-click to open · right-click for zip, convert and more" };
         cell.Children.Add(new Image { Source = ShellIcon.Get(path), Width = size, Height = size });
         var n = UI.Text(System.IO.Path.GetFileName(path), size < 40 ? 9.5 : 11, ink, FontWeights.Normal); n.HorizontalAlignment = HorizontalAlignment.Center; n.MaxWidth = width - 4;
         cell.Children.Add(n);
@@ -105,7 +106,7 @@ class ShelfPanel : DropPanel
             if (e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(cell) - start).Length < 6) return;
             DragDrop.DoDragDrop(cell, new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Copy | DragDropEffects.Move);
         };
-        cell.MouseRightButtonUp += (s, e) => { e.Handled = true; Shelf.Remove(path); if (gone != null) gone(); };
+        cell.MouseRightButtonUp += (s, e) => { e.Handled = true; ShelfWork.Menu(path, gone); };
         return cell;
     }
 }
@@ -237,6 +238,10 @@ class ToolsPanel : DropPanel
         var g = new UniformGrid { Columns = 2 };
         g.Children.Add(Kit.Action("\uEF3C", "Color picker", () => "Copy a pixel's color", () => { Close(); ColorPicker.Pick(); }));
         g.Children.Add(Kit.Action("\uE924", "Screenshot", () => "Snip an area", () => { Close(); Process.Start(new ProcessStartInfo("ms-screenclip:") { UseShellExecute = true }); }));
+        g.Children.Add(Kit.Action("\uE714", Recorder.On ? "Stop recording" : "Record video", () => "MP4, your screen", () => { Close(); Recorder.Begin(false); }));
+        g.Children.Add(Kit.Action("\uE8B9", Recorder.On ? "Stop recording" : "Record GIF", () => "Up to a minute", () => { Close(); Recorder.Begin(true); }));
+        g.Children.Add(Kit.Action("\uE8D2", "Read text", () => "Copy or translate it", () => { Close(); ReadText.Pick(); }));
+        g.Children.Add(Kit.Action("\uE8EF", "Convert", () => "Units and money", () => { Close(); App.Open(new ConvertPanel()); }));
         g.Children.Add(Kit.Action("\uE7F4", "Standby", () => "Full-screen clock", () => { Close(); new Standby().Show(); }));
         g.Children.Add(Kit.Action("\uE713", "Settings", () => App.Name, () => { Close(); App.ShowConfig(); }));
         g.Children.Add(Kit.Action("\uE767", "App volume", () => "Each app on its own", () => { Close(); App.Open(new MixerPanel()); }));

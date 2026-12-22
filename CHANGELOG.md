@@ -12,6 +12,17 @@ All changes to G-Notch, newest first, grouped by date.
 
 - **Notch:** four more styles, each with its own movement: Horizon (clear glass with a dashboard), Droplet (wobbles and splits in two), Nook (rolls down, with a file tray) and Pulse (an edge that beats with the music).
 - **Dock:** every notch style now has its own dock. Minimal's is a small bar that springs open when the cursor comes near.
+- **Tools:** record the screen, or a part of it, as a video or a GIF.
+- **Tools:** read the text in any part of the screen, copy it or translate it.
+- **Tools:** convert units and money, like `5 km in miles` or `100 usd in inr`.
+- **Shelf:** right-click a file to zip it, make a picture or video smaller, or change a picture to PNG or JPG. The original stays.
+- **Control Center:** battery of Bluetooth mice, keyboards and headphones and of Xbox controllers, with a warning at 15%.
+- **Music:** choose the player the notch follows.
+
+#### Changed
+- **Stage:** the whole album cover fits the screen, from every player. Black bars and Spotify's card around it are taken off.
+- **Stage:** a bolder clock of polished metal in the song's colour.
+- **Stage:** the light around the edge now moves with the real sound: flowing colour, comets that leap on the beat, waves and sparks.
 
 #### Removed
 - **Phone sharing:** the Fetch and Dig effects.

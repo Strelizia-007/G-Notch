@@ -92,6 +92,7 @@ static class App
         then(ClockDrag.Start);
         then(Notify.Start);
         then(Downloads.Start);
+        then(Gear.Start);
         then(Beat.Start);   // before Scene, which writes its address for the page
         then(Scene.Start);
         then(Phone.Start);
@@ -104,6 +105,26 @@ static class App
         if (!signIn && !quiet) then(ShowConfig);   // opened by hand (not the sign-in autostart): show the configure window
         // New wallpaper at every sign-in (after a restart or shutdown) or when none is set yet.
         if (signIn || cur == null) NextWallpaper(); else then(() => Wallpaper.SetLockScreen(cur));
+    }
+
+    // makes real files in a folder of its own under Temp and reads them back
+    internal static void TestFiles(Action<string, bool> check)
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "germu-test-" + Process.GetCurrentProcess().Id); Directory.CreateDirectory(dir);
+        try
+        {
+            var v = new System.Windows.Media.DrawingVisual(); using (var c = v.RenderOpen()) { c.DrawRectangle(System.Windows.Media.Brushes.White, null, new Rect(0, 0, 2400, 1200)); c.DrawText(new System.Windows.Media.FormattedText("Hello from the notch", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new System.Windows.Media.Typeface("Segoe UI"), 120, System.Windows.Media.Brushes.Black), new System.Windows.Point(200, 400)); }
+            var r = new System.Windows.Media.Imaging.RenderTargetBitmap(2400, 1200, 96, 96, System.Windows.Media.PixelFormats.Pbgra32); r.Render(v); r.Freeze(); string png = Path.Combine(dir, "a.png"); using (var f = File.Create(png)) { var e = new System.Windows.Media.Imaging.PngBitmapEncoder(); e.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(r)); e.Save(f); }
+            Func<string, int> wide = p => { using (var f = File.OpenRead(p)) return System.Windows.Media.Imaging.BitmapDecoder.Create(f, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad).Frames[0].PixelWidth; };
+            string small = ShelfWork.Picture(png, "jpg", 1920, 80), again = ShelfWork.Picture(png, "jpg", 0, 92), zip = ShelfWork.Zip(new[] { png, small, again }); int inside; using (var z = System.IO.Compression.ZipFile.OpenRead(zip)) inside = z.Entries.Count;
+            check("shelf: smaller, converted and zipped, original kept", wide(small) == 1920 && wide(again) == 2400 && wide(png) == 2400 && inside == 3 && ShelfWork.Free(png, "a", "png") != png);
+            bool read; try { read = Task.Run(() => ReadText.From(r)).Result.ToLowerInvariant().Contains("hello from the notch"); } catch (Exception e) { read = e.GetBaseException().Message.StartsWith("Windows has no text reader"); } check("read text: finds the words in a picture", read);
+            string gif = Path.Combine(dir, "a.gif"); using (var f = File.Create(gif)) { for (int i = 0; i < 3; i++) Recorder.AddFrame(f, new System.Windows.Media.Imaging.TransformedBitmap(r, new System.Windows.Media.ScaleTransform(.1 , .1)), 10, i == 0); f.WriteByte(0x3B); }
+            using (var f = File.OpenRead(gif)) { var g = System.Windows.Media.Imaging.BitmapDecoder.Create(f, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad); check("GIF: every picture is in it", g.Frames.Count == 3 && g.Frames[2].PixelWidth == 240); }
+            string mp4 = Path.Combine(dir, "a.mp4"); bool made; try { var sw = Stopwatch.StartNew(); Task.Run(() => Recorder.Video(new System.Drawing.Rectangle(0, 0, 640, 360), mp4, () => sw.Elapsed.TotalSeconds > 1.2)).Wait(20000); made = new FileInfo(mp4).Length > 2000; if (made) made = new FileInfo(ShelfWork.Video(mp4)).Length > 1000; } catch (Exception e) { Log("test video: " + e.GetBaseException().Message); made = false; } check("recording: a video is made, and can be made smaller", made);
+        }
+        catch (Exception e) { check("files: " + e.GetBaseException().Message, false); }
+        finally { Directory.Delete(dir, true); }
     }
 
     static void BuildTray()
@@ -404,6 +425,17 @@ static class SelfTest
         var st8 = new Dictionary<string, Dictionary<string, int>>(); ScreenTime.Add(st8, "d", "a", 5); ScreenTime.Add(st8, "d", "a", 5); check("screen time adds up", st8["d"]["a"] == 10 && ScreenTime.Says(3900) == "1 h 5 min" && ScreenTime.Says(59) == "0 min");
         { double l, r; var x = DockBar.Push(new[] { 1, 1.5, 2, 1.5, 1.0 }, new double[] { 25, 75, 125, 175, 225 }, 50, 30, 125, out l, out r); check("dock lens: the icon under the cursor stays, the others make room", Math.Abs(x[2]) < .01 && x[1] < x[2] && x[3] > x[2] && Math.Abs(x[1] + x[3]) < .01 && Math.Abs(l + r - 60) < .01 && x[0] < x[1] + .01); }
         try { foreach (var s in Notch.Styles) { Notch.Force = s; check("settings: every page opens in " + s, ConfigWindow.TryAll() > 8); } } catch (Exception e) { check("settings: every page opens (" + Notch.Style + "): " + e.Message + " " + e.StackTrace.Split('\n')[Math.Min(3, e.StackTrace.Split('\n').Length - 1)].Trim(), false); } Notch.Force = null;
+        bool want; Func<string, string> ans = q => Units.Answer(q, out want) ?? "none";
+        check("convert: units", ans("5 km in miles") == "3.107 mi" && ans("72 f") == "22.222 \u00B0C" && ans("1,000 g to kg") == "1 kg" && ans("6 ft") == "1.829 m" && ans("10 in in cm") == "25.4 cm" && ans("5 km in kg") == "none" && ans("hello") == "none" && ans("") == "none" && Units.Whole());
+        { var keep = Units.Rates; string was = Units.Day; bool read = Units.Parse("<Cube time='2026-12-21'><Cube currency='USD' rate='1.25'/><Cube currency='INR' rate='100'/><Cube currency='GBP' rate='0.8'/><Cube currency='JPY' rate='160'/><Cube currency='CHF' rate='0.95'/>"); check("convert: money", read && ans("100 usd in inr") == "8,000.00 INR" && ans("\u20AC10 usd") == "12.50 USD" && ans("$ 5 gbp") == "3.20 GBP" && !Units.Parse("<html>")); Units.Rates = keep; Units.Day = was; }
+        check("translate: long text goes in pieces, nothing is lost", string.Concat(ReadText.Pieces(new string('a', 900) + " b " + string.Concat(Enumerable.Repeat("word \u0D05\u0D06 ", 200)), 450)).Replace(" ", "").Length == 901 + 200 * 6 && ReadText.Pieces(string.Concat(Enumerable.Repeat("word \u0D05\u0D06 ", 200)), 450).All(x => System.Text.Encoding.UTF8.GetByteCount(x) <= 450));
+        check("players: short names", Media.Short("Spotify.exe") == "Spotify" && Media.Short("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify") == "SpotifyMusic" && Media.Short("MSEdge") == "MSEdge");
+        App.TestFiles(check);
+        {
+            Func<int, int, System.Drawing.Rectangle, bool, byte[]> pic = (w, h, at, clear) => { using (var b = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb)) using (var g = System.Drawing.Graphics.FromImage(b)) using (var m = new MemoryStream()) { g.Clear(clear ? System.Drawing.Color.Transparent : System.Drawing.Color.Black); g.FillRectangle(System.Drawing.Brushes.Orange, at); if (clear) g.FillRectangle(System.Drawing.Brushes.Green, 40, 250, 90, 30); b.Save(m, System.Drawing.Imaging.ImageFormat.Png); return m.ToArray(); } };
+            Func<byte[], string, string> size = (d, app) => { using (var b = new System.Drawing.Bitmap(new MemoryStream(Media.Clean(d, app)))) return b.Width + "x" + b.Height; };
+            check("covers: bars and Spotify's card come off, whole covers stay", size(pic(480, 360, new System.Drawing.Rectangle(0, 45, 480, 270), false), "Chrome") == "480x270" && size(pic(480, 270, new System.Drawing.Rectangle(105, 0, 260, 270), false), "MSEdge").EndsWith("x270") && size(pic(300, 300, new System.Drawing.Rectangle(33, 0, 234, 234), true), "Spotify.exe") == "234x234" && size(pic(150, 150, new System.Drawing.Rectangle(0, 0, 150, 150), false), "Chrome") == "150x150" && size(pic(150, 150, new System.Drawing.Rectangle(70, 70, 10, 10), false), "Chrome") == "150x150");
+        }
         check("notch styles: names, words and springs", Notch.Styles.Length == Notch.StyleNames.Length && Notch.Styles.Length == Notch.StyleSays.Length);
         { double p = 0, v = 0, top2 = 0; for (int i = 0; i < 300; i++) { Notch.Step(ref p, ref v, 100, .016, 250, 13.5); top2 = Math.Max(top2, p); } double q = 0, u = 0, top3 = 0; for (int i = 0; i < 300; i++) { Notch.Step(ref q, ref u, 100, .016, 190, 27); top3 = Math.Max(top3, q); } check("notch styles: Droplet wobbles, Horizon glides, both arrive", top2 > 112 && top3 < 100.6 && Math.Abs(p - 100) < .5 && Math.Abs(q - 100) < .5); }
         { double a = 0, b = 0; for (int i = 0; i < 60; i++) a = Glide.Near(a, 100, 1 / 60.0, 11); for (int i = 0; i < 144; i++) b = Glide.Near(b, 100, 1 / 144.0, 11); check("scrolling: arrives, and the same at 60 and 144 frames a second", a > 99.9 && a <= 100 && Math.Abs(a - b) < .01); }

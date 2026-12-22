@@ -29,6 +29,15 @@ static class WinRt
         return tcs.Task;
     }
 
+    // Windows' own memory and files, without .NET's stream helpers (they are built against other type names)
+    [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("905a0fef-bc53-11df-8c49-001e4fc686da"), System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
+    interface IBytes { void Get(out System.IntPtr p); }
+    public static void Fill(Windows.Storage.Streams.Buffer to, byte[] from) { System.IntPtr p; ((IBytes)(object)to).Get(out p); System.Runtime.InteropServices.Marshal.Copy(from, 0, p, from.Length); to.Length = (uint)from.Length; }
+    public static async Task<IRandomAccessStream> Open(string path, bool write)
+    {
+        var f = await Run(Windows.Storage.StorageFile.GetFileFromPathAsync(path)); return await Run(f.OpenAsync(write ? Windows.Storage.FileAccessMode.ReadWrite : Windows.Storage.FileAccessMode.Read));
+    }
+
     public static async Task<byte[]> ReadAll(IRandomAccessStreamReference reference)
     {
         if (reference == null) return null;

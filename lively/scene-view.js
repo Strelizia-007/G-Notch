@@ -138,7 +138,7 @@ function buildTemplate() {
     t === 'vinyl' ? '<div class="disc spin"><u></u><img class="art"><b></b></div><div class="shine"></div><div class="arm"><i></i></div>' + meta :
     t === 'half' ? '<div class="rec"><div class="sheen spin"></div><div class="rim spin"></div><div class="lab spin"><img class="art"><i></i></div></div><div class="ws"></div>' :
     t === 'cascade' ? '<div class="cw"></div>' :
-    t === 'stage' ? '<div class="sbg"><canvas width="384" height="216"></canvas></div><video class="sv" muted playsinline autoplay></video><div class="shade"></div><div class="runs"><div class="run rt"><i></i></div><div class="run rr"><i></i></div><div class="run rb"><i></i></div><div class="run rl"><i></i></div></div>'
+    t === 'stage' ? '<div class="sbg"><canvas width="384" height="216"></canvas></div><div class="sart"></div><video class="sv" muted playsinline autoplay></video><div class="shade"></div><canvas class="rim" width="960" height="540"></canvas>'
       + '<div class="pl sck" data-p="clock"><span></span><b></b></div><div class="pl say" data-p="words"></div><div class="pl" data-p="list"><div class="glas list"></div></div><div class="pl cov" data-p="cover"></div>'
       + '<div class="pl glas bar" data-p="bar">' + icon('prev', 'prev') + icon('play', 'play') + icon('next', 'next') + '<div class="m"><b class="t"></b><small class="a"></small><div class="sk" data-z="seek"><i><em></em></i></div></div><div class="find" data-z="search">' + icon('find') + '<span>Search music</span></div></div>' :
     t === 'edge' ? meta : '';
@@ -146,7 +146,7 @@ function buildTemplate() {
   own = { line: -2, cur: -1, ws: [], ts: [], live: [] };
   const st = box.querySelector('.stage');
   if (st) { st.style.width = STAGE[t][0] + 'vw'; st.style.height = STAGE[t][1] + 'vw'; }
-  dotsShown = ''; edgeStill = false; loops = null; endFilm(); fillMeta();
+  dotsShown = ''; edgeStill = rim.still = false; loops = null; endFilm(); fillMeta();
   if (t === 'stage') { tell('new'); placeStage(); recentSongs(); }
 }
 
@@ -168,14 +168,20 @@ function applyLayout() {
   placeStage();
 }
 
+// A picture shaped much like the screen fills it; any other is shown whole, over the soft one
+function fitCover(e, pic) {
+  const shape = pic.width / pic.height, screen = innerWidth / innerHeight, near = Math.abs(shape / screen - 1) < .14;
+  e.style.backgroundImage = 'url("' + pic.src + '")'; e.classList.toggle('fill', near); e.classList.toggle('side', !near && shape < screen);
+  e.style.setProperty('--in', (50 - 50 * shape / screen).toFixed(2) + '%'); e.classList.add('in');
+}
 function fillMeta() {
   for (const e of box.querySelectorAll('.t')) e.textContent = music.title || '';
   for (const e of box.querySelectorAll('.a')) e.textContent = music.artist || '';
   for (const e of box.querySelectorAll('img.art')) { if (music.art) e.src = music.art; else e.removeAttribute('src'); }
   const wide = box.querySelector('.sbg canvas');
   if (wide) {   // softened once, on a small picture: a blur on the big one would be worked out again for every frame
-    const pic = new Image(), src = music.art; wide.classList.remove('in');
-    pic.onload = () => { if (music.art !== src) return; const c = wide.getContext('2d'), k = Math.max(420 / pic.width, 252 / pic.height); c.filter = 'blur(6px) saturate(1.25)'; c.drawImage(pic, 192 - pic.width * k / 2, 108 - pic.height * k / 2, pic.width * k, pic.height * k); wide.classList.add('in'); };
+    const pic = new Image(), src = music.art, whole = box.querySelector('.sart'); whole.classList.remove('in'); wide.classList.remove('in');
+    pic.onload = () => { if (music.art !== src) return; const c = wide.getContext('2d'), k = Math.max(420 / pic.width, 252 / pic.height); c.filter = 'blur(6px) saturate(1.25)'; c.drawImage(pic, 192 - pic.width * k / 2, 108 - pic.height * k / 2, pic.width * k, pic.height * k); wide.classList.add('in'); fitCover(whole, pic); };
     if (src) pic.src = src;
     box.querySelector('.stage').style.setProperty('--a', music.color || 'var(--accent)');
   }
@@ -288,6 +294,7 @@ function listen(url) {
 }
 function hitBeat(strength, at) {
   kick = strength; kickAt = at;
+  if (scene && scene.template === 'stage') { rim.waves.push({ at, s: strength }); if (rim.waves.length > 3) rim.waves.shift(); }
   if (scene && scene.template === 'edge') { runs.push({ at, s: strength }); if (runs.length > 4) runs.shift(); }
 }
 const liveAudio = t => bands && t - bandsAt < 500;
@@ -456,11 +463,60 @@ function recentSongs() {
   });
 }
 window.germuRecent = recentSongs;
+// The light around Stage's edge. A ribbon of colour rises and falls with 20 bands of the real sound; comets chase each other
+// both ways round and leap ahead on the beat; every beat also sends a wave from the bottom middle up both sides, and where
+// the two halves meet at the top they burst into sparks. A new song sets off sparks all the way round.
+const rim = { waves: [], sparks: [], comets: [[0, 1, 1], [.5, 1, .8], [.25, -1, .9], [.75, -1, .7]], last: 0, song: '', ink: '', still: false };
+function rimAt(d, W, H) {   // a spot on the edge (0..1 clockwise from the top left) and the way inwards
+  let q = ((d % 1) + 1) % 1 * 2 * (W + H);
+  if (q < W) return [q, 0, 0, 1]; q -= W; if (q < H) return [W, q, -1, 0]; q -= H; if (q < W) return [W - q, H, 0, -1]; return [0, H - (q - W), 1, 0];
+}
+function rimSparks(d, n, W, H, power) {
+  const [x, y, nx, ny] = rimAt(d, W, H);
+  for (let i = 0; i < n && rim.sparks.length < 170; i++) { const a = Math.atan2(ny, nx) + (Math.random() - .5) * 2.7, v = (.25 + Math.random()) * power; rim.sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, fade: .7 + Math.random() * 1.1, r: 2 + Math.random() * 5, c: Math.random() < .3 ? 2 : i & 1 }); }
+}
+function rimFrame(t, b) {
+  if (!music.playing && rim.still) return; rim.still = !music.playing;   // paused: one calm picture
+  const cv = box.querySelector('.rim'), c = cv.getContext('2d'), W = cv.width, H = cv.height, dt = Math.min(.1, (t - rim.last) / 1000), ink = music.color || '#ff8a3d'; rim.last = t;
+  if (rim.ink !== ink) {   // soft lights: the song's colour, a neighbour of it, white, and a ring of eight that flows round
+    rim.ink = ink; const [r, g, bl] = hex(ink.slice(1)).map(v => v / 255), hi = Math.max(r, g, bl), lo = Math.min(r, g, bl), d = hi - lo;
+    rim.h = !d ? 265 : hi === r ? ((g - bl) / d * 60 + 360) % 360 : hi === g ? (bl - r) / d * 60 + 120 : (r - g) / d * 60 + 240; rim.sat = d < .08 ? 35 : 95;
+    rim.dot = [[rim.h, rim.sat, 62], [rim.h - 48, rim.sat, 64], [rim.h, 30, 96], ...[0, 22, 40, 14, -20, -48, -70, -34].map(q => [rim.h + q, rim.sat, 56])].map(q => { const k = document.createElement('canvas'); k.width = k.height = 64; const s = k.getContext('2d'), g = s.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [at, a] of [[0, 1], [.25, .65], [.6, .18], [1, 0]]) g.addColorStop(at, 'hsla(' + q[0] + ',' + q[1] + '%,' + q[2] + '%,' + a + ')'); s.fillStyle = g; s.fillRect(0, 0, 64, 64); return k; });
+  }
+  const light = (k, x, y, r, a) => { c.globalAlpha = Math.min(1, a); c.drawImage(rim.dot[k], x - r, y - r, 2 * r, 2 * r); };
+  c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.clearRect(0, 0, W, H); c.globalCompositeOperation = 'lighter';
+  const P = 2 * (W + H), foot = (W + H + W / 2) / P;   // foot: the bottom middle
+  rim.waves = rim.waves.filter(w => { w.q = (t - w.at) / 820; if (w.q >= 1 && !w.done) { w.done = true; rimSparks(W / 2 / P, Math.round(10 + 20 * w.s), W, H, 210); } return w.q < 1; });
+  // the ribbon
+  const N = 132, flow = t / 900;
+  for (let i = 0; i < N; i++) {
+    const d = i / N, away = Math.abs(((d - foot + 1.5) % 1) - .5) * 2, f = Math.min(18.99, away * 19), k = Math.floor(f), g = f - k;   // bass at the bottom middle, high notes at the top
+    const v0 = band(t, k), v = v0 !== null ? v0 * (1 - g) + band(t, k + 1) * g : music.playing ? .3 + .3 * Math.sin(t / 260 + k) : .12;
+    let up = 12 + 74 * v + 9 * Math.sin(d * 63 + t / 210) * (.3 + v) + 7 * Math.sin(d * 38 - t / 150) * (.3 + b);
+    for (const w of rim.waves) up += 70 * w.s * (1 - w.q * .5) * Math.exp(-Math.pow((away - w.q) * 14, 2));
+    const [x, y, nx] = rimAt(d, W, H), deep = Math.max(8, up), wide = 40, c1 = (((d * 16 + flow) % 8) + 8) % 8, a = Math.floor(c1), m = c1 - a, force = .34 + .34 * b + .2 * v;
+    for (const [col, share] of [[a, 1 - m], [(a + 1) % 8, m]]) { c.globalAlpha = Math.min(1, force * share); if (nx) c.drawImage(rim.dot[3 + col], x - deep, y - wide, 2 * deep, 2 * wide); else c.drawImage(rim.dot[3 + col], x - wide, y - deep, 2 * wide, 2 * deep); }
+  }
+  c.globalAlpha = .5 + .5 * b; c.lineWidth = 3 + 3 * b; c.strokeStyle = 'hsl(' + rim.h + ',' + rim.sat + '%,72%)'; c.strokeRect(0, 0, W, H);   // the thin bright line the light comes from
+  if (!music.playing) return;
+  // the beat's wave: two bright heads
+  for (const w of rim.waves) for (const way of [1, -1]) for (let n = 0; n < 9; n++) { const q = w.q - n * .018; if (q < 0) break; const [x, y] = rimAt(foot + way * q / 2, W, H); light(n < 2 ? 2 : way > 0 ? 0 : 1, x, y, (n < 2 ? 30 : 46) - n * 3, w.s * (1 - n / 9)); }
+  // comets
+  const speed = .055 + .34 * b;
+  rim.comets.forEach((m, i) => {
+    m[0] += m[1] * speed * m[2] * dt; const tail = .05 + speed * .32;
+    for (let n = 26; n >= 0; n--) { const e = n / 26, [x, y, nx, ny] = rimAt(m[0] - m[1] * e * tail, W, H), sway = 5 + 5 * Math.sin(t / 120 + n * .5 + i); light(n < 3 ? 2 : i & 1, x + nx * sway, y + ny * sway, (n < 3 ? 13 : 19) * (1 - e) + 3 + 9 * b, .85 * (1 - e)); }
+    if (Math.random() < .12 + .6 * b) rimSparks(m[0], 1 + (b > .6 ? 1 : 0), W, H, 70 + 120 * b);
+  });
+  if (rim.song !== music.title) { rim.song = music.title; for (let i = 0; i < 40; i++) rimSparks(i / 40, 3, W, H, 230); }
+  // sparks
+  rim.sparks = rim.sparks.filter(p => { p.life -= dt * p.fade; p.vx *= 1 - 1.6 * dt; p.vy = p.vy * (1 - 1.6 * dt) + 40 * dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.life > 0) light(p.c, p.x, p.y, p.r * (.5 + p.life), p.life * (.65 + .35 * Math.sin(t / 45 + p.x))); return p.life > 0; });
+}
 function stageFrame(b, p) {
   const now = new Date(), t = hm(now);
   if (t !== clockText || !box.querySelector('.sck b').textContent) { clockText = t; box.querySelector('.sck b').textContent = t; box.querySelector('.sck span').textContent = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); }
   const want = music.playing ? 'pause' : 'play', btn = box.querySelector('[data-z=play] path'); if (btn.getAttribute('d') !== ICON[want]) btn.setAttribute('d', ICON[want]);
-  for (const r of box.querySelectorAll('.run')) r.style.opacity = (.45 + .55 * b).toFixed(1);
+  rimFrame(performance.now(), b);
   box.querySelector('.bar em').style.width = (music.dur > 0 ? Math.min(100, p / music.dur * 100) : 0).toFixed(1) + '%';
   const say = box.querySelector('.say'), sung = (music.lines || []).length > 0, i = sung ? lineIndex(p) : -1;
   if (i !== own.line) {

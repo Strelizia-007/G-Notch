@@ -13,6 +13,8 @@
 | Song title and artist | lrclib.net | Only with lyrics on |
 | Your calendar | The address you paste | Only if you paste one |
 | Song and video clips | Spotify's and Apple's picture servers | Only with Stage on and such a clip playing |
+| Text you translate | mymemory.translated.net | Only when you press a language |
+| Exchange rates | ecb.europa.eu | Only when you convert money, at most twice a day |
 | New versions | api.github.com and github.com | Only when you press **Check for update** |
 | Web widgets | The address you type | Only if you add one |
 
@@ -32,7 +34,7 @@ It runs only on Spotify, YouTube, YouTube Music, Apple Music and SoundCloud. It 
 
 ## What is stored
 
-Settings, tasks, reminders, notes, shelf links and recent apps, as plain text in `data`; screen time too, if you turn it on. With Stage on, your last five songs in `lively\recent.js`. Clipboard history stays in memory, and one-time codes you copy from the notch are left out of it. Sound is measured, never recorded.
+Settings, tasks, reminders, notes, shelf links and recent apps, as plain text in `data`; screen time too, if you turn it on. With Stage on, your last five songs in `lively\recent.js`. Clipboard history stays in memory, and one-time codes you copy from the notch are left out of it. Sound is measured, never recorded. Screen recordings are made only when you start one and stay in `Videos\G-Notch`; reading text from the screen happens on this PC.
 
 ---
 

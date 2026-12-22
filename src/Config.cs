@@ -279,6 +279,9 @@ class ConfigWindow : Window
             Settings.Set("music.style", Scene.Styles[n]); if (n > 0) Settings.Set("music.lyrics", true);
         });
         LayoutRow(Set.Card(p));
+        p.Children.Add(Set.Head("Player")); var pl = Set.Card(p); var ids = new List<string> { "" }; ids.AddRange(Media.Players()); string chosen = Media.Follow;
+        Action<string> line = id => Set.Row(pl, id == "" ? "Whichever plays" : Media.Short(id), id == "" ? "Windows picks the one you used last." : "The notch stays with it while it is open." , id == chosen ? (UIElement)Set.T("Followed", 12.5, true, Skin.Pick) : Set.Button("Follow", () => { Media.Choose(id); Again(); }));
+        foreach (var id in ids) line(id);
         p.Children.Add(Set.Head("In the notch")); var c = Set.Card(p);
         Set.SwitchRow(c, "Synced lyrics", "The notch widens to each line. Lyrics come from lrclib.net, which gets the song's title and artist.", "music.lyrics", Settings.Lyrics);
         p.Children.Add(Set.Head("Chrome helper")); var card = Set.Card(p); string was = null;
@@ -600,7 +603,7 @@ class ConfigWindow : Window
         var t = new StackPanel { Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }; t.Children.Add(Set.T(App.FullName + " " + App.Version, 20, true, null));
         t.Children.Add(Set.T("Built " + File.GetLastWriteTime(Process.GetCurrentProcess().MainModule.FileName).ToString("d MMMM yyyy, HH:mm"), 12.5, false, Skin.Soft)); t.Children.Add(Set.T("Free notch, dock and desktop for Windows 11", 12.5, false, Skin.Soft)); row.Children.Add(t); c.Children.Add(row);
         c = Set.Card(p);
-        Set.Row(c, "Online services", "Bing (photos), Wikimedia Commons (videos), Open-Meteo (weather), ipwho.is (your city, only if Windows location is off), lrclib.net (lyrics, only if on). No accounts, no ads, no tracking.", null);
+        Set.Row(c, "Online services", "Bing (photos), Wikimedia Commons (videos), Open-Meteo (weather), ipwho.is (your city, only if Windows location is off), mymemory.translated.net (translation, only when you press a language), the European Central Bank (exchange rates, only when you convert money), lrclib.net (lyrics, only if on). No accounts, no ads, no tracking.", null);
         Set.Row(c, "Licence", "Free software under the GNU General Public License, version 3. It comes without a warranty.", Set.Button("Open", () => Open(Path.Combine(Wallpaper.Root, "LICENSE"))));
         Set.Row(c, "App folder", "To remove everything, use the Danger zone on the General page.", Set.Button("Open", () => Open(Wallpaper.Root)));
     }

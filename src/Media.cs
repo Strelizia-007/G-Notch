@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -29,7 +31,7 @@ static class Media
         try
         {
             mgr = await WinRt.Run(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
-            mgr.CurrentSessionChanged += (s, e) => ui.BeginInvoke(new Action(Attach));
+            mgr.CurrentSessionChanged += (s, e) => ui.BeginInvoke(new Action(Attach)); mgr.SessionsChanged += (s, e) => ui.BeginInvoke(new Action(() => { if (Follow.Length > 0) Attach(); }));
             Attach();
         }
         catch (Exception e) { global::App.Log("media unavailable: " + e.Message); }
@@ -39,9 +41,24 @@ static class Media
     // at once; each used to start its own read on its own thread, and listeners of earlier players were never removed.
     // On 2026-12-21 Germu crashed inside Windows.Media.MediaControl.dll while such an object was being cleaned up.
     static bool reading, again, newSong;
+
+    public static string Follow { get { return Settings.Get("media.follow", ""); } }
+    public static void Choose(string app) { Settings.Set("media.follow", app); if (mgr != null) Attach(); }
+    // every player that is open now, and the chosen one even when it is closed
+    public static List<string> Players()
+    {
+        var l = new List<string>(); try { if (mgr != null) l = mgr.GetSessions().Select(x => x.SourceAppUserModelId ?? "").Where(x => x.Length > 0).Distinct().ToList(); } catch (Exception) { }
+        if (Follow.Length > 0 && !l.Contains(Follow)) l.Add(Follow); return l;
+    }
+    // "Spotify.exe", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "MSEdge" -> a short name
+    public static string Short(string id)
+    {
+        string s = id.Contains("!") ? id.Substring(0, id.IndexOf('_') > 0 ? id.IndexOf('_') : id.IndexOf('!')) : id; if (s.Contains("!") || id.Contains("_")) s = s.Substring(s.LastIndexOf('.') + 1); s = s.Substring(s.LastIndexOf('\\') + 1);
+        if (s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) s = s.Substring(0, s.Length - 4); return s.Length == 0 ? id : char.ToUpperInvariant(s[0]) + s.Substring(1);
+    }
     static void Attach()
     {
-        var s = mgr.GetCurrentSession();
+        Session s = null; if (Follow.Length > 0) s = mgr.GetSessions().FirstOrDefault(x => x.SourceAppUserModelId == Follow); if (s == null) s = mgr.GetCurrentSession();   // the player you chose, while it is open
         if (session != null)
             try { session.MediaPropertiesChanged -= OnSong; session.PlaybackInfoChanged -= OnPlayback; session.TimelinePropertiesChanged -= OnTimeline; }
             catch (Exception) { }   // that player has closed
@@ -82,7 +99,7 @@ static class Media
                 {
                     var p = await WinRt.Run(s.TryGetMediaPropertiesAsync());
                     title = p.Title ?? ""; artist = p.Artist ?? ""; app = s.SourceAppUserModelId ?? "";
-                    art = await WinRt.ReadAll(p.Thumbnail);
+                    art = Clean(await WinRt.ReadAll(p.Thumbnail), app);
                 }
                 playing = s.GetPlaybackInfo().PlaybackStatus == Status.Playing;
                 var t = s.GetTimelineProperties();
@@ -102,6 +119,33 @@ static class Media
         if (!Playing) return Position;
         var p = Position + (DateTimeOffset.Now - posStamp);
         return p > Duration && Duration > TimeSpan.Zero ? Duration : p;
+    }
+
+    // Only the cover itself: Spotify's app puts it on a bigger card with its logo below, YouTube's pictures can have black bars
+    internal static byte[] Clean(byte[] data, string app)
+    {
+        if (data == null || data.Length == 0) return data;
+        try
+        {
+            using (var b = new System.Drawing.Bitmap(new MemoryStream(data)))
+            {
+                int w = b.Width, h = b.Height; var r = new System.Drawing.Rectangle(0, 0, w, h);
+                if (app.IndexOf("Spotify", StringComparison.OrdinalIgnoreCase) >= 0 && w == 300 && h == 300 && b.GetPixel(4, 150).A < 40) r = new System.Drawing.Rectangle(33, 0, 234, 234);
+                else
+                {
+                    int top = 0, left = 0; while (top < h / 4 && Bar(b, top, true) && Bar(b, h - 1 - top, true)) top++; while (left < w / 3 && Bar(b, left, false) && Bar(b, w - 1 - left, false)) left++;
+                    if (top == h / 4) top = 0; if (left == w / 3) left = 0;   // a dark picture, not bars
+                    if (top < h / 50 + 1) top = 0; if (left < w / 50 + 1) left = 0; r = new System.Drawing.Rectangle(left, top, w - 2 * left, h - 2 * top);
+                }
+                if (r.Width == w && r.Height == h) return data;
+                using (var cut = b.Clone(r, System.Drawing.Imaging.PixelFormat.Format32bppArgb)) using (var m = new MemoryStream()) { cut.Save(m, System.Drawing.Imaging.ImageFormat.Png); return m.ToArray(); }
+            }
+        }
+        catch (Exception) { return data; }   // a kind of picture this can't open: as it came
+    }
+    static bool Bar(System.Drawing.Bitmap b, int at, bool row)
+    {
+        int n = row ? b.Width : b.Height; for (int i = 0; i < n; i += 2) { var c = row ? b.GetPixel(i, at) : b.GetPixel(at, i); if (c.A > 20 && Math.Max(c.R, Math.Max(c.G, c.B)) > 18) return false; } return true;
     }
 
     static BitmapImage Decode(byte[] data)
