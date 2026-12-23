@@ -108,7 +108,7 @@ These parts need a step from you, all in [Setup](docs/setup.md):
 | [Meetings](docs/setup.md#6-calendar) | Paste your calendar's address |
 
 > [!IMPORTANT]
-> `beta` is the test branch: new features land here first and can have rough edges.
+> `test` is where new features land first; they can have rough edges. `main` gets them once they are tried.
 
 ## Usage
 
@@ -177,4 +177,4 @@ Bug reports, ideas and code are welcome. Start with [Contributing](CONTRIBUTING.
 
 G-Notch is free for everybody. You may use, study, share and change it under the [GNU General Public License v3.0](LICENSE); if you share a changed version, share its source under the same licence. It comes without a warranty.
 
-Copyright © 2026 Strelizia-007 and contributors
+Copyright © 2026 xJoyal and contributors

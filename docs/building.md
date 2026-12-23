@@ -24,14 +24,14 @@ Add a check to `SelfTest` in `src/App.cs` for new logic.
 
 1. Raise `App.Version` in `src/App.cs`.
 2. Add the change to [CHANGELOG.md](../CHANGELOG.md) under today's date.
-3. Build, run the self-test, and push to `beta`.
+3. Build, run the self-test, and push to `test`.
 4. Push a tag with the same version, for example `git tag v1.24` and `git push origin v1.24`. [GitHub builds it](../.github/workflows/release.yml), runs the self-test and publishes the zip as a release, and **Check for updates** offers it to everyone.
 
 `GermuNotch.exe` is not kept in the repository.
 
 ## The demo page
 
-`docs/demo/index.html` is one file without dependencies. To publish it, open the repository's **Settings > Pages**, choose **Deploy from a branch**, and pick `beta` and `/docs`.
+`docs/demo/index.html` is one file without dependencies. To publish it, open the repository's **Settings > Pages**, choose **Deploy from a branch**, and pick `main` and `/docs`.
 
 ---
 

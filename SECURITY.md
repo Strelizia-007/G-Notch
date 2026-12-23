@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the newest version on `beta` gets fixes.
+Only the newest version on `main` gets fixes.
 
 ## Report a problem
 

@@ -8,11 +8,11 @@ Open an [issue](https://github.com/xJoyal/G-Notch/issues/new/choose) and pick a 
 
 ## Change the code
 
-1. Fork the repository and branch from `beta`.
+1. Fork the repository and branch from `test`.
 2. Build with `.\build.ps1`. No SDK is needed; see [Building from source](docs/building.md).
 3. Run `GermuNotch.exe --selftest`, and add a check to `SelfTest` in `src/App.cs` for new logic.
 4. Add a line to [CHANGELOG.md](CHANGELOG.md).
-5. Open a pull request against `beta`, with a picture if something looks different.
+5. Open a pull request against `test`, with a picture if something looks different.
 
 ## House rules
 
