@@ -20,7 +20,8 @@ class Tour : Window
     {
         this.film = film; Title = "G-Notch demo"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Left = Scr.L; Top = Scr.T; Width = Scr.W; Height = Scr.H - 1; Background = Brushes.Black; Cursor = Cursors.None; Card.For(this);   // one point short: a full-screen window would send the notch away
         halo = Settings.Get("halo.style", ""); room.Children.Add(new Image { Source = HoldUp.Paint(Color.FromRgb(0x3B, 0x34, 0xA8), 1920, 1080), Stretch = Stretch.UniformToFill }); room.Children.Add(new System.Windows.Shapes.Rectangle { VerticalAlignment = VerticalAlignment.Bottom, Height = Scr.H * .5, Fill = new LinearGradientBrush(Color.FromArgb(0, 8, 6, 28), Color.FromArgb(0xC8, 8, 6, 28), 90) }); room.Children.Add(lines); Content = room;
-        KeyDown += (s, e) => End(); MouseDown += (s, e) => End(); Deactivated += async (s, e) => { await Task.Delay(200); if (film && front && !Ours()) End(); };   // another app came in front Closed += (s, e) => { over = true; Settings.Hold("halo.style", halo.Length > 0 ? halo : "Ripple"); ShotLine.Clear(); }; Loaded += async (s, e) => { Activate(); Play(); await Task.Delay(700); front = Ours(); };
+        KeyDown += (s, e) => End(); MouseDown += (s, e) => End(); Deactivated += async (s, e) => { await Task.Delay(200); if (film && front && !Ours()) End(); };
+        Closed += (s, e) => { over = true; Settings.Hold("halo.style", halo.Length > 0 ? halo : "Ripple"); ShotLine.Clear(); }; Loaded += async (s, e) => { Activate(); Play(); await Task.Delay(700); front = Ours(); };
     }
     // the film ends first and this ground goes after it, or your windows would be in the last pictures
     async void End() { if (over) return; over = true; if (film && Recorder.On) { Recorder.Reel(); for (int i = 0; i < 100 && Recorder.On; i++) await Task.Delay(50); } Close(); }

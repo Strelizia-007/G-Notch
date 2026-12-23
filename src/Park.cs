@@ -139,7 +139,8 @@ static class Park
         foreach (var k in all.ToList())
         {
             bool sees = Native.IsWindowVisible(k.H); if (!sees) k.Hidden = true; double s = (DateTime.Now - k.At).TotalSeconds;
-            if (!IsWindow(k.H) || sees && (k.Hidden || k.Leaving || s > 4)) { all.Remove(k); if (sees && !k.Hidden && !k.Leaving) { Return(k); Osd.Show("\uE7BA", "That app can't be parked", -1); } if (sees) Land(k.H); }   // the order to hide may still be waiting for a busy app: the order to show stands behind it else if (k.Leaving && s > 5) { k.Leaving = false; back = true; Osd.Show("\uE7BA", "That app doesn't answer now", -1); }
+            if (!IsWindow(k.H) || sees && (k.Hidden || k.Leaving || s > 4)) { all.Remove(k); if (sees && !k.Hidden && !k.Leaving) { Return(k); Osd.Show("\uE7BA", "That app can't be parked", -1); } if (sees) Land(k.H); }   // the order to hide may still be waiting for a busy app: the order to show stands behind it
+            else if (k.Leaving && s > 5) { k.Leaving = false; back = true; Osd.Show("\uE7BA", "That app doesn't answer now", -1); }
         }
         if (all.Count != n) Save(); if (all.Count != n || back) Tell(false);
     }

@@ -9,6 +9,10 @@ All changes to G-Notch, newest first, grouped by date.
 #### Added
 - **Standby:** Germu sits above the full-screen clock: awake by day, asleep at night, glad when music plays. It all wanders a little, so nothing burns into the screen.
 
+#### Fixed
+- **Demo** opened an empty screen in v1.96.
+- **Park:** you are told again when a parked app does not answer.
+
 #### Changed
 - New pictures in the documentation.
 
