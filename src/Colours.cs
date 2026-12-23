@@ -36,7 +36,7 @@ class ColourPanel : DropPanel
 
     // ---- the last eight ----
     internal static Color[] Recent() { return Settings.Get("colour.recent", "").Split(' ').Where(x => x.Length == 7).Select(x => { try { return (Color)ColorConverter.ConvertFromString(x); } catch (FormatException) { return Colors.Black; } }).ToArray(); }
-    static void Keep(Color c) { Settings.Set("colour.recent", string.Join(" ", new[] { c }.Concat(Recent()).Select(Hex).Distinct().Take(8))); }
+    internal static void Keep(Color c) { Settings.Set("colour.recent", string.Join(" ", new[] { c }.Concat(Recent()).Select(Hex).Distinct().Take(8))); }
 
     // ---- the codes ----
     internal static string Hex(Color c) { return string.Format("#{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B); }
@@ -51,7 +51,7 @@ class ColourPanel : DropPanel
     static double Light(Color c) { return new[] { c.R, c.G, c.B }.Select(x => x / 255.0).Select(x => x <= .03928 ? x / 12.92 : Math.Pow((x + .055) / 1.055, 2.4)).Zip(new[] { .2126, .7152, .0722 }, (x, k) => x * k).Sum(); }
     internal static double Contrast(Color a, Color b) { double x = Light(a), y = Light(b); return (Math.Max(x, y) + .05) / (Math.Min(x, y) + .05); }
     static Color Mix(Color c, Color to, double t) { return Color.FromRgb((byte)(c.R + (to.R - c.R) * t), (byte)(c.G + (to.G - c.G) * t), (byte)(c.B + (to.B - c.B) * t)); }
-    static void Copy(string s) { ClipHistory.Ignore = true; try { Clipboard.SetText(s); Osd.Show("\uE8C8", s + " copied", -1); } catch (Exception) { } finally { ClipHistory.Ignore = false; } }
+    internal static void Copy(string s) { ClipHistory.Ignore = true; try { Clipboard.SetText(s); Osd.Show("\uE8C8", s + " copied", -1); } catch (Exception) { } finally { ClipHistory.Ignore = false; } }
 
     void Show(Color c)
     {

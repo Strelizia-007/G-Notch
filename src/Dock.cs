@@ -49,11 +49,11 @@ partial class DockBar : Window
         double ww = double.IsNaN(w.Width) ? w.ActualWidth : w.Width, wh = double.IsNaN(w.Height) || w.SizeToContent != SizeToContent.Manual ? w.ActualHeight : w.Height;   // a window that fits its content can still carry an old Height
         var r = AnchorRect;
         w.Left = Settings.DockSide == 1 ? r.Right + 12 : r.Left - 12 - ww;
-        w.Top = Math.Max(8, Math.Min(SystemParameters.PrimaryScreenHeight - wh - 8, r.Top + r.Height / 2 - wh / 2));
+        w.Top = Math.Max(Scr.T + 8, Math.Min(Scr.B - wh - 8, r.Top + r.Height / 2 - wh / 2));
     }
     static Rect ScreenRect(FrameworkElement el)
     {
-        double k = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth;
+        double k = Scr.K;
         var a = el.PointToScreen(new Point(0, 0)); var b = el.PointToScreen(new Point(el.ActualWidth, el.ActualHeight));
         return new Rect(new Point(Math.Min(a.X, b.X) / k, Math.Min(a.Y, b.Y) / k), new Point(Math.Max(a.X, b.X) / k, Math.Max(a.Y, b.Y) / k));
     }
@@ -66,38 +66,42 @@ partial class DockBar : Window
     // back while the cursor is at the bottom edge or over the dock (hides again 0.5 s after the cursor leaves).
     void AutoHide()
     {
-        var b = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
-        double k = b.Width / SystemParameters.PrimaryScreenWidth;                 // DIPs -> pixels
+        var b = Scr.Px;
+        double k = Scr.K;                 // DIPs -> pixels
         var p = System.Windows.Forms.Control.MousePosition;
         int sd = Settings.DockSide;
         bool inSpan = sd == 0 ? p.X >= Left * k && p.X <= (Left + Width) * k : p.Y >= Top * k && p.Y <= (Top + Height) * k;
         double fromEdge = sd == 0 ? b.Bottom - p.Y : sd == 1 ? p.X - b.Left : b.Right - p.X;   // cursor's distance from the dock's screen edge
+        inSpan = inSpan && fromEdge >= 0;   // below or beside the edge there can be another screen
         bool near = inSpan && (fromEdge <= 3 || (!tucked && fromEdge <= (Base + 6 + MaxIcon * 0.5) * k));
         if (!near) nearSince = DateTime.MaxValue; else if (nearSince == DateTime.MaxValue) nearSince = DateTime.Now;
         if (near && (!tucked || DateTime.Now - nearSince >= TimeSpan.FromSeconds(Settings.RevealDelay))) lastNear = DateTime.Now;
         if (near) preview.KeepOpen();
         Near(inSpan, fromEdge / k);
         bool hide = Settings.DockAutoHide && Native.ForegroundCoversScreen() && DateTime.Now - lastNear > TimeSpan.FromMilliseconds(500);
-        if (hide == tucked) return;
+        if (hide == tucked) { Pace(!near && !(look == "mini" && wantOpen) && Untouched.Now()); return; }
         tucked = hide;
         slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(hide ? Base + 14 : 0, TimeSpan.FromMilliseconds(hide ? 200 : 160)) { EasingFunction = new QuadraticEase { EasingMode = hide ? EasingMode.EaseIn : EasingMode.EaseOut } });
     }
+
+    // cursor at rest, away from the dock: only a window that opens by itself can still change anything
+    void Pace(bool slow) { var t = TimeSpan.FromMilliseconds(slow ? 500 : 120); if (watch.Interval != t) watch.Interval = t; }
 
     public DockBar()
     {
         UI.Overlay(this, true);
         Loaded += (s, e) => Zoom.Takeover(true, IconFor);   // every minimize goes into the dock (see Zoom)
         Closed += (s, e) => Zoom.Takeover(false, null);
-        double sw = SystemParameters.PrimaryScreenWidth;
         // Only as wide as the dock: a transparent window repaints its whole area every frame.
-        Width = 400; Left = (sw - Width) / 2;
+        Width = 400; Left = Scr.Mid - Width / 2;
         Sizes();
         var host = new Grid { RenderTransform = slide }; host.Children.Add(glass); host.Children.Add(row); BuildBar(host);
+        Theme.Changed += () => { DressTiles(); foreach (var it in items) if (it.Members == null && string.Equals(it.Exe, SelfExe, StringComparison.OrdinalIgnoreCase)) it.Img.Source = SelfIcon((int)Math.Ceiling(MaxIcon * Scr.K)); };
         DockSurface(); Settings.Changed += () => { if (look != global::Notch.Style) Apply(); DockSurface(); };
         row.HorizontalAlignment = HorizontalAlignment.Center;
-        Content = new Grid { LayoutTransform = turn, Children = { host } };   // the slide happens inside the turn, so it always moves toward the screen edge
+        HearScreens(); Content = new Grid { LayoutTransform = turn, Children = { host } };   // the slide happens inside the turn, so it always moves toward the screen edge
         MouseRightButtonUp += (s, e) => BarMenu(e);   // icons and parts with a menu of their own have taken it by now
-        watch.Tick += (s, e) => AutoHide(); watch.Start();
+        watch.Tick += (s, e) => AutoHide(); watch.Start(); Action quick = () => Pace(false); Untouched.Woke += quick; Closed += (s, e) => Untouched.Woke -= quick;
         row.MouseMove += (s, e) => { mouseX = e.GetPosition(row).X; StartAnimating(); };
         row.MouseLeave += (s, e) => { mouseX = double.NaN; StartAnimating(); };
         row.PreviewMouseLeftButtonDown += (s, e) => { Jump(e.GetPosition(row).X); glass.Click(e.GetPosition(row).X + Off); StartAnimating(); };
@@ -106,9 +110,9 @@ partial class DockBar : Window
         {
             glass.Width = row.ActualWidth + 4;
             double len = row.ActualWidth + (look == "nook" ? 240 : 60);   // room for magnified edge icons
-            if (look == "horizon") { len = side == 0 ? sw : SystemParameters.PrimaryScreenHeight; glass.Width = len; Share(len); }
-            if (side == 0) { Width = len; Left = (sw - Width) / 2; }
-            else { Height = len; Top = (SystemParameters.PrimaryScreenHeight - Height) / 2; }
+            if (look == "horizon") { len = side == 0 ? Scr.W : Scr.H; glass.Width = len; Share(len); }
+            if (side == 0) { Width = len; Left = Scr.Mid - Width / 2; }
+            else { Height = len; Top = Scr.T + (Scr.H - Height) / 2; }
             Spots();
         };
 
@@ -141,8 +145,8 @@ partial class DockBar : Window
         glass.Look = look; bool low = edge || look == "nook"; glass.Margin = new Thickness(0, 0, 0, low ? 0 : 6); row.Margin = new Thickness(6, 0, 6, edge ? 0 : 6);
         double thick = Base + MaxIcon + 20;
         side = Settings.DockSide; turn.Angle = Angle(side);
-        if (side == 0) { Height = thick; Top = SystemParameters.PrimaryScreenHeight - Height; }
-        else { Width = thick; Left = side == 1 ? 0 : SystemParameters.PrimaryScreenWidth - thick; }
+        if (side == 0) { Height = thick; Top = Scr.B - Height; }
+        else { Width = thick; Left = side == 1 ? Scr.L : Scr.R - thick; }
         glass.Height = Base + DockGlass.Head + (look == "nook" ? 6 : 0); glass.Icon = IconSize; Rest();
     }
 
@@ -225,35 +229,41 @@ partial class DockBar : Window
     {
         foreach (var it in items.Where(i => i.Pinned).ToList()) { row.Children.Remove(it.View); items.Remove(it); }
         var lnks = Directory.Exists(PinDir) ? Directory.GetFiles(PinDir, "*.lnk").OrderBy(f => File.GetCreationTime(f)).ToList() : new List<string>();
-        int at = row.Children.IndexOf(divider);
+        int at = row.Children.IndexOf(divider); taskbarPins = new List<string>();
         foreach (var lnk in lnks)
         {
-            var it = new Item { Name = System.IO.Path.GetFileNameWithoutExtension(lnk), Lnk = lnk, Exe = Shortcut.Target(lnk) ?? ExplorerPin(lnk) ?? AppId.KeyOfLink(lnk), Pinned = true };
+            var it = new Item { Name = System.IO.Path.GetFileNameWithoutExtension(lnk), Lnk = lnk, Exe = Shortcut.Target(lnk) ?? ExplorerPin(lnk) ?? AppId.KeyOfLink(lnk), Pinned = true }; taskbarPins.Add(it.Exe ?? lnk);
             if (Grouped(it.Exe) || Gone(lnk) || it.Exe != null && Gone(it.Exe)) continue;
             Add(it);
             row.Children.Remove(it.View); row.Children.Insert(at++, it.View);   // before the divider
         }
-        foreach (var same in items.Where(i => i.Pinned && i.Exe != null).GroupBy(i => i.Exe, StringComparer.OrdinalIgnoreCase).Where(s => s.Count() > 1)) foreach (var it in same) it.Key = it.Lnk;
+        foreach (var app in Own())
+        {
+            bool link = IsLink(app); if (link ? !File.Exists(app) : !AppId.Exists(app)) continue;
+            var it = new Item { Name = link ? System.IO.Path.GetFileNameWithoutExtension(app) : NameOf(app), Lnk = link ? app : null, Exe = link ? LinkTo(app) : app, Pinned = true };
+            if (Grouped(it.Exe) || Gone(app) || it.Exe != null && Gone(it.Exe) || !link && Has(items.Where(i => i.Pinned && i.Exe != null).Select(i => i.Exe), app)) continue;
+            Add(it); row.Children.Remove(it.View); row.Children.Insert(at++, it.View);
+        }
+        foreach (var same in items.Where(i => i.Pinned && i.Exe != null).GroupBy(i => i.Exe, StringComparer.OrdinalIgnoreCase).Where(s => s.Count() > 1)) foreach (var it in same) it.Key = it.Lnk ?? it.Exe;
         pinsShown = PinsNow(); foreach (var g in Groups()) { var apps = g.Apps.Where(AppId.Exists).ToArray(); if (apps.Length == 0) continue; var it = new Item { Name = g.Name, Members = apps, Pinned = true }; Add(it); row.Children.Remove(it.View); row.Children.Insert(at++, it.View); }
         shownTail = null;   // pinned set changed: rebuild the right half on the next poll
     }
-    List<string> shownTail; string pinsShown = ""; static string PinsNow() { return Settings.Get("dock.groups", "") + "\n" + Settings.Get("dock.removed", ""); }
+    List<string> shownTail; string pinsShown = ""; static string PinsNow() { return Settings.Get("dock.groups", "") + "\n" + Settings.Get("dock.removed", "") + "\n" + Settings.Get("dock.apps", ""); }
 
     void Add(Item it)
     {
         it.Zoom = new ScaleTransform(1, 1); it.Lift = new TranslateTransform();
-        int px = (int)Math.Ceiling(MaxIcon * System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth);
+        int px = (int)Math.Ceiling(MaxIcon * Scr.K);
         bool self = it.Exe != null && string.Equals(it.Exe, SelfExe, StringComparison.OrdinalIgnoreCase);
         it.Img = new Image { Width = IconSize, Height = IconSize, Source = it.Members != null ? GroupIcon(it.Members, px) : self ? SelfIcon(px) : it.Place != null ? ShellIcon.Fresh(it.Place, px) : ShellIcon.Get(it.Lnk ?? it.Exe, px), LayoutTransform = new RotateTransform(-Angle(Settings.DockSide)) };
         var zoomBox = new Grid { Width = IconSize, Height = IconSize, VerticalAlignment = VerticalAlignment.Center, RenderTransformOrigin = new Point(0.5, 1), RenderTransform = new TransformGroup { Children = { it.Zoom, it.Lift } }, Children = { it.Img } };
         // Source is exactly the fully-zoomed pixel size, so HighQuality only ever shrinks it a little: crisp edges, cheap on a 56-px image
         RenderOptions.SetBitmapScalingMode(it.Img, BitmapScalingMode.HighQuality);
-        it.Dot = new Rectangle { Width = look == "horizon" ? 16 : look == "pulse" ? 18 : look == "nook" ? 4 : 5, Height = look == "horizon" ? 3 : look == "pulse" ? 2.5 : look == "nook" ? 4 : 5, RadiusX = 2.5, RadiusY = 2.5, Fill = look == "classic" ? UI.B(0xCC1A1A1A) : UI.Accent, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 3), Visibility = Visibility.Hidden };
+        it.Dot = new Rectangle { Width = look == "horizon" ? 16 : look == "pulse" ? 18 : look == "nook" ? 4 : 5, Height = look == "horizon" ? 3 : look == "pulse" ? 2.5 : look == "nook" ? 4 : 5, RadiusX = 2.5, RadiusY = 2.5, Fill = DotInk, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 3), Visibility = Visibility.Hidden };
         it.View = new Grid { Width = Slot, Height = Base, VerticalAlignment = VerticalAlignment.Bottom, Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = new ToolTip { Content = it.Name } };
         it.View.ToolTipOpening += (s, e) => e.Handled = preview.IsVisible;   // the card has the name on it
         ToolTipService.SetInitialShowDelay(it.View, look == "horizon" ? 80 : 500);
         it.View.Children.Add(zoomBox); it.View.Children.Add(it.Dot);
-        if (self) { var img = it.Img; Theme.Changed += () => img.Source = SelfIcon(px); }
         it.View.MouseLeftButtonUp += (s, e) => { preview.Hide(); if (it.Members != null) GroupClick(it); else if (it.Place != null) PlaceClick(it); else Click(it); };
         it.View.MouseRightButtonUp += (s, e) => { preview.Hide(); if (it.Members != null) GroupMenu(it); else if (it.Place != null) PlaceMenu(it); else ItemMenu(it); e.Handled = true; };
         var hover = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -265,10 +275,11 @@ partial class DockBar : Window
         row.Children.Add(it.View);
     }
 
+    Brush DotInk { get { return look != "classic" ? FgA : global::Notch.SurfaceLight[global::Notch.Surface()] ? UI.B(0xCC1A1A1A) : UI.B(0xD9FFFFFF); } }   // classic: against the glass it lies on
     UIElement SearchButton()
     {
         var g = UI.Glyph("\uE721", 17, UI.B(0xFF1A1A1A)); g.HorizontalAlignment = HorizontalAlignment.Center; g.VerticalAlignment = VerticalAlignment.Center;
-        var tile = new Border { Width = 38, Height = 38, CornerRadius = new CornerRadius(10), Background = UI.B(0xE6FFFFFF), Child = g, Margin = new Thickness(0, 0, 6, 9), VerticalAlignment = VerticalAlignment.Bottom, Cursor = Cursors.Hand, ToolTip = "Search", LayoutTransform = new RotateTransform(-Angle(Settings.DockSide)) }; searchTile = tile; Rest();
+        var tile = new Border { Width = 38, Height = 38, CornerRadius = new CornerRadius(10), Background = UI.B(0xE6FFFFFF), Child = g, Margin = new Thickness(0, 0, 6, 9), VerticalAlignment = VerticalAlignment.Bottom, Cursor = Cursors.Hand, ToolTip = "Search" }; searchTile = tile; Rest();
         tile.MouseLeftButtonUp += (s, e) => { preview.Hide(); PopMenu.CloseOpen(); App.Open(new SearchPanel()); };
         tile.MouseRightButtonUp += (s, e) => { double cx, top; Anchor(tile, out cx, out top); e.Handled = true; new PopMenu(cx, top).Header("Search").Item("\uE738", "Remove from dock", () => { Settings.Set("dock.search", false); App.RebuildDock(); }).Show(); };
         return tile;
@@ -361,7 +372,7 @@ partial class DockBar : Window
     // shortcut: use is sampled every 1.5 s, so an app in front for less than that may not count; a foreground WinEvent hook would catch it.
     void Poll()
     {
-        if (App.Tracing && IsVisible) File.WriteAllLines(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "germu-dock.txt"), items.Select(i => { var r = IconRect(i); return i.Name + "\t" + (r.Left + r.Right) / 2 + "\t" + (r.Top + r.Bottom) / 2; }).Concat(cells.Where(c => c.IsVisible).Select(c => { var r = ScreenRect(c); double k = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth; return "bar:" + c.ToolTip + "\t" + (int)((r.Left + r.Width / 2) * k) + "\t" + (int)((r.Top + r.Height / 2) * k); })));   // for tests: where to click
+        if (App.Tracing && IsVisible) File.WriteAllLines(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "germu-dock.txt"), items.Select(i => { var r = IconRect(i); return i.Name + "\t" + (r.Left + r.Right) / 2 + "\t" + (r.Top + r.Bottom) / 2; }).Concat(cells.Where(c => c.IsVisible).Select(c => { var r = ScreenRect(c); double k = Scr.K; return "bar:" + c.ToolTip + "\t" + (int)((r.Left + r.Width / 2) * k) + "\t" + (int)((r.Top + r.Height / 2) * k); })));   // for tests: where to click
         if (global::Notch.Force == null) KeepTaskbarHidden(); if (look == "horizon") PaintBar();
         LookInBin(false); var open = OpenWindows();
         var running = new HashSet<string>(open.Values, StringComparer.OrdinalIgnoreCase) { SelfExe };   // Germu is always running, even with no window open
@@ -389,8 +400,14 @@ partial class DockBar : Window
         divider.Visibility = items.Any(i => !i.Pinned) ? Visibility.Visible : Visibility.Collapsed; States(open);
     }
 
+    internal static void Bench(Action<string, int, Action> time)
+    {
+        var d = new DockBar(); d.watch.Stop(); d.poll.Stop();   // never shown, so the taskbar is left alone
+        time("open windows", 500, () => OpenWindows()); d.active = false; time("dock look, without sound", 300, d.Poll); d.active = true; time("dock cursor", 20000, d.AutoHide);
+    }
+
     // ---- folders and the Recycle Bin, at the end of the dock ----
-    static readonly string DownloadsDir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+    static readonly string DownloadsDir = Native.Downloads;
     internal static List<string> Folders() { return Settings.Get("dock.folders", DownloadsDir).Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries).ToList(); }
     internal static void SetFolders(IEnumerable<string> all) { Settings.Set("dock.folders", string.Join("|", all.Distinct(StringComparer.OrdinalIgnoreCase))); App.RebuildDock(); }
     void PlaceClick(Item it)
@@ -398,17 +415,17 @@ partial class DockBar : Window
         if (it.Place == Bin.Place) { Process.Start("explorer.exe", Bin.Place); return; }
         double cx, top; Anchor(it.View, out cx, out top); App.Open(new FolderPop(it.Place, cx, top));
     }
-    // Apps taken off the dock stay off, pinned in Windows or open, until they are put back in Settings > Dock.
+    // Apps taken off the dock stay off, pinned in Windows or open, until they are pinned again from the Start menu or Settings > Dock.
     internal static List<string> Removed() { return Settings.Get("dock.removed", "").Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries).ToList(); }
     static bool Gone(string app) { return Removed().Any(a => SameApp(a, app)); }
     // some apps (Discord) move to a new folder with every update: ...\app-1.0.9\x.exe
     internal static bool SameApp(string a, string b) { Func<string, string> bare = p => System.Text.RegularExpressions.Regex.Replace(p, @"\\app-[\d.]+\\", @"\app\"); return string.Equals(bare(a), bare(b), StringComparison.OrdinalIgnoreCase); }
-    internal static void PutBack(string app) { Settings.Set("dock.removed", string.Join("|", Removed().Where(a => !SameApp(a, app)))); App.RebuildDock(); }
+    static void PutBack(string app) { Settings.Set("dock.removed", string.Join("|", Without(Removed(), app))); App.RebuildDock(); }
     static void TakeOff(string app) { Settings.Set("dock.removed", string.Join("|", Removed().Concat(new[] { app }).Distinct(StringComparer.OrdinalIgnoreCase))); }
     static void Remove(Item it)
     {
-        string app = it.Id ?? it.Lnk; if (app == null) return; TakeOff(app); App.RebuildDock();
-        Notify.Own("germu.removed", it.Name + " is off the dock", "It stays off while it is open too. Settings > Dock puts it back.", Tuple.Create<string, Action>("Undo", () => PutBack(app)));
+        string app = it.Id ?? it.Lnk; if (app == null) return; string own = Own().FirstOrDefault(a => a == it.Lnk || SameApp(a, app)); if (own != null) Settings.Set("dock.apps", string.Join("|", Without(Own(), own))); TakeOff(app); App.RebuildDock();
+        Notify.Own("germu.removed", it.Name + " is off the dock", "It stays off while it is open too. Right-click it in the Start menu to pin it again.", Tuple.Create<string, Action>("Undo", () => { if (own != null) Pin(own); else PutBack(app); }));
     }
     // The app can still ask to save. A minimized one would ask where nobody sees it, so one that is still there a moment later comes up.
     internal static async void CloseWindow(IntPtr w)
@@ -424,11 +441,16 @@ partial class DockBar : Window
         m.Show();
     }
     // the bin's picture follows what is in it; asking Windows can wait for a sleeping drive, so never on the UI thread
-    bool binFull, binBusy; DateTime binAt;
+    bool binFull; volatile bool binBusy; DateTime binAt, binCounted; string binSeen;
     void LookInBin(bool now)
     {
         var it = items.LastOrDefault(i => i.Place == Bin.Place); if (it == null || binBusy || !now && DateTime.Now - binAt < TimeSpan.FromSeconds(4)) return; binBusy = true; binAt = DateTime.Now;
-        System.Threading.Tasks.Task.Run(() => Bin.Count > 0).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() => { binBusy = false; if (t.Exception != null || t.Result == binFull) return; binFull = t.Result; it.Img.Source = ShellIcon.Fresh(Bin.Place, (int)Math.Ceiling(MaxIcon * System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth)); })));
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            string seen = Bin.Seen(); if (!now && seen == binSeen && DateTime.UtcNow - binCounted < TimeSpan.FromMinutes(1)) { binBusy = false; return; }   // nothing came or went
+            bool full = Bin.Count > 0; binSeen = seen; binCounted = DateTime.UtcNow; if (full == binFull) { binBusy = false; return; }
+            Dispatcher.BeginInvoke(new Action(() => { binBusy = false; binFull = full; it.Img.Source = ShellIcon.Fresh(Bin.Place, (int)Math.Ceiling(MaxIcon * Scr.K)); }));
+        }).ContinueWith(t => { binBusy = false; App.Log("bin: " + t.Exception.InnerException.Message); }, System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
     }
 
     static readonly string ExplorerExe = Environment.ExpandEnvironmentVariables(@"%WINDIR%\explorer.exe");
@@ -475,7 +497,7 @@ partial class DockBar : Window
     // Screen DIPs: horizontal centre of an element and a point a little above the dock, for placing a menu.
     void Anchor(FrameworkElement el, out double centerX, out double bottomY)
     {
-        double k = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth;
+        double k = Scr.K;
         var c = el.PointToScreen(new Point(el.ActualWidth / 2, 0));
         centerX = c.X / k; bottomY = Top + Height - Base - 10;
         AnchorRect = ScreenRect(el); beside = Settings.DockSide != 0;
@@ -497,6 +519,7 @@ partial class DockBar : Window
         if (target != null) m.Item(wins.Count > 0 ? "\uE8A7" : "\uE768", wins.Count > 0 ? "New window" : "Open", () => AppId.Launch(target));
         if (it.Exe != null && File.Exists(it.Exe)) m.Item("\uE838", "Open file location", () => WinTools.ShowInFolder(it.Exe));
         WindowItems(m, it, wins);
+        if (wins.Count == 1) Park.Offer(m, wins[0]);
         if (wins.Count == 1) m.Item("\uE711", "Close window", () => CloseWindow(wins[0]));
         if (wins.Count > 1) m.Item("\uE711", "Close all " + wins.Count + " windows", () => { foreach (var w in wins) CloseWindow(w); });
         m.Line().Item("\uE738", "Remove from dock", () => Remove(it)).Show();
@@ -508,6 +531,7 @@ partial class DockBar : Window
         var wins = it.Exe == null ? new List<IntPtr>() : OpenWindows().Where(p => string.Equals(p.Value, it.Exe, StringComparison.OrdinalIgnoreCase)).Select(p => p.Key).ToList();
         if (wins.Count == 0)
         {
+            if (Park.OutOf(it.Exe)) return;
             AppId.Launch(it.Lnk ?? it.Exe);
             return;
         }
@@ -551,10 +575,11 @@ partial class DockBar : Window
     // Remembers the taskbar's original state in a file, so a crash can still be undone on the next start or by undo.ps1.
     static void HideTaskbar(bool hide)
     {
+        if (Soak.On) return;
         // Auto-hide frees the taskbar's screen strip; hiding its window stops it popping up for flashing apps.
         IntPtr tray = Native.FindWindow("Shell_TrayWnd", null);
         var d = new Native.APPBARDATA { cbSize = Marshal.SizeOf(typeof(Native.APPBARDATA)), hWnd = tray };
-        if (hide)
+        Second(hide); if (hide && Under(tray))
         {
             Native.ShowWindow(tray, Native.SW_HIDE);   // first: the window goes at once, the slow auto-hide change follows
             if (!File.Exists(StateFile)) File.WriteAllText(StateFile, ((int)Native.SHAppBarMessage(Native.ABM_GETSTATE, ref d)).ToString());
@@ -564,7 +589,7 @@ partial class DockBar : Window
         }
         else
         {
-            Native.ShowWindow(tray, Native.SW_SHOWNA);
+            Native.ShowWindow(tray, Native.SW_SHOWNA);   // also when the dock lives on another monitor: this one keeps its bar
             int st; if (!File.Exists(StateFile) || !int.TryParse(File.ReadAllText(StateFile), out st)) return;
             d.lParam = (IntPtr)st; File.Delete(StateFile);
             Native.SHAppBarMessage(Native.ABM_SETSTATE, ref d);
@@ -575,7 +600,7 @@ partial class DockBar : Window
     static void KeepTaskbarHidden()
     {
         IntPtr tray = Native.FindWindow("Shell_TrayWnd", null);
-        if (tray != IntPtr.Zero && Native.IsWindowVisible(tray)) TaskbarAsync(true);
+        if (tray != IntPtr.Zero && Native.IsWindowVisible(tray) && Under(tray) || Wrong()) TaskbarAsync(true);
     }
 }
 
@@ -618,7 +643,6 @@ static class ShellIcon
     static extern void SHCreateItemFromParsingName(string path, IntPtr pbc, [MarshalAs(UnmanagedType.LPStruct)] Guid riid, out IShellItemImageFactory f);
     [DllImport("gdi32.dll")] static extern int GetObject(IntPtr h, int size, ref BITMAP bm);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
-
     public static BitmapSource Get(string path) { return Get(path, 128); }
 
     // Same icon at the same size is asked for again on every dock resize and Start menu open: keep it.
@@ -666,7 +690,7 @@ static class ShellIcon
             bool anyAlpha = false; for (int i = 3; i < bits.Length; i += 4) if (bits[i] != 0) { anyAlpha = true; break; }
             if (anyAlpha) Defringe(bits, bm.bmWidth, h, stride);
             BitmapSource src = BitmapSource.Create(bm.bmWidth, h, 96, 96, anyAlpha ? PixelFormats.Pbgra32 : PixelFormats.Bgr32, null, bits, stride);
-            if (bm.bmHeight > 0) src = new TransformedBitmap(src, new ScaleTransform(1, -1));   // bottom-up DIB
+            if (how != 0x8) src = new TransformedBitmap(src, new ScaleTransform(1, -1));   // icons come with the bottom row first, thumbnails with the top one; the header of both says the same
             src.Freeze();
             return src;
         }
@@ -745,7 +769,10 @@ class Preview : Window
     // G-Notch runs without a window most of the time, so there is nothing to picture: what you would open it for is here instead
     public void ShowSelf(double centerPx, double topPx)
     {
-        hideTimer.Stop(); At(1, centerPx, topPx); Clear();
+        hideTimer.Stop(); At(1, centerPx, topPx); Clear(); Self();
+    }
+    internal void Self()
+    {
         var name = UI.Text(App.Name + " is running", 11.5, UI.White, FontWeights.Normal); Canvas.SetLeft(name, Pad); Canvas.SetTop(name, Pad - 2); canvas.Children.Add(name);
         var all = new[] { Tuple.Create("\uE713", "Settings", (Action)ConfigWindow.ShowOrFocus), Tuple.Create("\uE737", "Open the notch", (Action)App.ShowNotch), Tuple.Create("\uE9E9", "Control Center", (Action)(() => App.Open(new ControlCenter()))), Tuple.Create("\uE721", "Search", (Action)(() => App.Open(new SearchPanel()))) };
         for (int i = 0; i < all.Length; i++)
@@ -757,9 +784,9 @@ class Preview : Window
     }
     void At(int cards, double centerPx, double topPx)
     {
-        double k = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth;
+        double k = Scr.K;
         Width = cards * (TW + Pad) + Pad; Height = TH + Label + Pad * 2;
-        Left = Math.Max(4, Math.Min(SystemParameters.PrimaryScreenWidth - Width - 4, centerPx / k - Width / 2));
+        Left = Math.Max(Scr.L + 4, Math.Min(Scr.R - Width - 4, centerPx / k - Width / 2));
         Top = topPx / k - Height - 14;
         if (Settings.DockSide != 0) DockBar.PlaceBeside(this);
         if (!IsVisible) Show();
@@ -767,7 +794,7 @@ class Preview : Window
 
     public void ShowFor(List<IntPtr> wins, double centerPx, double topPx)
     {
-        hideTimer.Stop(); double k = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth;
+        hideTimer.Stop(); double k = Scr.K;
         At(wins.Count, centerPx, topPx); Clear();
         for (int i = 0; i < wins.Count; i++)
         {
@@ -784,6 +811,7 @@ class Preview : Window
                 e.Handled = true; var at = PointToScreen(e.GetPosition(this)); string exe; DockBar.OpenWindows().TryGetValue(w, out exe); Hide(); bool big = Native.IsZoomed(w), small = Native.IsIconic(w);
                 var m = new PopMenu(at.X / k, at.Y / k).Header(sb.ToString()).Item("\uE8A7", "Open", () => DockBar.Bring(w));
                 if (!small) m.Item("\uE921", "Minimize", () => Native.Minimize(w));
+                Park.Offer(m, w);
                 m.Item(big ? "\uE923" : "\uE922", big ? "Restore size" : "Maximize", () => { if (big) Native.Restore(w); else Native.Maximize(w); Native.SetForegroundWindow(w); }).Line().Item("\uE711", "Close window", () => DockBar.CloseWindow(w)); App.Open(m);
             };
             Canvas.SetLeft(hit, x); Canvas.SetTop(hit, Pad - 4); canvas.Children.Add(hit);

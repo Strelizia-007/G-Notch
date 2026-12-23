@@ -28,10 +28,10 @@ static class Routines
 
     public static void Start()
     {
-        if (File.Exists(File_)) All.AddRange(File.ReadAllLines(File_).Select(Parse).Where(i => i != null));
+        Settings.Load(File_, (l, late) => { All.InsertRange(0, l.Select(Parse).Where(i => i != null)); if (late) Save(); });
         looked = DateTime.Now; check.Tick += (s, e) => Look(DateTime.Now); check.Start();
     }
-    public static void Save() { File.WriteAllLines(File_, All.Select(Format)); }
+    public static void Save() { Settings.Write(File_, All.Select(Format)); }
     internal static string Format(Item i) { return string.Join("\t", i.On ? "1" : "0", i.Days, i.At, i.Every, i.Until, i.Done, i.Text.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ')); }
     internal static Item Parse(string line)
     {

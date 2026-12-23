@@ -30,6 +30,7 @@ static class DeskLayout
         {
             case "orbit": return new Size(22, 31);
             case "vinyl": return new Size(44, 20);
+            case "cassette": return new Size(44, 21);
             case "dots": return new Size(38, 17);
             case "edge": return new Size(26, 8);
             case "half": return new Size(50, 32);   // the part of the record you can see
@@ -53,7 +54,7 @@ static class DeskLayout
         }
     }
 
-    static double Aspect { get { var b = System.Windows.Forms.Screen.PrimaryScreen.Bounds; return (double)b.Width / b.Height; } }
+    static double Aspect { get { var b = Scr.Px; return (double)b.Width / b.Height; } }
     static int Index(string piece) { return Array.IndexOf(Pieces, piece); }
     // The two whole-scene music templates keep a place of their own, so trying one never moves your other template.
     static string Key(string p) { return p == "music" && Scene.OwnWords ? Settings.Get("music.tpl", "off") : p; }
@@ -135,7 +136,7 @@ static class DeskLayout
     static string Js()
     {
         var c = CultureInfo.InvariantCulture; string h = Held;
-        var scr = System.Windows.Forms.Screen.PrimaryScreen.Bounds; var b = h == null ? new Rect() : Box(h, scr.Width, scr.Height);
+        var scr = Scr.Px; var b = h == null ? new Rect() : Box(h, scr.Width, scr.Height);
         Func<string, string> js = p => string.Format(c, "{{ x: {0}, y: {1}, s: {2} }}", X(p), Y(p), S(p));
         return "{ music: " + js("music") + ", lyric: " + js("lyric") + ", clock: " + js("clock") + ", stage: { " + string.Join(", ", OnStage.Keys.Select(q => q.Substring(3) + ": " + js(q))) + " }, looks: " + StageMenu.Js() + ", editing: " + (LayoutEditor.IsOpen || Moving ? "true" : "false")
             + (h == null ? "" : string.Format(c, ", held: [{0:0.####}, {1:0.####}, {2:0.####}, {3:0.####}]", b.X / scr.Width, b.Y / scr.Height, b.Width / scr.Width, b.Height / scr.Height)) + " }";
@@ -171,7 +172,7 @@ static class ClockDrag
 
     const int WH_MOUSE_LL = 14, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_MOUSEWHEEL = 0x20A, WM_RBUTTONDOWN = 0x204, WM_RBUTTONUP = 0x205;
     static readonly Proc proc = Hook;   // kept alive: the hook calls it for as long as Germu runs
-    static bool rightHeld; static bool down, live; static POINT start; static string piece, button; static double x0, y0;
+    static bool rightHeld; static bool down, live, desk; static POINT start; static string piece, button; static double x0, y0;
 
     public static void Start()
     {
@@ -193,21 +194,22 @@ static class ClockDrag
 
     static IntPtr Hook(int n, IntPtr w, IntPtr l)
     {
-        if (n >= 0 && Settings.Enabled)
+        Untouched.Heard(); if (n >= 0 && Settings.Enabled)
         {
-            int msg = (int)w;
+            int msg = (int)w; if (msg == WM_LBUTTONDOWN) Expander.Forget(); if (Pulse.On) Pulse.Mouse(msg, l); if (msg == WM_MOUSEMOVE && !down && !Corners.On && !Shake.On && !AltDrag.On) return CallNextHookEx(IntPtr.Zero, n, w, l);   // hundreds a second: nobody wants them now
             var m = (MSLL)Marshal.PtrToStructure(l, typeof(MSLL));
-            var p = m.pt;
-            var b = System.Windows.Forms.Screen.PrimaryScreen.Bounds; Corners.Mouse(msg, p.X, p.Y, b); Shake.Mouse(msg, p.X, p.Y, m.time); if (AltDrag.On && AltDrag.Mouse(msg, p.X, p.Y)) return (IntPtr)1;
+            var p = m.pt; if (Scr.Mixed) { var o = Scr.Ours(p.X, p.Y); p.X = o.X; p.Y = o.Y; }   // the hook speaks in real pixels; everything of ours but AltDrag in the ones Windows shows us
+            var b = Scr.Px; Corners.Mouse(msg, p.X, p.Y, b); RecordShow.Mouse(msg, p.X, p.Y); Shake.Mouse(msg, p.X, p.Y, m.time); if (AltDrag.On && AltDrag.Mouse(msg, m.pt.X, m.pt.Y)) return (IntPtr)1;
             if (msg == WM_RBUTTONDOWN && !down && m.extra != (IntPtr)(long)StageMenu.Ours.ToUInt64() && Stage.Shown && !LayoutEditor.IsOpen && DesktopUnder(p)) { rightHeld = true; return (IntPtr)1; }
             if (msg == WM_RBUTTONUP && rightHeld) { rightHeld = false; int rx = p.X, ry = p.Y; App.UI.BeginInvoke(new Action(() => StageMenu.Clicked(rx, ry))); return (IntPtr)1; }
             if (msg == WM_LBUTTONDOWN && !LayoutEditor.IsOpen)
             {
-                button = Stage.Hit((double)p.X / b.Width, (double)p.Y / b.Height); if (button != null && !DesktopUnder(p)) button = null;
-                piece = DeskLayout.Hit(p.X, p.Y, b.Width, b.Height); if (piece != null && !DesktopUnder(p)) piece = null;
-                down = piece != null; live = false; start = p;
+                button = Stage.Hit((double)(p.X - b.X) / b.Width, (double)(p.Y - b.Y) / b.Height); if (button != null && !DesktopUnder(p)) button = null;
+                piece = DeskLayout.Hit(p.X - b.X, p.Y - b.Y, b.Width, b.Height); if (piece != null && !DesktopUnder(p)) piece = null;
+                down = piece != null; live = false; start = p; desk = DeskClick.On && piece == null && button == null && DesktopUnder(p);
                 if (down) { x0 = DeskLayout.X(piece); y0 = DeskLayout.Y(piece); }
             }
+            else if (msg == WM_LBUTTONUP && desk && !down) { desk = false; int ux = p.X - start.X, uy = p.Y - start.Y; if (ux * ux + uy * uy < 20) App.UI.BeginInvoke(new Action(DeskClick.Clicked)); }
             else if (msg == WM_MOUSEMOVE && down)
             {
                 int dx = p.X - start.X, dy = p.Y - start.Y;
@@ -217,8 +219,8 @@ static class ClockDrag
             else if (msg == WM_LBUTTONUP && button != null)
             {
                 down = false;
-                string id = button; button = null; double fx = (double)p.X / b.Width;
-                if (Stage.Hit(fx, (double)p.Y / b.Height) == id) App.UI.BeginInvoke(new Action(() => Stage.Click(id, fx)));
+                string id = button; button = null; double fx = (double)(p.X - b.X) / b.Width;
+                if (Stage.Hit(fx, (double)(p.Y - b.Y) / b.Height) == id) App.UI.BeginInvoke(new Action(() => Stage.Click(id, fx)));
             }
             else if (msg == WM_LBUTTONUP && down)
             {
@@ -227,16 +229,22 @@ static class ClockDrag
             }
             else if (msg == WM_MOUSEWHEEL && (GetAsyncKeyState(0x11) & 0x8000) != 0 && !LayoutEditor.IsOpen && DesktopUnder(p))
             {
-                string pc = DeskLayout.Hit(p.X, p.Y, b.Width, b.Height);
+                string pc = DeskLayout.Hit(p.X - b.X, p.Y - b.Y, b.Width, b.Height);
                 if (pc != null)
                 {
                     int delta = (short)(m.data >> 16);
+                    if ((GetAsyncKeyState(0x10) & 0x8000) != 0 && (pc == "lyric" || pc == "st.words" || pc == "music" && Scene.OwnWords || pc == "clock" && Settings.Get("music.style", "off") == "clock")) { App.UI.BeginInvoke(new Action(() => Lyrics.Nudge(Math.Sign(delta)))); return (IntPtr)1; }   // with Shift: the time of the words, not their size
                     App.UI.BeginInvoke(new Action(() => Resize(pc, delta > 0 ? 1.08 : 1 / 1.08)));
                     return (IntPtr)1;   // handled: otherwise Windows would also resize the desktop icons
                 }
             }
         }
         return CallNextHookEx(IntPtr.Zero, n, w, l);
+    }
+
+    internal static void Bench(Action<string, int, Action> time)
+    {
+        IntPtr at = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(MSLL))); Marshal.StructureToPtr(new MSLL { pt = new POINT { X = 700, Y = 400 } }, at, false); time("mouse move", 200000, () => Hook(0, (IntPtr)WM_MOUSEMOVE, at)); Marshal.FreeHGlobal(at);
     }
 
     static void Drop(string p, double fx, double fy)

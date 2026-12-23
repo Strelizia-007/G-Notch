@@ -20,7 +20,7 @@ class KeyCaps : FrameworkElement
     internal struct Spring
     {
         public double Is, V, To; double k, c; public Spring(double at, double stiff, double damp) { Is = To = at; V = 0; k = stiff; c = damp; }
-        public void Step(double dt) { V += (k * (To - Is) - c * V) * dt; Is += V * dt; }
+        public void Step(double dt) { V += (k * (To - Is) - Motions.Brake(k, c) * V) * dt; Is += V * dt; }
         public bool Rests { get { return Math.Abs(To - Is) < .004 && Math.Abs(V) < .05; } }
         public void Land() { Is = To; V = 0; }
     }
@@ -56,6 +56,9 @@ class KeyCaps : FrameworkElement
         Aim(); foreach (var c in fresh) c.X.Is = c.X.To; fresh.Clear(); if (Still) Settle(); else { Pose(); Go(); }
     }
     readonly List<Cap> fresh = new List<Cap>();
+    public double Wide { get { return Total(gap); } }
+    // the same keys once more, while they are still there: down and up again
+    public void Tap() { foreach (var c in caps) if (!c.Gone) { c.Held = true; c.Hold = .1; } if (!Still) Go(); }
     public void LetGo(string key) { foreach (var c in caps) if (c.Key == key || key == null) c.Held = false; Go(); }
     public void Join() { gap = Together; shine = -.25; foreach (var c in caps) c.Held = false; Aim(); if (Still) Settle(); else Go(); }
     public void Refuse() { int i = 0; foreach (var c in caps.Where(c => !c.Gone)) { c.Held = false; if (!Still) c.Shake.V = 420 + 60 * i++; } Go(); }

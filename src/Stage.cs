@@ -140,9 +140,9 @@ static class Stage
     {
         public SearchBox(Rect at)
         {
-            double w = SystemParameters.PrimaryScreenWidth, h = SystemParameters.PrimaryScreenHeight;
+            double w = Scr.W, h = Scr.H;
             WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ShowInTaskbar = false; Topmost = true; ResizeMode = ResizeMode.NoResize;
-            Width = 340; Height = 46; Left = Math.Min(w - 350, at.Right * w - 340); Top = at.Y * h + (at.Height * h - 46) / 2;
+            Width = 340; Height = 46; Left = Scr.L + Math.Min(w - 350, at.Right * w - 340); Top = Scr.T + at.Y * h + (at.Height * h - 46) / 2;
             var t = new System.Windows.Controls.TextBox { FontSize = 15, Foreground = Brushes.White, CaretBrush = Brushes.White, Background = Brushes.Transparent, BorderThickness = new Thickness(0), VerticalContentAlignment = VerticalAlignment.Center, MaxLength = 120 };
             System.Windows.Automation.AutomationProperties.SetName(t, "Search music");
             Content = new System.Windows.Controls.Border { Background = UI.B(0xF2141419), BorderBrush = UI.Accent, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(23), Padding = new Thickness(18, 0, 18, 0), Child = t };

@@ -18,7 +18,7 @@ static class Scene
 {
     static readonly string Dir = Wallpaper.Live;
     public static readonly string[] Videos = { ".mp4", ".webm", ".mov", ".mkv" };
-    public static readonly string[] Templates = { "off", "orbit", "edge", "dots", "vinyl", "half", "cascade", "stage" };
+    public static readonly string[] Templates = { "off", "orbit", "edge", "dots", "vinyl", "cassette", "half", "cascade", "stage" };
     // Half record, Cascade and Stage are whole scenes that show the sung words themselves, so the lyric style steps aside
     public static bool OwnWords { get { string t = Settings.Get("music.tpl", "off"); return t == "half" || t == "cascade" || t == "stage"; } }
     public static readonly string[] Clocks = { "glass", "flip", "analog", "stack", "words", "ring", "neon", "month" };
@@ -27,6 +27,12 @@ static class Scene
     static int artHash;
     static string artDots = "", artColor = "";
     static bool fetching, replaceOld;
+    // the download, step by step, for the button in Settings: look, load, check, set (it is on the desktop now), none, fail; "" when there is nothing to say
+    public static string Step = ""; public static double Part; public static event Action Moved;
+    static void Tell(string step, double part = 0) { App.UI.BeginInvoke(new Action(() => { Step = step; Part = part; if (Moved != null) Moved(); })); }
+    // "Ship Tracks over the sea" from .../Ship_Tracks_over_the_sea.webm
+    internal static string Title(string url) { if (url.Length == 0) return ""; string n = Uri.UnescapeDataString(url.Split('?')[0]); return Path.GetFileNameWithoutExtension(n.Substring(n.LastIndexOf('/') + 1)).Replace('_', ' '); }
+    public static string VideoName { get { try { return shownVideo.StartsWith("live-wm-") ? Title(LastUrl()) : ""; } catch (IOException) { return ""; } } }
     static volatile string shownVideo = "";
     static string shownAscii = "";
 
@@ -80,9 +86,7 @@ static class Scene
     {
         Settings.Changed += Write;
         Theme.Changed += Write;
-        var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        t.Tick += (s, e) => WriteMusic();
-        t.Start();
+        Notch.Second += WriteMusic;
         Write();
     }
 
@@ -112,7 +116,7 @@ static class Scene
             var a = Theme.Accent;
             var scene = new Dictionary<string, object>
             {
-                { "video", video }, { "ascii", ascii }, { "look", Settings.Get("ascii.look", "photo") },
+                { "video", video }, { "ascii", ascii }, { "look", Settings.Get("ascii.look", "photo") }, { "letters", video.Length > 0 && Settings.Bool("live.letters", false) }, { "size", Math.Max(0, Array.IndexOf(Walls.Sizes, Settings.Get("live.size", "Fine"))) },
                 { "accent", string.Format("#{0:X2}{1:X2}{2:X2}", a.R, a.G, a.B) },
                 { "ink", Theme.DeskInk() },
                 { "template", Settings.Get("music.tpl", "off") }, { "style", Settings.Get("music.style", "off") }, { "clock", Settings.Get("clock.style", "glass") }, { "beat", Beat.Url }, { "low", Settings.Bool("dock.on", true) && Settings.DockSide == 0 }
@@ -173,7 +177,7 @@ static class Scene
 
     static string Existing(string prefix)
     {
-        var f = Directory.GetFiles(Dir, prefix + "*").Where(p => Videos.Contains(Path.GetExtension(p).ToLowerInvariant())).OrderByDescending(File.GetCreationTimeUtc).FirstOrDefault();
+        var f = Directory.GetFiles(Dir, prefix + "*").Where(p => Videos.Contains(Path.GetExtension(p).ToLowerInvariant())).OrderByDescending(p => Path.GetFileName(p), StringComparer.Ordinal).FirstOrDefault();   // the name holds the moment it came
         return f == null ? "" : Path.GetFileName(f);
     }
 
@@ -192,8 +196,8 @@ static class Scene
     static async void FetchCommons()
     {
         if (fetching) return;
-        fetching = true;
-        string part = Path.Combine(Dir, "live-wm-download.part");
+        fetching = true; bool done = false; Tell("look");
+        string part = Path.Combine(Dir, "live-wm-download.part"), stem = "";
         try
         {
             using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) })
@@ -226,18 +230,22 @@ static class Scene
                     if (Pick(url, mime, size, w)) { picks.Add(url); string th = vi.ContainsKey("thumburl") ? vi["thumburl"] as string : null; if (th != null && (th.StartsWith("https://upload.wikimedia.org/") || th.StartsWith("https://thumb.wikimedia.org/"))) thumbs[url] = th; }
                 }
                 picks = picks.Distinct().ToList();
-                if (picks.Count == 0) { App.Log("commons: no suitable video found"); Status("No new video found on Wikimedia Commons"); return; }
+                if (picks.Count == 0) { App.Log("commons: no suitable video found"); Status("No new video found on Wikimedia Commons"); done = true; Tell("none"); return; }
                 string chosen = picks[new Random().Next(picks.Count)];
                 for (int tries = 0; tries < 5 && replaceOld && LastUrl() == chosen; tries++) chosen = picks[new Random().Next(picks.Count)];   // Next video: a different one
                 using (var r = await http.GetAsync(chosen, HttpCompletionOption.ResponseHeadersRead))
                 {
                     r.EnsureSuccessStatusCode();
-                    using (var fs = File.Create(part)) await r.Content.CopyToAsync(fs);
+                    long whole = r.Content.Headers.ContentLength ?? 0, got = 0; int shownAt = -1, n; var buf = new byte[81920];
+                    using (var fs = File.Create(part)) using (var from = await r.Content.ReadAsStreamAsync())
+                        while (true) { var next = from.ReadAsync(buf, 0, buf.Length); if (await Task.WhenAny(next, Task.Delay(30000)) != next) throw new IOException("the download stood still"); if ((n = next.Result) == 0) break;   // the client's own time limit ends at the first byte
+                            await fs.WriteAsync(buf, 0, n); got += n; int pc = whole > 0 ? (int)(got * 100 / whole) : 0; if (pc != shownAt) { shownAt = pc; Tell("load", pc / 100.0); } }
+                    if (whole > 0 && got != whole) throw new IOException("the download stopped early");
                 }
                 if (!IsWebm(part)) { File.Delete(part); App.Log("commons: download was not a WebM video, deleted"); return; }
-                bool clean = await Task.Run(() => Wallpaper.Clean(part));
+                Tell("check", 1); bool clean = await Task.Run(() => Wallpaper.Clean(part));
                 if (!clean) { File.Delete(part); App.Log("commons: Defender flagged the downloaded video, deleted: " + chosen); return; }
-                string stem = "live-wm-" + DateTime.UtcNow.Ticks;
+                stem = "live-wm-" + DateTime.UtcNow.Ticks;
                 File.Move(part, Path.Combine(Dir, stem + ".webm"));
                 File.WriteAllText(Path.Combine(Dir, "live-wm-source.txt"), chosen);
                 string thumb;
@@ -253,12 +261,11 @@ static class Scene
                     foreach (var f in Directory.GetFiles(Dir, "live-wm-*").Where(f => !Path.GetFileName(f).StartsWith(stem) && !f.EndsWith("source.txt")))
                         try { File.Delete(f); } catch (IOException) { }   // still open in the page: Sweep-free, deleted next time
                 App.Log("commons: live wallpaper " + chosen);
-                Status("New live wallpaper ready");
             }
-            lastScene = ""; Write();
+            lastScene = ""; Write(); done = true; bool set = shownVideo == stem + ".webm" && lastScene.Length > 0; Tell(set ? "set" : ""); Status(set ? "New live wallpaper is set" : "New live wallpaper ready");
         }
         catch (Exception e) { App.Log("commons: " + e.Message + ", retrying in 10 minutes"); Status("Video download failed, trying again in 10 minutes"); try { File.Delete(part); } catch (Exception) { } Retry(); }
-        finally { fetching = false; replaceOld = false; }
+        finally { fetching = false; replaceOld = false; if (!done) Tell("fail"); }
     }
 
     // a short line in the notch, so a click on Next video always gets an answer
@@ -316,8 +323,11 @@ static class Scene
             m["pos"] = Math.Round(pos, 2); m["stamp"] = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
             File.WriteAllText(Path.Combine(Dir, "music.js"), "window.GERMU_MUSIC = " + new JavaScriptSerializer().Serialize(m) + ";");
         }
-        catch (Exception e) { App.Log("music page: " + e.Message); }
+        catch (Exception e) { lastMusic = ""; artHash = -1; App.Log("music page: " + e.Message); }   // written again at the next look
     }
+    // your shift of the lyrics: written at once, and the lines on the desktop give way like a tape
+    public static void Nudge(int way, string says) { if (Media.HasSession && Wallpaper.On) { WriteMusic(); Desk.Latest("tape", "window.germuTape&&germuTape(" + way + ",'" + says + "')"); } }
+    internal static void BenchMusic() { WriteMusic(); }
     static double sentPos; static DateTime sentAt; static bool sentPlaying;
     static double Expected() { return sentPlaying ? sentPos + (DateTime.UtcNow - sentAt).TotalSeconds : sentPos; }
 }

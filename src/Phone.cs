@@ -21,7 +21,7 @@ static class Phone
     public const string RuleName = "G-Notch phone sharing";
     static readonly string[] Allowed = { ".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif", ".bmp", ".mp4", ".mov", ".m4v", ".webm", ".mkv", ".3gp", ".mp3", ".m4a", ".wav", ".pdf", ".txt", ".docx", ".xlsx", ".pptx", ".csv", ".zip" };
     const long Biggest = 4L << 30;
-    public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "From phone");
+    public static readonly string Folder = Path.Combine(Native.Downloads, "From phone");
 
     public static bool On { get { return Settings.Bool("phone.on", false); } }
     public static bool RemoteOn { get { return Settings.Bool("phone.remote", false); } }
@@ -117,6 +117,7 @@ static class Phone
                 Extra = "Content-Security-Policy: default-src 'self' 'unsafe-inline' data: blob:; frame-ancestors 'none'\r\n" };
             case "GET state": return Http.Res.Of(State(), "application/json");
             case "GET art": var art = Media.ArtBytes; return art == null ? Http.Res.No(404) : new Http.Res { Body = art, Type = "image/jpeg" };
+            case "GET card": var pic = card; return pic == null ? Http.Res.No(404) : new Http.Res { Body = pic, Type = "image/png" };
             case "POST begin": App.UI.BeginInvoke(new Action(() => PhoneFx.Play(null))); return new Http.Res();
             case "POST up": return Take(q, who);
             case "POST do": return RemoteOn ? Do(q.Text()) : Http.Res.No(403);
@@ -124,12 +125,15 @@ static class Phone
         return Http.Res.No(404);
     }
 
+    // A picture for the phone: its page finds it the next time it asks, and it is forgotten after ten minutes.
+    static volatile byte[] card; static long cardAt;
+    public static void Give(byte[] png) { card = png; cardAt = DateTime.UtcNow.Ticks; var mine = png; System.Threading.Tasks.Task.Delay(TimeSpan.FromMinutes(10)).ContinueWith(t => { if (card == mine) card = null; }); }
     static string State()
     {
         double vol = 0; try { vol = Audio.Volume; } catch (Exception) { }
         var art = Media.ArtBytes;
         return new JavaScriptSerializer().Serialize(new Dictionary<string, object> {
-            { "on", Media.HasSession }, { "title", Media.Title }, { "artist", Media.Artist }, { "playing", Media.Playing }, { "art", art == null ? 0 : art.Length }, { "vol", vol },
+            { "on", Media.HasSession }, { "title", Media.Title }, { "artist", Media.Artist }, { "playing", Media.Playing }, { "art", art == null ? 0 : art.Length }, { "vol", vol }, { "card", card == null ? "" : cardAt.ToString() },
             { "remote", RemoteOn }, { "fx", PhoneFx.Chosen }, { "zone", Settings.Num("phone.zone", 60) }, { "color", Hex(Theme.Accent) } });
     }
     static string Hex(System.Windows.Media.Color c) { return string.Format("#{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B); }
@@ -153,7 +157,7 @@ static class Phone
             if (!Wallpaper.Clean(part)) { File.Delete(part); App.UI.BeginInvoke(new Action(() => Osd.Show("\uE7BA", "Blocked by Defender: " + name, -1))); return Http.Res.No(422); }
             string to; lock (gate) { to = Free(Path.Combine(Folder, name)); File.Move(part, to); }
             var pic = Thumb(to);
-            App.UI.BeginInvoke(new Action(() => { Shelf.Items.Remove(to); Shelf.Items.Add(to); PhoneFx.Land(pic, Path.GetFileName(to), left); }));
+            App.UI.BeginInvoke(new Action(() => { PhoneFx.Land(pic, Path.GetFileName(to), left); Shelf.Put(to); }));
             return new Http.Res();
         }
         catch (Exception) { try { File.Delete(part); } catch (IOException) { } throw; }
@@ -168,7 +172,7 @@ static class Phone
         if (stem.Length == 0 || System.Text.RegularExpressions.Regex.IsMatch(stem, @"^(con|prn|aux|nul|com\d|lpt\d)(\.|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) stem = "Phone " + stem;
         return stem + ext;
     }
-    static string Free(string p) { string d = Path.GetDirectoryName(p), s = Path.GetFileNameWithoutExtension(p), e = Path.GetExtension(p); for (int i = 2; File.Exists(p); i++) p = Path.Combine(d, s + " (" + i + ")" + e); return p; }
+    internal static string Free(string p) { string d = Path.GetDirectoryName(p), s = Path.GetFileNameWithoutExtension(p), e = Path.GetExtension(p); for (int i = 2; File.Exists(p); i++) p = Path.Combine(d, s + " (" + i + ")" + e); return p; }
     static BitmapSource Thumb(string f)
     {
         try { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 900; b.UriSource = new Uri(f); b.EndInit(); b.Freeze(); return b; }

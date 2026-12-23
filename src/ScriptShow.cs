@@ -10,7 +10,6 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Shapes;
 
 // Any script can show how far it is: GermuNotch.exe --show "Backup" --progress 60 [--text "42 of 70 files"] [--done]
 // The words go to the running app through a pipe only this Windows user can open. They are plain text: nothing in them is ever opened or run.
@@ -55,7 +54,7 @@ static class ScriptShow
     }
     internal static bool Heard(Item it)
     {
-        bool there = Now.Any(x => x.Name == it.Name), ok = Take(Now, it, DateTime.Now); if (ok && Changed != null) Changed(); if (it.Done && there) Osd.Show("\uE73E", it.Name + ": " + (string.IsNullOrEmpty(it.Text) ? "done" : it.Text), -1); return ok;
+        var was = Now.FirstOrDefault(x => x.Name == it.Name); bool there = was != null, ok = Take(Now, it, DateTime.Now); if (ok && Changed != null) Changed(); if (it.Done && there) Osd.Play(new TubeDone(was.Percent / 100.0, it.Name, it.Text), 2600); return ok;
     }
     public static void Tick(DateTime at) { if (Old(Now, at) && Changed != null) Changed(); }
 
@@ -127,7 +126,7 @@ static class ScriptShow
     }
 }
 
-// The closed notch: a ring and the words of the first script, and only a ring for each other one.
+// The closed notch: a glass tube and the words of the first script, and only a short tube for each other one.
 partial class Notch
 {
     readonly StackPanel scripts = new StackPanel { Orientation = Orientation.Horizontal, Visibility = Visibility.Collapsed };
@@ -136,20 +135,21 @@ partial class Notch
     {
         foreach (var s in new[] { "classic", "horizon" })
         {
-            Force = s; var n = new Notch(); n.Layout(); if (n.springing) { System.Windows.Media.CompositionTarget.Rendering -= n.Spring; n.springing = false; }
+            Force = s; var n = new Notch(); n.Meet(DateTime.Now); if (n.classLine != null) n.classLine.Run(3); n.Moon(); n.Layout(); ((Grid)n.Content).Measure(new Size(720, 70)); n.Refit(); if (n.springing) { System.Windows.Media.CompositionTarget.Rendering -= n.Spring; n.springing = false; }
             n.pill.BeginAnimation(WidthProperty, null); n.pill.BeginAnimation(HeightProperty, null); n.pill.Width = n.goalW; n.pill.Height = n.goalH; n.collapsed.BeginAnimation(OpacityProperty, null); n.collapsed.Opacity = 1; foreach (var e in new UIElement[] { n.open, n.osd, n.note, n.strip, n.expandedMedia, n.expandedIdle }) { e.BeginAnimation(OpacityProperty, null); e.Opacity = 0; }
-            ((Grid)n.Content).Height = 70; snap(n, 720, System.IO.Path.Combine(dir, name + "-" + s + ".png")); n.clock.Stop(); n.Close();
+            foreach (var g in n.tubes.Values) g.Run(3); ((Grid)n.Content).Height = 70; snap(n, 720, System.IO.Path.Combine(dir, name + "-" + s + ".png")); n.clock.Stop(); n.Close();
         }
         Force = null;
     }
     void BuildScripts() { scripts.VerticalAlignment = VerticalAlignment.Center; ScriptShow.Changed += PaintScripts; Closed += (s, e) => ScriptShow.Changed -= PaintScripts; PaintScripts(); }
+    readonly Dictionary<ScriptShow.Item, GlassTube> tubes = new Dictionary<ScriptShow.Item, GlassTube>();
     void PaintScripts()
     {
-        scripts.Children.Clear(); bool first = true;
+        scripts.Children.Clear(); bool first = true; foreach (var gone in tubes.Keys.Except(ScriptShow.Now).ToList()) tubes.Remove(gone);
         foreach (var it in ScriptShow.Now)
         {
-            var g = new Grid { Width = 14, Height = 14, Margin = new Thickness(0, 0, first ? 6 : 8, 0), VerticalAlignment = VerticalAlignment.Center }; g.Children.Add(new Ellipse { Stroke = ringTrack.Stroke, StrokeThickness = 2.2 });
-            if (it.Percent > 0) g.Children.Add(new System.Windows.Shapes.Path { Stroke = fgA, StrokeThickness = 2.2, StrokeStartLineCap = System.Windows.Media.PenLineCap.Round, StrokeEndLineCap = System.Windows.Media.PenLineCap.Round, Data = Arc(it.Percent / 100.0) }); scripts.Children.Add(g); if (!first) continue; first = false;
+            GlassTube g; double wide = first ? 46 : 22; if (!tubes.TryGetValue(it, out g) || g.Width != wide) { double from = g == null ? 0 : g.Shown; tubes[it] = g = new GlassTube(wide, first ? 11 : 9, fgA); if (it.Percent >= 0) g.To(from, true); }   // one that moved up starts where it was
+            g.To(it.Percent / 100.0); g.Margin = new Thickness(first ? 4 : 0, 0, first ? 8 : 7, 0); scripts.Children.Add(g); if (!first) continue; first = false;
             string more = !string.IsNullOrEmpty(it.Text) ? it.Text : it.Percent >= 0 ? it.Percent + "%" : ""; var n = UI.Text(it.Name, 12.5, fg, FontWeights.SemiBold); var t = UI.Text(more, 12.5, fg2, FontWeights.Normal); n.Margin = new Thickness(0, 0, 6, 0); t.Margin = new Thickness(0, 0, more.Length > 0 ? 8 : 2, 0);
             foreach (var x in new[] { n, t }) { x.MaxWidth = 130; x.TextTrimming = TextTrimming.CharacterEllipsis; x.VerticalAlignment = VerticalAlignment.Center; scripts.Children.Add(x); }
         }

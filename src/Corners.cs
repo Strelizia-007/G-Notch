@@ -13,8 +13,8 @@ using WF = System.Windows.Forms;
 static class Corners
 {
     public static readonly string[] Where = { "Top left", "Top right", "Bottom left", "Bottom right" };
-    public static readonly string[] Ids = { "", "start", "desktop", "search", "lock", "control" }, Names = { "Nothing", "Start menu", "Show desktop", "Search", "Lock the PC", "Control Center" }, Glyphs = { "\uE711", "\uE71D", "\uE7F4", "\uE721", "\uE72E", "\uE713" };
-    const int Near = 2; static volatile bool on; static volatile int at = -1; static volatile bool pressed; static string[] does = Read();
+    public static readonly string[] Ids = { "", "start", "desktop", "search", "lock", "control", "ring" }, Names = { "Nothing", "Start menu", "Show desktop", "Search", "Lock the PC", "Control Center", "Ring" }, Glyphs = { "\uE711", "\uE71D", "\uE7F4", "\uE721", "\uE72E", "\uE713", "\uE9A1" };
+    const int Near = 2; static volatile bool on; public static bool On { get { return on; } } static volatile int at = -1; static volatile bool pressed; static string[] does = Read();
     static DispatcherTimer rest;   // made in Start: the hook may be the first to touch this class, and a timer made on its thread never ticks
 
     public static void Start() { rest = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) }; rest.Tick += (s, e) => { rest.Stop(); Rested(); }; Sync(); Settings.Changed += Sync; }
@@ -35,15 +35,15 @@ static class Corners
     }
     static void Rested()
     {
-        int c = at; var m = WF.Control.MousePosition; if (!WF.Screen.PrimaryScreen.Bounds.Contains(m)) { at = -1; return; }   // along the edge of a second screen; the real corner may still come
-        if (c < 0 || pressed || !Settings.Enabled || WF.Control.MouseButtons != WF.MouseButtons.None || Which(m.X, m.Y, WF.Screen.PrimaryScreen.Bounds) != c) return;
+        int c = at; var m = WF.Control.MousePosition; if (!Scr.Px.Contains(m)) { at = -1; return; }   // along the edge of a second screen; the real corner may still come
+        if (c < 0 || pressed || !Settings.Enabled || WF.Control.MouseButtons != WF.MouseButtons.None || Which(m.X, m.Y, Scr.Px) != c) return;
         if (LayoutEditor.IsOpen || Native.ForegroundIsFullscreen()) return; uint pid; Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out pid); if (Game.IsGame(Native.ProcessPath(pid))) return;   // a game in a window too
         try { Do(does[c], c); } catch (Exception e) { App.Log("corner: " + e.Message); }
     }
     internal static void Do(string what, int corner)
     {
         if (what == "desktop") { WinTools.Desktop(); return; } if (what == "lock") { SessionCmd.Lock(); return; }
-        double k = WF.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth; Window w = what == "start" ? new StartPanel(corner % 2 == 0 ? 0 : SystemParameters.PrimaryScreenWidth, App.Free.Bottom / k - 8) : what == "search" ? (Window)new SearchPanel() : what == "control" ? new ControlCenter() : null; if (w == null) return;
+        double k = Scr.K; if (what == "ring") { Ring.Toggle(); return; } Window w = what == "start" ? new StartPanel(corner % 2 == 0 ? Scr.L : Scr.R, App.Free.Bottom / k - 8) : what == "search" ? (Window)new SearchPanel() : what == "control" ? new ControlCenter() : null; if (w == null) return;
         App.Open(w); var h = new WindowInteropHelper(w).Handle; if (h != IntPtr.Zero && w.IsVisible) Native.Front(h);   // nobody clicked, so Windows would not give it the keyboard, and then it would not close by itself either
     }
 
@@ -57,7 +57,7 @@ static class Corners
             Border b = null; Action paint = () => { int k = Of(n); ic.Text = k == 0 ? "\uE710" : Glyphs[k]; t.Text = Names[k]; b.Opacity = k == 0 ? .7 : 1; System.Windows.Automation.AutomationProperties.SetName(b, Where[n] + ": " + Names[k]); };
             b = global::Set.Press(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 7, 14, 8), Children = { ic, t } }, 11, () =>
             {
-                double z = WF.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth; var p = WF.Control.MousePosition; var m = new PopMenu(p.X / z, p.Y / z + 6) { Down = true }.Header(Where[n]);
+                double z = Scr.K; var p = WF.Control.MousePosition; var m = new PopMenu(p.X / z, p.Y / z + 6) { Down = true }.Header(Where[n]);
                 for (int j = 0; j < Ids.Length; j++) { int k = j; m.Item(k == Of(n) ? "\uE73E" : Glyphs[k], Names[k], () => { Set(n, k); paint(); }); } m.Show();
             }, Where[n]);
             b.Background = UI.B(0xE60B0B0F); b.HorizontalAlignment = n % 2 == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right; b.VerticalAlignment = n < 2 ? VerticalAlignment.Top : VerticalAlignment.Bottom; b.Margin = new Thickness(8); paint(); g.Children.Add(b);

@@ -29,7 +29,7 @@ static class Services
         Settings.Changed += ApplyHotkeys;
         Osd.Start();
         VolumeKeys.Start();
-        TypingLanguage.Start(src.Handle); MyKeys.Start(src.Handle);
+        TypingLanguage.Start(src.Handle); MyKeys.Start(src.Handle); ClipPins.Start();
     }
 
     static void ApplyHotkeys()
@@ -74,7 +74,9 @@ static class VolumeKeys
 
     static IntPtr Hook(int code, IntPtr w, IntPtr l)
     {
-        if (code >= 0 && MyKeys.Key(Marshal.ReadInt32(l), (int)w == WM_KEYDOWN || (int)w == WM_SYSKEYDOWN)) return (IntPtr)1;
+        Untouched.Heard(); if (code >= 0 && Remap.Key(Marshal.ReadInt32(l), (int)w == WM_KEYDOWN || (int)w == WM_SYSKEYDOWN, (Marshal.ReadInt32(l, 8) & 0x10) != 0, Marshal.ReadInt64(l, 16) == 0x474E)) return (IntPtr)1; if (code >= 0) { if (Pulse.On) Pulse.Key(Marshal.ReadInt32(l), (int)w == WM_KEYDOWN || (int)w == WM_SYSKEYDOWN); FindCursor.Key(Marshal.ReadInt32(l), (int)w == WM_KEYDOWN || (int)w == WM_SYSKEYDOWN); TypeSound.Key(Marshal.ReadInt32(l), (int)w == WM_KEYDOWN || (int)w == WM_SYSKEYDOWN); } if (code >= 0 && MyKeys.Key(Marshal.ReadInt32(l), (int)w == WM_KEYDOWN || (int)w == WM_SYSKEYDOWN)) return (IntPtr)1;
+        if (code >= 0 && Expander.Key(Marshal.ReadInt32(l), (int)w == WM_KEYDOWN || (int)w == WM_SYSKEYDOWN, l)) return (IntPtr)1;
+        if (code >= 0 && Glance.Key_(Marshal.ReadInt32(l), (int)w == WM_KEYDOWN || (int)w == WM_SYSKEYDOWN)) return (IntPtr)1;
         if (code >= 0 && (int)w == WM_KEYDOWN && Settings.Enabled) { int k = Marshal.ReadInt32(l); if (k == 0x14 || k == 0x90) App.UI.BeginInvoke(new Action(() => LockKeys.Pressed(k))); }
         if (code >= 0) { int m = (int)w; if (Switcher.Key(Marshal.ReadInt32(l), m == WM_KEYDOWN || m == WM_SYSKEYDOWN, (Marshal.ReadInt32(l, 8) & 0x20) != 0)) return (IntPtr)1; }
         if (code >= 0 && Settings.Osd && Settings.Enabled)
@@ -102,30 +104,54 @@ static class VolumeKeys
     }
 }
 
-// Clipboard history, kept in memory only (gone when Germu quits).
+// Clipboard history, kept in memory only (gone when Germu quits), except what you pin: see ClipPins.
 static class ClipHistory
 {
-    public class Entry { public string Text; public BitmapSource Image; public DateTime At; }
+    public class Entry
+    {
+        public string Text; public DateTime At; public bool Pinned; volatile BitmapSource image, face; volatile byte[] png;
+        public BitmapSource Image { get { var i = image; return i != null || png == null ? i : BitmapDecoder.Create(new System.IO.MemoryStream(png), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0]; } set { image = value; } }
+        public BitmapSource Face { get { var i = image; return face ?? i; } }   // for the list, where it is 62 high
+        // A copied screenshot takes 8 MB as it comes and a tenth of that as PNG, which loses nothing: packed away from the UI thread, opened again when it is pasted
+        internal System.Threading.Tasks.Task Shrink()
+        {
+            var i = image; if (i == null || (long)i.PixelWidth * i.PixelHeight < 1 << 18) return System.Threading.Tasks.Task.FromResult(0);
+            return System.Threading.Tasks.Task.Run(() =>
+            {
+                try
+                {
+                    double k = Math.Min(1, 186.0 / i.PixelHeight); var s = new FormatConvertedBitmap(new TransformedBitmap(i, new System.Windows.Media.ScaleTransform(k, k)), System.Windows.Media.PixelFormats.Pbgra32, null, 0);
+                    var px = new byte[s.PixelWidth * s.PixelHeight * 4]; s.CopyPixels(px, s.PixelWidth * 4, 0); var small = BitmapSource.Create(s.PixelWidth, s.PixelHeight, 96, 96, s.Format, null, px, s.PixelWidth * 4); small.Freeze();
+                    using (var m = new System.IO.MemoryStream()) { var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(i)); enc.Save(m); png = m.ToArray(); } face = small; image = null;
+                }
+                catch (Exception e) { App.Log("clipboard picture: " + e.Message); }   // stays as it came
+            });
+        }
+    }
     public static readonly List<Entry> Items = new List<Entry>();
-    public static bool Ignore;   // set while Germu itself copies, so a re-copy doesn't duplicate
+    // around every copy this app makes itself: true before, false after
+    public static bool Ignore { set { if (!value) own = GetClipboardSequenceNumber(); } }
+    static uint own; [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();   // own: what this app put there itself; the news of it comes a moment later
 
     public static void Capture()
     {
-        if (Ignore || MyKeys.Quiet) return;
+        if (MyKeys.Quiet || GetClipboardSequenceNumber() == own) return;
         try
         {
             Entry e = null; if (Secret(Clipboard.GetDataObject())) return;
             if (Clipboard.ContainsText()) { string t = Clipboard.GetText(); if (t.Trim().Length > 0) e = new Entry { Text = t }; }
-            else if (Clipboard.ContainsImage()) { var img = Clipboard.GetImage(); if (img != null) { img.Freeze(); e = new Entry { Image = img }; } }
+            else if (Clipboard.ContainsImage()) { var img = Clipboard.GetImage(); if (img != null) { img.Freeze(); e = new Entry { Image = img }; e.Shrink(); Shots.Came(img, Clipboard.GetDataObject()); } }
             if (e == null) return;
             e.At = DateTime.Now;
-            if (e.Text != null) Items.RemoveAll(x => x.Text == e.Text);
-            Items.Insert(0, e);
-            if (Items.Count > 30) Items.RemoveAt(Items.Count - 1);
+            if (e.Text != null) { e.Pinned = Items.Any(x => x.Pinned && x.Text == e.Text); Items.RemoveAll(x => x.Text == e.Text); }
+            Items.Insert(0, e); if (Settings.Bool("copy.echo", false)) Osd.Show("\uE8C8", Echo(e.Text), -1);
+            if (Items.Count(x => !x.Pinned) > 30) Items.RemoveAt(Items.FindLastIndex(x => !x.Pinned));
         }
         catch (Exception) { }   // clipboard busy in another app: skip this one
     }
 
+    // what the notch says when you copied something; null text is a picture
+    internal static string Echo(string t) { if (t == null) return "Picture copied"; t = string.Join(" ", t.Split(new[] { ' ', '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries)); return t.Length > 26 ? t.Substring(0, 25).TrimEnd() + "\u2026" : t; }
     // password managers mark what they copy: https://learn.microsoft.com/windows/win32/dataxchg/clipboard-formats
     internal static bool Secret(IDataObject d)
     {
@@ -134,10 +160,8 @@ static class ClipHistory
     }
     public static void Restore(Entry e)
     {
-        Ignore = true;
-        try { if (e.Text != null) Clipboard.SetText(e.Text); else Clipboard.SetImage(e.Image); }
+        try { if (e.Text != null) Clipboard.SetText(e.Text); else Clipboard.SetImage(e.Image); own = GetClipboardSequenceNumber(); e.At = DateTime.Now; }
         catch (Exception) { }
-        finally { Ignore = false; }
         Items.Remove(e); Items.Insert(0, e);
     }
 }
@@ -158,6 +182,7 @@ static class Mic
 static class Osd
 {
     public static event Action<string, string, double> Shown;   // glyph, label, level 0..1 (-1 = none)
+    public static event Action<OsdAct, int> Acted; public static void Play(OsdAct a, int ms) { if (Acted != null) Acted(a, ms); }
     static double lastVol = -1; static bool lastMute; static bool lastPlugged; static bool lowWarned;
     static readonly DispatcherTimer poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
 
@@ -168,7 +193,7 @@ static class Osd
         lastPlugged = WF.SystemInformation.PowerStatus.PowerLineStatus == WF.PowerLineStatus.Online;
         Audio.Changed += VolumeChanged;
         Audio.WatchDefault();
-        poll.Tick += (s, e) => { Audio.WatchDefault(); Battery(); }; poll.Start();
+        Outputs.Start(); poll.Tick += (s, e) => { if (!Outputs.Listening) Audio.WatchDefault(); Battery(); }; poll.Start();
         try
         {
             var w = new ManagementEventWatcher(new ManagementScope(@"root\WMI"), new EventQuery("SELECT * FROM WmiMonitorBrightnessEvent"));
@@ -186,7 +211,7 @@ static class Osd
     {
         double v; bool m;
         try { v = Math.Round(Audio.Volume, 2); m = Audio.Muted; } catch (Exception) { return; }
-        if (lastVol >= 0 && (v != lastVol || m != lastMute) && Settings.Osd)
+        if (lastVol >= 0 && (v != lastVol || m != lastMute) && Settings.Osd && !Outputs.Moving)
             Show(m ? "\uE74F" : v < 0.34 ? "\uE993" : v < 0.67 ? "\uE994" : "\uE995", m ? "Muted" : "Volume", m ? 0 : v);
         lastVol = v; lastMute = m;
     }

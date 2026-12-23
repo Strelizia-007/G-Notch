@@ -9,11 +9,11 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 
-// ---- the diary: what each day held, as four numbers. Focus minutes, focus rounds, treats and quiz rounds, never what they were about.
+// ---- the diary: what each day held, as four numbers: focus minutes, focus rounds, treats and quiz rounds. After them, name and minutes of each subject you picked; an older version reads past those.
 // Kept in data\germu.txt, one line a day with tabs between. The bond is the sum of all of it, so no day is ever dropped (about 6 KB a year). UI thread only.
 static class Diary
 {
-    public class Day { public int Minutes, Rounds, Treats, Quiz; public int Points { get { return Rounds + Treats + Quiz; } } }
+    public class Day { public int Minutes, Rounds, Treats, Quiz; public readonly Dictionary<string, int> Subjects = new Dictionary<string, int>(); public int Points { get { return Rounds + Treats + Quiz; } } }
     static readonly string File_ = Path.Combine(Settings.DataDir, "germu.txt"); static Dictionary<string, Day> all; static readonly Dictionary<string, Day> none = new Dictionary<string, Day>();
     internal static Dictionary<string, Day> Demo;   // for the pictures and --trace: shown instead, never saved
     public static Dictionary<string, Day> All { get { return Demo ?? Real; } } public static Dictionary<string, Day> Real { get { return Load() ? all : none; } }
@@ -27,15 +27,15 @@ static class Diary
     internal static Dictionary<string, Day> Read(IEnumerable<string> lines)
     {
         var d = new Dictionary<string, Day>(); DateTime at; var n = new int[4];
-        foreach (var l in lines) { var p = l.Split('\t'); if (p.Length < 5 || !DateTime.TryParseExact(p[0], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out at) || !Enumerable.Range(0, 4).All(i => int.TryParse(p[i + 1], out n[i]) && n[i] >= 0)) continue; d[p[0]] = new Day { Minutes = n[0], Rounds = n[1], Treats = n[2], Quiz = n[3] }; }
+        foreach (var l in lines) { var p = l.Split('\t'); if (p.Length < 5 || !DateTime.TryParseExact(p[0], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out at) || !Enumerable.Range(0, 4).All(i => int.TryParse(p[i + 1], out n[i]) && n[i] >= 0)) continue; var day = d[p[0]] = new Day { Minutes = n[0], Rounds = n[1], Treats = n[2], Quiz = n[3] }; int min; for (int i = 5; i + 1 < p.Length; i += 2) if (p[i].Length > 0 && int.TryParse(p[i + 1], out min) && min > 0) Subjects.Add(day, p[i], min); }
         return d;
     }
-    internal static IEnumerable<string> Write(Dictionary<string, Day> d) { return d.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => string.Join("\t", x.Key, x.Value.Minutes, x.Value.Rounds, x.Value.Treats, x.Value.Quiz)); }
+    internal static IEnumerable<string> Write(Dictionary<string, Day> d) { return d.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => string.Join("\t", x.Key, x.Value.Minutes, x.Value.Rounds, x.Value.Treats, x.Value.Quiz) + string.Concat(x.Value.Subjects.Select(s => "\t" + s.Key + "\t" + s.Value))); }
 
-    public static void Add(int minutes, int rounds, int treats, int quiz)
+    public static void Add(int minutes, int rounds, int treats, int quiz, string subject = "")
     {
-        if (!Load()) return; int before = Bond.LevelOf(Points(all)); string key = ScreenTime.Key(DateTime.Today); Day d; if (!all.TryGetValue(key, out d)) all[key] = d = new Day(); d.Minutes += minutes; d.Rounds += rounds; d.Treats += treats; d.Quiz += quiz;
-        try { File.WriteAllLines(File_ + ".new", Write(all)); if (File.Exists(File_)) File.Replace(File_ + ".new", File_, null); else File.Move(File_ + ".new", File_); }   // a crash halfway leaves the old one whole
+        if (!Load()) return; int before = Bond.LevelOf(Points(all)); string key = ScreenTime.Key(DateTime.Today); Day d; if (!all.TryGetValue(key, out d)) all[key] = d = new Day(); d.Minutes += minutes; d.Rounds += rounds; d.Treats += treats; d.Quiz += quiz; if (subject.Length > 0 && minutes > 0) Subjects.Add(d, subject, minutes);
+        try { Settings.Write(File_, Write(all)); }   // a crash halfway leaves the old one whole
         catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; App.Log("diary: " + e.Message); }
         int now = Bond.LevelOf(Points(all)); Bond.Forget(); if (now > before) Bond.Tell(now);
     }
@@ -76,11 +76,11 @@ static class Bond
 // ---- the week: Monday to today, beside the same days of the week before ----
 static class Week
 {
-    public class Sum { public DateTime Monday; public int Upto, Days, Total, Treats, Best = -1, Streak, Before = -1; public int[] Now = new int[7], Then = new int[7]; }   // Upto: today's place in the week; Before: -1 when that week was not counted from its start
+    public class Sum { public DateTime Monday; public int Upto, Days, Total, Treats, Best = -1, Streak, Before = -1; public int[] Now = new int[7], Then = new int[7]; public Diary.Day[] Each = new Diary.Day[7]; }   // Upto: today's place in the week; Before: -1 when that week was not counted from its start
     internal static Sum Of(Dictionary<string, Diary.Day> d, DateTime today)
     {
         int up = ((int)today.DayOfWeek + 6) % 7; var w = new Sum { Upto = up, Monday = today.Date.AddDays(-up) }; Func<DateTime, Diary.Day> at = x => { Diary.Day r; return d.TryGetValue(ScreenTime.Key(x), out r) ? r : new Diary.Day(); };
-        for (int i = 0; i < 7; i++) { var a = i <= up ? at(w.Monday.AddDays(i)) : new Diary.Day(); w.Now[i] = a.Minutes; w.Then[i] = at(w.Monday.AddDays(i - 7)).Minutes; w.Treats += a.Treats; if (a.Points > 0) w.Days++; if (a.Minutes > 0 && (w.Best < 0 || a.Minutes > w.Now[w.Best])) w.Best = i; }
+        for (int i = 0; i < 7; i++) { var a = i <= up ? at(w.Monday.AddDays(i)) : new Diary.Day(); w.Each[i] = a; w.Now[i] = a.Minutes; w.Then[i] = at(w.Monday.AddDays(i - 7)).Minutes; w.Treats += a.Treats; if (a.Points > 0) w.Days++; if (a.Minutes > 0 && (w.Best < 0 || a.Minutes > w.Now[w.Best])) w.Best = i; }
         w.Total = w.Now.Sum(); if (d.Keys.Any(k => string.CompareOrdinal(k, ScreenTime.Key(w.Monday.AddDays(-7))) <= 0)) w.Before = w.Then.Take(up + 1).Sum();
         var day = today.Date; if (at(day).Points == 0) day = day.AddDays(-1); while (at(day).Points > 0) { w.Streak++; day = day.AddDays(-1); }   // today is not over yet, so it can't break it
         return w;
@@ -101,17 +101,17 @@ static class Week
     public static bool Card(DateTime at, bool always = false)
     {
         var w = Of(Diary.All, at); if (!always && (at.DayOfWeek != DayOfWeek.Sunday || !Enough(w))) return false;
-        string say = string.Join(", ", new[] { w.Total > 0 ? Says(w.Total) + " of focus" : null, w.Best >= 0 ? "best on " + w.Monday.AddDays(w.Best).ToString("dddd") : null, w.Treats > 0 ? w.Treats + (w.Treats == 1 ? " treat" : " treats") : null }.Where(x => x != null).Take(w.Total > 0 ? 2 : 3));
+        string say = string.Join(", ", new[] { w.Total > 0 ? Says(w.Total) + " of focus" : null, Subjects.Main(Subjects.Sum(w.Each)).Length > 0 ? Subjects.Says(Subjects.Sum(w.Each)) : null, w.Best >= 0 ? "best on " + w.Monday.AddDays(w.Best).ToString("dddd") : null, w.Treats > 0 ? w.Treats + (w.Treats == 1 ? " treat" : " treats") : null }.Where(x => x != null).Take(w.Total > 0 ? 2 : 3));
         Notify.Own("germu.recap", Settings.MascotOn ? "Your week with Germu" : "Your week", say, Tuple.Create<string, Action>("Open", () => App.Open(new WeekPanel()))); return true;
     }
-    internal static Dictionary<string, Diary.Day> Sample(DateTime today) { var d = new Dictionary<string, Diary.Day>(); int[] m = { 50, 75, 25, 100, 0, 50, 75, 75, 125, 50, 150, 100, 25, 75 }; int up = ((int)today.DayOfWeek + 6) % 7; for (int i = 0; i < 8 + up; i++) d[ScreenTime.Key(today.AddDays(i - 7 - up))] = new Diary.Day { Minutes = m[i], Rounds = m[i] / 25, Treats = 1 + m[i] / 40 }; return d; }
+    internal static Dictionary<string, Diary.Day> Sample(DateTime today) { var d = new Dictionary<string, Diary.Day>(); int[] m = { 50, 75, 25, 100, 0, 50, 75, 75, 125, 50, 150, 100, 25, 75 }; int up = ((int)today.DayOfWeek + 6) % 7; for (int i = 0; i < 8 + up; i++) d[ScreenTime.Key(today.AddDays(i - 7 - up))] = new Diary.Day { Minutes = m[i], Rounds = m[i] / 25, Treats = 1 + m[i] / 40 }; foreach (var x in d.Values.Where(x => x.Minutes > 25)) { Subjects.Add(x, "Physics", 25); Subjects.Add(x, x.Minutes % 50 == 0 ? "Maths" : "History", 25); if (x.Minutes > 100) Subjects.Add(x, "Maths", 25); } return d; }
 }
 
 class WeekPanel : DropPanel
 {
-    readonly List<Tuple<TranslateTransform, double>> bars = new List<Tuple<TranslateTransform, double>>(); readonly TextBlock big = UI.Text("", 32, UI.White, FontWeights.Light); readonly Week.Sum w; readonly ScaleTransform size = new ScaleTransform(1, 1); DateTime began; bool moving, gone;
+    readonly List<Tuple<TranslateTransform, double>> bars = new List<Tuple<TranslateTransform, double>>(); readonly TextBlock big = UI.Text("", 32, UI.White, FontWeights.Light); readonly Week.Sum w; readonly ScaleTransform size = new ScaleTransform(1, 1); DateTime began; bool moving, gone; Diary.Day all; bool split;
     const double Slot = 92; const int Lead = 120, Each = 45;
-    static bool Still { get { return !SystemParameters.ClientAreaAnimation; } }
+    static bool Still { get { return !Motions.Full; } }
     protected override bool Springs { get { return false; } }   // its own way in and out
     public WeekPanel() : base(400)
     {
@@ -119,16 +119,16 @@ class WeekPanel : DropPanel
         if (!Week.Enough(w)) { Body.Children.Add(when); var t = UI.Text("Not enough to show yet. Finish a focus round or a task on two days of a week, and your week appears here.", 13, UI.White, FontWeights.Normal); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 10, 0, 14); Body.Children.Add(t); }
         else
         {
-            big.Text = Week.Says(w.Total); Body.Children.Add(big); when.Text = "in focus rounds, " + when.Text; Body.Children.Add(when); Body.Children.Add(Bars());
+            all = Subjects.Sum(w.Each); split = all.Subjects.Count > 0; big.Text = Week.Says(w.Total); Body.Children.Add(big); when.Text = "in focus rounds, " + when.Text; Body.Children.Add(when); Body.Children.Add(Bars()); if (split) Body.Children.Add(Subjects.Legend(all));
             var beside = UI.Text(Week.Beside(w), 12.5, UI.White, FontWeights.Normal); beside.TextWrapping = TextWrapping.Wrap; beside.Margin = new Thickness(2, 0, 0, 12); Body.Children.Add(beside);
             var cells = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Margin = new Thickness(0, 0, -8, 4) }; cells.Children.Add(RecapPanel.Cell("\uE734", w.Best < 0 ? "None" : w.Monday.AddDays(w.Best).ToString("ddd"), "best day")); cells.Children.Add(RecapPanel.Cell("\uE73E", w.Streak.ToString(), w.Streak == 1 ? "day in a row" : "days in a row")); cells.Children.Add(RecapPanel.Cell("\uEB51", w.Treats.ToString(), w.Treats == 1 ? "treat" : "treats"));
             for (int i = 0; i < cells.Children.Count; i++) Pop((FrameworkElement)cells.Children[i], 380 + i * 50); Body.Children.Add(cells);
         }
         if (Settings.MascotOn) { var her = new GermuShow("glad", 88, Bond.Wear, 1) { Margin = new Thickness(0, 0, 12, 0) }; her.Loaded += (s, e) => her.Play(); var kind = UI.Text(Week.Enough(w) ? Week.Kind(w) : "She has just started to count.", 13, UI.White, FontWeights.SemiBold); kind.TextWrapping = TextWrapping.Wrap; var row = new DockPanel(); DockPanel.SetDock(her, System.Windows.Controls.Dock.Left); row.Children.Add(her); row.Children.Add(kind); var tile = new Border { Background = UI.Tile, CornerRadius = new CornerRadius(18), Padding = new Thickness(10, 8, 16, 8), Margin = new Thickness(0, 0, 0, 10), Child = row }; Pop(tile, 540); Body.Children.Add(tile); }
-        var foot = new WrapPanel(); foot.Children.Add(Kit.Pill("Today", () => App.Open(new RecapPanel()))); Body.Children.Add(foot);
+        var foot = new WrapPanel(); foot.Children.Add(Kit.Pill("Today", () => App.Open(new RecapPanel()))); foot.Children.Add(Kit.Pill("Garden", () => App.Open(new GardenPanel()))); foot.Children.Add(Kit.Pill("The whole year", () => App.Open(new FocusYear()))); Body.Children.Add(foot);
         var c = (FrameworkElement)Content; c.RenderTransformOrigin = new Point(.5, 0); c.RenderTransform = size; Loaded += (s, e) => Arrive(); Closed += (s, e) => Stop(); Closing += Leave;
     }
-    // seven glass slots; the accent one is the best day, the thin lines are the week before
+    // seven glass slots; the accent one is the best day (or, with subjects, each has its shade), the thin lines are the week before
     UIElement Bars()
     {
         var g = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Margin = new Thickness(-3, 14, -3, 10) }; int most = Math.Max(60, Math.Max(w.Now.Max(), w.Before >= 0 ? w.Then.Max() : 0)); var a = Theme.Accent;
@@ -137,7 +137,7 @@ class WeekPanel : DropPanel
         {
             double h = w.Now[i] == 0 ? 0 : Math.Max(10, (Slot - 20) * w.Now[i] / most); var move = new TranslateTransform(); bars.Add(Tuple.Create(move, h));
             // the bar is longer than it shows, so it never lifts off the floor when it springs past its height
-            var bar = new Border { Height = h + 24, CornerRadius = new CornerRadius(8), Margin = new Thickness(3, 0, 3, -21), VerticalAlignment = VerticalAlignment.Bottom, Background = i == w.Best ? best : rest, RenderTransform = move, BorderBrush = UI.B(0x59FFFFFF), BorderThickness = new Thickness(0, 1, 0, 0), Visibility = h > 0 ? Visibility.Visible : Visibility.Collapsed };
+            var bar = new Border { Height = h + 24, CornerRadius = new CornerRadius(8), Margin = new Thickness(3, 0, 3, -21), VerticalAlignment = VerticalAlignment.Bottom, Background = split ? Subjects.Bar(Subjects.Parts(w.Each[i], Subjects.Top(all)), h, 24) : i == w.Best ? best : rest, RenderTransform = move, BorderBrush = UI.B(0x59FFFFFF), BorderThickness = new Thickness(0, 1, 0, 0), Visibility = h > 0 ? Visibility.Visible : Visibility.Collapsed };
             var slot = new Grid { Height = Slot, Width = 38, Clip = new RectangleGeometry(new Rect(0, 0, 38, Slot), 11, 11), Children = { new Border { Background = glass, BorderBrush = edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(11), Opacity = i > w.Upto ? .45 : 1 }, bar } };
             if (w.Before >= 0 && w.Then[i] > 0) slot.Children.Add(new Border { Height = 2, CornerRadius = new CornerRadius(1), Background = UI.B(0xB3FFFFFF), Margin = new Thickness(7, 0, 7, 3 + (Slot - 20) * w.Then[i] / most), VerticalAlignment = VerticalAlignment.Bottom });
             var l = UI.Text(w.Monday.AddDays(i).ToString("ddd"), 11, i == w.Upto ? UI.White : UI.Grey, i == w.Upto ? FontWeights.SemiBold : FontWeights.Normal); l.HorizontalAlignment = HorizontalAlignment.Center; l.Margin = new Thickness(0, 5, 0, 0);
@@ -164,7 +164,7 @@ class WeekPanel : DropPanel
     void Stop() { if (moving) { moving = false; CompositionTarget.Rendering -= Frame; } }
     void Leave(object s, System.ComponentModel.CancelEventArgs e)
     {
-        if (gone || Still || !IsVisible) return; e.Cancel = true; gone = true; IsHitTestVisible = false; var ease = new CubicEase { EasingMode = EasingMode.EaseIn }; var o = new DoubleAnimation(0, TimeSpan.FromMilliseconds(170)); o.Completed += (x, z) => Close();
+        if (gone || !Motions.Any || !IsVisible) return; e.Cancel = true; gone = true; IsHitTestVisible = false; if (Still) { Motions.FadeOut(this, Close); return; } var ease = new CubicEase { EasingMode = EasingMode.EaseIn }; var o = new DoubleAnimation(0, TimeSpan.FromMilliseconds(170)); o.Completed += (x, z) => Close();
         size.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(.93, TimeSpan.FromMilliseconds(170)) { EasingFunction = ease }); size.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(.8, TimeSpan.FromMilliseconds(170)) { EasingFunction = ease }); BeginAnimation(OpacityProperty, o);
     }
 }
@@ -203,11 +203,11 @@ partial class Notch
         rest.Took(due); Break(due);
     }
     // full screen, a game, a presentation, a call, a meeting, a recording, the teleprompter or a focus round
-    // shortcut: a calendar entry has no end time here, so a meeting holds breaks for 45 minutes; read the end as well if that turns out wrong
+    // shortcut: a calendar entry has no end time here (a class has), so a meeting holds breaks for 45 minutes; read the end as well if that turns out wrong
     bool Busy(DateTime now)
     {
         int st; if (Native.ForegroundIsFullscreen() || SHQueryUserNotificationState(out st) == 0 && (st == 3 || st == 4) || Recorder.On || FocusTimer.Running && (FocusTimer.Mode == FocusTimer.Kind.Timer || FocusTimer.Mode == FocusTimer.Kind.Pomodoro && !FocusTimer.OnBreak)) return true;
-        var m = Settings.Bool("meet.on", true) ? Meetings.Next : null; if (m != null && m.Start.ToUniversalTime() < now.AddMinutes(2)) meetUntil = m.Start.ToUniversalTime().AddMinutes(45); if (now < meetUntil) return true;
+        var m = Settings.Bool("meet.on", true) ? Meetings.Next : null; if (m != null && m.Start.ToUniversalTime() < now.AddMinutes(2)) meetUntil = (m.Class ? m.End : m.Start.AddMinutes(45)).ToUniversalTime(); if (now < meetUntil) return true;
         uint pid; Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out pid); if (Game.IsGame(Native.ProcessPath(pid))) return true;   // a game in a window too
         Privacy.Refresh(); return Privacy.Mic || Privacy.Camera || Application.Current.Windows.OfType<Prompter>().Any();
     }
@@ -220,15 +220,15 @@ partial class Notch
     }
     void BuildCareBox(string kind, string head, string say)
     {
-        if (careShow != null) careShow.Stop(); careBox.Children.Clear(); careShow = new GermuShow(kind, 86, Bond.Wear, 1) { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(11, 0, 0, 0) }; careBox.Children.Add(careShow); bool bond = kind == "bond";
+        if (careShow != null) careShow.Stop(); careBox.Children.Clear(); careShow = new GermuShow(kind, 86, Bond.Wear, 1, SurfaceLight[Surface()]) { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(11, 0, 0, 0) }; careBox.Children.Add(careShow); bool bond = kind == "bond";
         var t = UI.Text(head, 15, fg, FontWeights.SemiBold); var s = UI.Text(say, 12, fg2, FontWeights.Normal); s.Margin = new Thickness(0, 3, 0, 0); careW = Math.Ceiling(Math.Max(TextWidth(t), TextWidth(s)) + 86 + 11 + 14 + 28); FrameworkElement top = t;
         if (bond)   // the number rolls over as the gift lands
         {
             int cut = head.LastIndexOf(' ') + 1, now = int.Parse(head.Substring(cut)); t.Text = head.Substring(0, cut); var was = UI.Text((now - 1).ToString(), 15, fg, FontWeights.SemiBold); var is_ = UI.Text(now.ToString(), 15, fgA, FontWeights.Bold); var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Children = { t, new Grid { ClipToBounds = true, Children = { was, is_ } } } }; top = row;
-            if (SystemParameters.ClientAreaAnimation) { Slide(was, TranslateTransform.YProperty, 0, -22, 1200, 420, 1, 0); Slide(is_, TranslateTransform.YProperty, 22, 0, 1200, 420, 0, 1); } else was.Visibility = Visibility.Hidden;
+            if (Motions.Full) { Slide(was, TranslateTransform.YProperty, 0, -22, 1200, 420, 1, 0); Slide(is_, TranslateTransform.YProperty, 22, 0, 1200, 420, 0, 1); } else was.Visibility = Visibility.Hidden;
         }
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(86 + 11 + 14, 0, 0, 0), Children = { top, s } }; careBox.Children.Add(words); careBox.Clip = new RectangleGeometry(new Rect(0, -40, careW, CareH + 40), 34, 34);
-        if (SystemParameters.ClientAreaAnimation) { Slide(top, TranslateTransform.XProperty, 26, 0, 170, 460, 0, 1); Slide(s, TranslateTransform.XProperty, 26, 0, bond ? 1350 : 230, 460, 0, 1); }
+        if (Motions.Full) { Slide(top, TranslateTransform.XProperty, 26, 0, 170, 460, 0, 1); Slide(s, TranslateTransform.XProperty, 26, 0, bond ? 1350 : 230, 460, 0, 1); }
     }
     static void Slide(FrameworkElement e, DependencyProperty p, double from, double to, int after, int ms, double o0, double o1)
     {
@@ -274,7 +274,7 @@ static class CarePictures
         Action<string, string, string, double[]> strip = (n, kind, wear, at) => { snap(new Window { Content = GermuShow.Strip(kind, wear, at) }, at.Length * 194, Path.Combine(dir, "care-" + n + ".png")); };
         GermuShow.Dark = true; strip("eyes", "eyes", "", new[] { .22, .5, 1.2, 2.0, 7.2, 9.95, 12.5, 20.85 }); strip("bond", "bond", "cap", new[] { .3, .9, 1.12, 1.26, 1.5, 2.15, 2.7, 4.7 }); GermuShow.Dark = false; strip("stand", "stand", "", new[] { 1.4, 2.15, 2.45, 5.0, 7.3, 11.4, 14, 20.85 });
         var sheet = new WrapPanel { Background = UI.Black }; foreach (bool dark in new[] { true, false }) { GermuShow.Dark = dark; foreach (var x in Mascot.Wears) sheet.Children.Add(new GermuShow("glad", 190, x, .6)); } snap(new Window { Content = sheet }, 760, Path.Combine(dir, "care-wears.png")); GermuShow.Dark = null;
-        var looks = new WrapPanel { Background = UI.Black }; foreach (int l in new[] { 3, 5, 7, 10 }) { Bond.Pretend = l; foreach (var s in Mascot.Styles) looks.Children.Add(new Image { Source = Mascot.Get(s, s == "C" ? Mood.Tilt : s == "J" ? Mood.Love : Mood.Idle, 0), Width = 80, Height = 66, Margin = new Thickness(4) }); foreach (var s in Mascot.Styles) looks.Children.Add(new Image { Source = Mascot.Get(s, Mood.Idle, 0), Width = 36, Height = 30, Margin = new Thickness(26, 2, 26, 8) }); } snap(new Window { Content = looks }, 12 * 88, Path.Combine(dir, "care-looks.png"));
+        var looks = new WrapPanel { Background = UI.Black }; foreach (int l in new[] { 3, 5, 7, 10 }) { Bond.Pretend = l; foreach (Mood m in Enum.GetValues(typeof(Mood))) looks.Children.Add(new Image { Source = Mascot.Get(m, 0), Width = 80, Height = 66, Margin = new Thickness(4) }); } snap(new Window { Content = looks }, 11 * 88, Path.Combine(dir, "care-looks.png"));
         Bond.Pretend = 5; snap(new RecapPanel(), 400, Path.Combine(dir, "recap.png")); Diary.Demo = Week.Sample(DateTime.Today.AddDays((7 - (int)DateTime.Today.DayOfWeek) % 7)); snap(new WeekPanel(), 400, Path.Combine(dir, "care-week.png"));
         var row = new StackPanel { Orientation = Orientation.Horizontal }; foreach (double t in new[] { .1, .2, .3, .4, .55, 2 }) { var p = new WeekPanel(); p.At(t); var c = (FrameworkElement)p.Content; p.Content = null; c.Width = 400; row.Children.Add(c); } snap(new Window { Content = row }, 6 * 412, Path.Combine(dir, "care-week-strip.png"));
         Diary.Demo = new Dictionary<string, Diary.Day>(); snap(new WeekPanel(), 400, Path.Combine(dir, "care-week-empty.png")); Diary.Demo = null; Bond.Pretend = 0;

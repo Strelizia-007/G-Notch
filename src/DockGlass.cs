@@ -30,7 +30,7 @@ partial class DockGlass : FrameworkElement
         if (!moving) { up = on ? 1 : 0; vUp = speed = 0; if (!on) vx = 0; }
         InvalidateVisual(); return moving;
     }
-    static void Spring(ref double p, ref double v, double goal, double k, double c, double dt) { for (double left = dt; left > 0; left -= .004) { double d = Math.Min(.004, left); v += (k * (goal - p) - c * v) * d; p += v * d; } }
+    static void Spring(ref double p, ref double v, double goal, double k, double c, double dt) { c = Motions.Brake(k, c); for (double left = dt; left > 0; left -= .004) { double d = Math.Min(.004, left); v += (k * (goal - p) - c * v) * d; p += v * d; } }
 
     protected override void OnRender(DrawingContext c)
     {

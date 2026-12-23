@@ -26,7 +26,7 @@ static class Awake
     internal static string Says(TimeSpan t) { int m = (int)Math.Ceiling(t.TotalMinutes); return m < 60 ? m + "m" : m / 60 + "h" + (m % 60 > 0 ? " " + m % 60 + "m" : ""); }
     public static void Menu()
     {
-        double k = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth; var p = System.Windows.Forms.Control.MousePosition; var m = new PopMenu(p.X / k, p.Y / k + 6) { Down = true }.Header(On ? "Awake" + (until == DateTime.MaxValue ? "" : " for " + Left) : "Keep this PC awake");
+        double k = Scr.K; var p = System.Windows.Forms.Control.MousePosition; var m = new PopMenu(p.X / k, p.Y / k + 6) { Down = true }.Header(On ? "Awake" + (until == DateTime.MaxValue ? "" : " for " + Left) : "Keep this PC awake");
         m.Item("\uE823", "30 minutes", () => Set(30)).Item("\uE823", "1 hour", () => Set(60)).Item("\uE823", "2 hours", () => Set(120)).Item("\uEC32", "Until I stop it", () => Set(0)); if (On) m.Line().Item("\uE711", "Stop", () => Set(-1)); m.Show();
     }
 }
@@ -67,7 +67,7 @@ class Prompter : Window
 
     internal Prompter(string words)
     {
-        UI.Overlay(this, true); Width = W; Height = H; Left = (SystemParameters.PrimaryScreenWidth - W) / 2; Top = 0; text.Text = words; text.RenderTransform = roll; Size(0);
+        UI.Overlay(this, true); Width = W; Height = H; Left = Scr.Mid - W / 2; Top = Scr.T; text.Text = words; text.RenderTransform = roll; Size(0);
         var view = new Canvas { ClipToBounds = true, Width = W - 60, Height = H - 26, Margin = new Thickness(0, 10, 0, 0), VerticalAlignment = VerticalAlignment.Top, OpacityMask = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1), GradientStops = { new GradientStop(Colors.Transparent, 0), new GradientStop(Colors.Black, .22), new GradientStop(Colors.Black, .7), new GradientStop(Colors.Transparent, 1) } } }; view.Children.Add(text);
         Action<string, string, Action> add = (g, tip, act) => { var b = UI.IconButton(g, 12, act, tip); b.Margin = new Thickness(2, 0, 2, 0); tools.Children.Add(b); };
         add("\uE892", "Back to the start", () => y = Head); add("\uE738", "Slower", () => Speed(-6)); add("\uE710", "Faster", () => Speed(6)); add("\uE8E7", "Smaller words", () => Size(-2)); add("\uE8E8", "Bigger words", () => Size(2)); add("\uE70F", "Change the words", () => { Close(); App.Open(new PrompterPanel()); }); add("\uE711", "Close", Close);

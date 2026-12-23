@@ -20,22 +20,23 @@ class DropPanel : Window
     public static Type LastClosed; public static DateTime LastClosedAt;
     protected readonly StackPanel Body = new StackPanel();
     readonly Border card;
-    bool closing;
+    bool closing; protected bool Hold;   // Hold: a menu of its own is open in front of it
 
     public DropPanel(double width)
     {
         UI.Overlay(this, false);
         SizeToContent = SizeToContent.Height; Width = width;
-        Left = (SystemParameters.PrimaryScreenWidth - width) / 2; Top = 44;
+        Left = Scr.Mid - width / 2; Top = Scr.T + 44;
         card = new Border { Background = UI.Panel, CornerRadius = new CornerRadius(26), Padding = new Thickness(18), Child = Body, BorderBrush = Edge(), BorderThickness = new Thickness(1), Margin = new Thickness(6) };
         Content = card;
         Opacity = 0;
-        Loaded += (s, e) => { Activate(); UI.Animate(this, OpacityProperty, 1, 180); if (Springs) Arrive(); };
+        System.Windows.Input.KeyboardNavigation.SetDirectionalNavigation(Body, System.Windows.Input.KeyboardNavigationMode.Contained);
+        Loaded += (s, e) => { if (string.IsNullOrEmpty(Title)) Title = LogicalTreeHelper.GetChildren(Body).OfType<TextBlock>().Select(t => t.Text).FirstOrDefault() ?? GetType().Name; if (!App.Shooting) Activate(); UI.Animate(this, OpacityProperty, 1, 180); if (Springs) Arrive(); };
         Closing += (s, e) => closing = true;   // closed from code: don't close again when the deactivation that follows arrives
-        Deactivated += (s, e) => { if (App.Tracing) App.Log(GetType() + " lost the keyboard to " + Native.GetForegroundWindow() + " loaded " + IsLoaded); if (!closing) Leave(); };
+        Deactivated += (s, e) => { if (App.Tracing) App.Log(GetType() + " lost the keyboard to " + Native.GetForegroundWindow() + " loaded " + IsLoaded); if (!closing && !Hold) Leave(); };
         Closed += (s, e) => { LastClosed = GetType(); LastClosedAt = DateTime.Now; };
         KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Escape) Leave(); };
-        IntPtr fg = Native.GetForegroundWindow(); if (!Ours(fg)) before = fg; Closed += (s, e) => Dispatcher.BeginInvoke(new Action(GiveBack), DispatcherPriority.Background);
+        IntPtr fg = Native.GetForegroundWindow(); if (!Ours(fg)) { before = fg; own = false; } else if (Application.Current != null && Application.Current.Windows.OfType<ConfigWindow>().Any(w => w.IsActive)) own = true; Closed += (s, e) => Dispatcher.BeginInvoke(new Action(GiveBack), DispatcherPriority.Background);
     }
     // It springs out of where it was opened from, what is in it follows row by row, and it goes back there when you leave it.
     // Closed from code it is gone at once: a screenshot or the colour picker may come next.
@@ -45,7 +46,7 @@ class DropPanel : Window
     static DoubleAnimation Go(double from, double to, int ms, int wait, IEasingFunction ease) { return new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease, BeginTime = TimeSpan.FromMilliseconds(wait), FillBehavior = FillBehavior.HoldEnd }; }
     void Arrive()
     {
-        if (!SystemParameters.ClientAreaAnimation) return; var o = Origin; card.RenderTransform = new TransformGroup { Children = { size, drop } }; card.RenderTransformOrigin = o; var ease = new BackEase { Amplitude = .38, EasingMode = EasingMode.EaseOut };
+        if (!Motions.Full) return; var o = Origin; card.RenderTransform = new TransformGroup { Children = { size, drop } }; card.RenderTransformOrigin = o; var ease = new BackEase { Amplitude = .38, EasingMode = EasingMode.EaseOut };
         size.BeginAnimation(ScaleTransform.ScaleXProperty, Go(.8, 1, 360, 0, ease)); size.BeginAnimation(ScaleTransform.ScaleYProperty, Go(.66, 1, 400, 0, ease)); drop.BeginAnimation(TranslateTransform.YProperty, Go((o.Y - .5) * 28, 0, 340, 0, ease));
         int i = 0; foreach (var el in Body.Children.OfType<FrameworkElement>().ToList())
         {
@@ -53,9 +54,10 @@ class DropPanel : Window
             mine.Y = (o.Y - .5) * 32; mine.BeginAnimation(TranslateTransform.YProperty, a);
         }
     }
+    protected virtual void Leaving() { }   // what a panel lets go of while it closes
     internal void Leave()
     {
-        if (closing) return; closing = true; LastClosed = GetType(); LastClosedAt = DateTime.Now; if (!Springs || !SystemParameters.ClientAreaAnimation || !IsVisible) { Close(); return; }
+        if (closing) return; closing = true; LastClosed = GetType(); LastClosedAt = DateTime.Now; Leaving(); if (!Springs || !SystemParameters.ClientAreaAnimation || !IsVisible) { Close(); return; } if (Motions.Calm) { IsHitTestVisible = false; Motions.FadeOut(this, () => { try { Close(); } catch (InvalidOperationException) { } }); return; }
         IsHitTestVisible = false; card.RenderTransform = new TransformGroup { Children = { size, drop } }; card.RenderTransformOrigin = Origin; var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
         size.BeginAnimation(ScaleTransform.ScaleXProperty, Go(size.ScaleX, .86, 160, 0, ease)); size.BeginAnimation(ScaleTransform.ScaleYProperty, Go(size.ScaleY, .72, 160, 0, ease)); drop.BeginAnimation(TranslateTransform.YProperty, Go(drop.Y, (Origin.Y - .5) * 24, 160, 0, ease));
         var fade = Go(Opacity, 0, 160, 0, ease); fade.Completed += (s, e) => { try { Close(); } catch (InvalidOperationException) { } }; BeginAnimation(OpacityProperty, fade);
@@ -63,8 +65,9 @@ class DropPanel : Window
     // light falls on the upper edge, as on glass
     static Brush Edge() { var b = new LinearGradientBrush(Color.FromArgb(0x5A, 255, 255, 255), Color.FromArgb(0x12, 255, 255, 255), 90); b.Freeze(); return b; }
     // Windows hands the keyboard to the notch or the dock when a panel closes, and those take no typing: it goes back to the app you were in
-    static IntPtr before;
-    static bool Ours(IntPtr h) { uint pid; Native.GetWindowThreadProcessId(h, out pid); return pid == System.Diagnostics.Process.GetCurrentProcess().Id; }
+    static IntPtr before; static bool own;   // own: it was opened from the settings window
+    internal static IntPtr Before { get { return own || Native.IsIconic(before) ? IntPtr.Zero : before; } }   // where a text goes that you choose in a panel
+    protected static bool Ours(IntPtr h) { uint pid; Native.GetWindowThreadProcessId(h, out pid); return pid == System.Diagnostics.Process.GetCurrentProcess().Id; }
     static void GiveBack() { IntPtr fg = Native.GetForegroundWindow(); if (App.Tracing) App.Log("focus after a panel: " + fg + " " + Ours(fg) + " " + Native.GetWindowLong(fg, -20).ToString("x")); if (fg != IntPtr.Zero && (!Ours(fg) || (Native.GetWindowLong(fg, -20) & 0x08000000) == 0) || before == IntPtr.Zero || Native.IsIconic(before)) return; Native.SetForegroundWindow(before); }
 
     // Background see-through amount (Control Center's transparency slider). 1 = solid.
@@ -168,7 +171,7 @@ class ControlCenter : DropPanel
                 volume.Changed += v => { Audio.Volume = v; volume.Icon = "\uE767"; };
                 volume.IconClick = () => { bool m = !Audio.Muted; Audio.Muted = m; volume.Icon = m ? "\uE74F" : "\uE767"; volume.Value = m ? 0 : Audio.Volume; };
                 var per = Kit.Pill("Each app", () => { Close(); App.Open(new MixerPanel()); }); per.HorizontalAlignment = HorizontalAlignment.Left; per.Margin = new Thickness(0, 8, 0, 0);
-                return Labeled("Sound", new StackPanel { Children = { volume, per } });
+                return Labeled("Sound", new StackPanel { Children = { volume, new OutputList(Inner - 28, volume), per } });
             default: // media
                 if (!Media.HasSession) return null;
                 var row = new DockPanel();
@@ -242,7 +245,7 @@ class ControlCenter : DropPanel
         row.Children.Add(UI.IconButton("\uE7E8", 14, () => { Close(); SessionCmd.Sleep(); }, "Sleep"));
         row.Children.Add(UI.IconButton("\uE924", 14, () => { Close(); Process.Start(new ProcessStartInfo("ms-screenclip:") { UseShellExecute = true }); }, "Screenshot"));
         row.Children.Add(UI.IconButton("\uE9D9", 14, () => { Close(); WinTools.TaskManager(); }, "Task Manager (Ctrl+Shift+Esc)"));
-        row.Children.Add(UI.IconButton("\uE713", 14, () => { Close(); App.ShowConfig(); }, "Germu settings"));
+        row.Children.Add(UI.IconButton("\uE713", 14, () => { Close(); App.ShowConfig(); }, "Settings"));
         Body.Children.Add(row);
     }
 
@@ -300,54 +303,31 @@ class ControlCenter : DropPanel
 
 class Widgets : DropPanel
 {
-    static readonly string[][] Zones = { new[] { "London", "GMT Standard Time" }, new[] { "New York", "Eastern Standard Time" }, new[] { "Tokyo", "Tokyo Standard Time" } };
-    readonly StackPanel clocks = new StackPanel(), weather = new StackPanel();
-    readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+    readonly StackPanel weather = new StackPanel();
+    readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
 
     public Widgets() : base(760)
     {
         var row = new UniformGrid { Columns = 3 };
-        row.Children.Add(Pad(Card(clocks)));
-        row.Children.Add(Pad(Card(Calendar())));
+        var rows = new WorldRows(); var strip = new DayStrip(rows.MoveTo) { Margin = new Thickness(0, 14, 0, 0) };
+        var title = Header("World clock"); row.Children.Add(Pad(Card(new StackPanel { Children = { title, rows, strip } })));
+        var everyone = Zones.Mine; if (everyone.Count > 0)
+        {
+            everyone.Add(Zones.Home); int from; string says = Zones.Meet(everyone, DateTime.Today, out from); var t = UI.Text(says, 11.5, from < 0 ? UI.Grey : UI.White, FontWeights.SemiBold); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(6, 4, 6, 4); int at = from;
+            var line = UI.Clickable(t, 9, () => { if (at >= 0) strip.Set(at); }, at >= 0 ? "Your time. Click to see it on the clocks" : null); line.Margin = new Thickness(-6, 5, -6, -6); ((StackPanel)title.Parent).Children.Add(line);
+        }
+        var cal = Pad(Card(Calendar())); cal.Cursor = System.Windows.Input.Cursors.Hand; cal.ToolTip = "Open the calendar"; cal.MouseLeftButtonUp += (s, e) => App.Open(new CalendarPanel()); row.Children.Add(cal);
         row.Children.Add(Pad(Card(weather)));
         Body.Children.Add(row);
         Body.Margin = new Thickness(0, 0, -10, -10);
-        FillClocks(); FillWeather();
-        timer.Tick += (s, e) => FillClocks(); timer.Start();
+        FillWeather();
+        timer.Tick += (s, e) => { rows.Shift = strip.Tick(); rows.Look(); }; timer.Start();
         Weather.Changed += FillWeather;
         Closed += (s, e) => { timer.Stop(); Weather.Changed -= FillWeather; };
         Weather.RefreshIfOld();
     }
 
-    static UIElement Pad(Border b) { b.Margin = new Thickness(0, 0, 10, 10); b.MinHeight = 214; return b; }
-
-    void FillClocks()
-    {
-        clocks.Children.Clear();
-        clocks.Children.Add(Header("World clock"));
-        var now = DateTime.Now;
-        clocks.Children.Add(ClockRow("Local", now, now));
-        foreach (var z in Zones)
-        {
-            try { clocks.Children.Add(ClockRow(z[0], TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, z[1]), now)); }
-            catch (TimeZoneNotFoundException) { }
-        }
-    }
-
-    static UIElement ClockRow(string city, DateTime t, DateTime local)
-    {
-        var d = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
-        var time = UI.Text(t.ToString("h:mm"), 22, UI.White, FontWeights.Light);
-        DockPanel.SetDock(time, Dock.Right); d.Children.Add(time);
-        var names = new StackPanel();
-        names.Children.Add(UI.Text(city, 13, UI.White, FontWeights.SemiBold));
-        // whole minutes, so half-hour zones read "-5:30h" instead of flipping between -5h and -6h
-        int mins = (int)Math.Round((t - local).TotalMinutes / 15) * 15;
-        string diff = (mins < 0 ? "-" : "+") + Math.Abs(mins) / 60 + (mins % 60 != 0 ? ":" + Math.Abs(mins % 60).ToString("00") : "") + "h";
-        names.Children.Add(UI.Text(city == "Local" ? t.ToString("ddd") : (t.Date == local.Date ? "Today" : t.Date > local.Date ? "Tomorrow" : "Yesterday") + ", " + diff, 11, UI.Grey, FontWeights.Normal));
-        d.Children.Add(names);
-        return d;
-    }
+    static Border Pad(Border b) { b.Margin = new Thickness(0, 0, 10, 10); b.MinHeight = 214; return b; }
 
     static UIElement Calendar()
     {
@@ -394,7 +374,7 @@ class Widgets : DropPanel
             days.Children.Add(c);
         }
         weather.Children.Add(days);
-        var air = Air.Row(); if (air != null) weather.Children.Add(air);
+        var air = Air.Row(200); if (air != null) weather.Children.Add(air);
     }
 
     static TextBlock Header(string s) { var t = UI.Text(s, 13, UI.Accent, FontWeights.SemiBold); t.Margin = new Thickness(0, 0, 0, 2); return t; }

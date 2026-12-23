@@ -31,14 +31,13 @@ static class Air
 
     public static string AqiSays(double a) { return a <= 50 ? "Good" : a <= 100 ? "Fair" : a <= 150 ? "Poor" : a <= 200 ? "Unhealthy" : a <= 300 ? "Very unhealthy" : "Hazardous"; }
     public static string UvSays(double u) { u = Whole(u); return u < 3 ? "Low" : u < 6 ? "Moderate" : u < 8 ? "High" : u < 11 ? "Very high" : "Extreme"; }
-    static double Whole(double v) { return Math.Round(v, MidpointRounding.AwayFromZero); }
+    internal static double Whole(double v) { return Math.Round(v, MidpointRounding.AwayFromZero); }
 
     // for the forecast panel; null when there is nothing to say
-    public static UIElement Row()
+    public static UIElement Row(double wide)
     {
         if (!On || double.IsNaN(Aqi) && double.IsNaN(Uv) || DateTime.Now - at > TimeSpan.FromHours(3)) return null; var p = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-        Action<string, double, string> line = (name, v, word) => { if (double.IsNaN(v)) return; var d = new DockPanel(); var r = UI.Text(Whole(v) + "  " + word, 12, UI.White, FontWeights.SemiBold); DockPanel.SetDock(r, System.Windows.Controls.Dock.Right); d.Children.Add(r); d.Children.Add(UI.Text(name, 12, UI.Grey, FontWeights.Normal)); p.Children.Add(d); };
-        line("Air quality", Aqi, AqiSays(Aqi)); line("UV now", Uv, UvSays(Uv)); var by = UI.Text("CAMS / Open-Meteo", 9.5, UI.Grey, FontWeights.Normal); by.Margin = new Thickness(0, 3, 0, 0); p.Children.Add(by); return p;
+        p.Children.Add(AirSky.Card(wide, Aqi, Uv, DateTime.Now)); var by = UI.Text("CAMS / Open-Meteo", 9.5, UI.Grey, FontWeights.Normal); by.Margin = new Thickness(0, 3, 0, 0); p.Children.Add(by); return p;
     }
 
     internal static void Pretend(double aqi, double uv) { Aqi = aqi; Uv = UvMax = uv; at = DateTime.Now; }   // for tests
@@ -51,6 +50,6 @@ static class Air
     internal static void Look(DateTime now)
     {
         if (now.Hour < 6 || now.Hour >= 12 || at.Date != now.Date || !Settings.Enabled || !On) return; var s = Bad(Aqi, UvMax); string today = ScreenTime.Key(now);
-        if (s == null || Settings.Get("air.last", "") == today || Native.IdleSeconds() > 60 || Native.ForegroundIsFullscreen()) return; Settings.Set("air.last", today); Notify.Own("germu.air", s[0], s[1]);
+        if (s == null || Settings.Get("air.last", "") == today || Native.IdleSeconds() > 60 || Native.ForegroundIsFullscreen()) return; Settings.Set("air.last", today); double a = Aqi, u = UvMax; Notify.Show(() => new AirSky(46, 42, 11, a, u, now), "germu.air", s[0], s[1]);
     }
 }

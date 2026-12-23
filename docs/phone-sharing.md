@@ -2,7 +2,7 @@
 
 > Throw photos and files from an iPhone or Android to your PC, or use the phone as a remote.
 
-![Phone sharing settings](images/settings-phone.png)
+![Phone sharing settings](images/settings-phone.webp)
 
 ## Set up
 
@@ -13,7 +13,7 @@
 
 ## Send
 
-Choose photos, videos or files on the phone, then drag one to the left edge and let go, or press **Send all**. Files land in **Downloads > From phone** and on the notch's shelf.
+Choose photos, videos or files on the phone, then drag one to the left edge and let go, or press **Send all**. Files land in **Downloads > From phone** and on the notch's shelf. A [song card](music-and-lyrics.md#song-card) goes the other way: it shows on the phone's open page for up to ten minutes, with a Save button.
 
 ## Effects
 
@@ -22,14 +22,20 @@ Choose photos, videos or files on the phone, then drag one to the left edge and 
 | Light | **Rainbow** | A band of light carries the photo across |
 | | **Aurora** | It glides in under northern lights |
 | | **Fireworks** | It appears in a burst of gold among the shells |
-| Space | **Portal** | A rocket brings it out of a hole in space, loops around and lets go |
+| Space | **Saucer** | A flying saucer comes out of a rainbow and lets it down in its light |
+| | **Portal** | A rocket brings it out of a hole in space, loops around and lets go |
 | | **Meteor** | It falls burning from the sky and rises out of the dust |
 | Nature | **Volcano** | It is thrown out of the lava |
 | | **Wave** | Water fills the screen and it floats on top |
 | Play | **Goal** | You stand behind the net and it flies in |
 | | **Plane** | It is folded into a paper plane, flies a loop and unfolds |
+| | **Bungee** | It jumps out of the notch on a striped cord |
+| | **Trapdoor** | Two doors fall open under the notch and it drops through |
 | Magic | **Genie** | It comes out of a golden lamp in a swirl of smoke |
 | | **Balloons** | Germu rides up on it, hanging from balloons |
+| | **Bubble** | It floats down in a soap bubble until that pops |
+| Studio | **Polaroid** | It is printed from the notch, shaken, and develops |
+| | **Blind** | It comes down on a roller blind that snaps back up |
 
 All but Rainbow and Aurora are drawn by the graphics card. Their page opens when a phone connects, takes about 110 MB, and closes after two minutes without a photo. If it can't open, you see Rainbow instead.
 

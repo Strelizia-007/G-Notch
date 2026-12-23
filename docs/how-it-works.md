@@ -29,7 +29,7 @@ flowchart LR
 | `Notch.cs`, `NotchMini.cs`, `NotchLooks.cs` | The Classic notch, the pages of the others, and what each style looks like |
 | `DockLooks.cs`, `DockGlass.cs` | The dock of each style |
 | `Glide.cs` | Smooth scrolling |
-| `Dock.cs`, `DockGlass.cs`, `Zoom.cs` | The dock, its glass, and minimizing into it |
+| `Dock.cs`, `Zoom.cs` | The dock, and minimizing into it |
 | `Config.cs`, `ConfigKit.cs` | The settings window and its parts |
 | `Desk.cs`, `Scene.cs`, `ClockDrag.cs`, `LayoutEditor.cs` | The desktop page, what it shows, and moving its pieces |
 | `Media.cs`, `Beat.cs`, `Liked.cs` | The song, the beat, and the Chrome helper |
@@ -38,8 +38,16 @@ flowchart LR
 | `Remove.cs` | The Danger zone |
 | `Phone.cs`, `PhoneFx.cs`, `Qr.cs`, `Http.cs` | Phone sharing, effects, the code, the small web server |
 | `PhoneShow.cs`, `effects/` | The effects drawn by the graphics card (WebGL) in a see-through WebView2 window |
-| `Routines.cs`, `Features.cs` | Reminders; timer, tasks, shelf, lyrics |
+| `Routines.cs`, `Features.cs` | Reminders; timer, tasks, shelf |
+| `Lyrics.cs`, `LyricsTape.cs` | Finding, keeping and shifting the lyrics; the tape in the notch |
 | `Panels.cs`, `Panels2.cs`, `Apps.cs`, `Extras.cs`, `BgApps.cs` | Control Center, panels, Start menu, background apps |
+| `Orders.cs`, `Search.cs`, `Snippets.cs` | The command bar, search and saved texts |
+| `Switcher.cs`, `Tiler.cs`, `Park.cs`, `Desktops.cs` | Alt+Tab, window layouts, parked windows, virtual desktops |
+| `BigDays.cs`, `Planner.cs`, `Timetable.cs`, `Cards.cs`, `Subjects.cs`, `Shield.cs` | Study: big days, plans, classes, quiz cards, focus subjects and shield |
+| `Care.cs`, `Treats.cs`, `Mascot.cs` | Breaks, bond and Germu |
+| `Sketch.cs`, `Record.cs`, `VoiceNote.cs`, `ReadAloud.cs`, `Notes.cs` | Drawing, screen and voice recording, reading aloud, notes |
+| `MyKeys.cs`, `Corners.cs`, `AltDrag.cs` | Your shortcuts, hot corners, moving windows with Alt |
+| `Welcome.cs`, `Update.cs` | The first start, and new versions |
 | `Theme.cs`, `Wallpaper.cs`, `Settings.cs`, `UI.cs` | Colours, wallpaper, saved choices, shared controls |
 | `lively/` | The desktop page |
 | `phone/` | The page your phone opens |
@@ -54,8 +62,11 @@ flowchart LR
 
 Measured on one 16-thread laptop, plugged in, on 21 December 2026:
 
+These are from an earlier version, the first row aside. Memory is the **Memory** column of Task Manager, which leaves out parts shared with other programs; with those, v1.23 takes 146 MB.
+
 | State | Memory | Processor, of one core |
 |---|---|---|
+| v1.23 in use, desktop page closed, on 23 December | 42 MB | 0.3% to 0.8% |
 | Desktop covered by windows | 25 MB | 0.6% |
 | Desktop visible, text art and a paused song | 125 MB | about 10% |
 | Desktop visible, Vinyl, a song playing | about 50 to 125 MB | about 40% |

@@ -33,11 +33,11 @@ static class Skin
     static void Set(SolidColorBrush b, long c) { b.Color = Color.FromArgb((byte)(c >> 24), (byte)(c >> 16), (byte)(c >> 8), (byte)c); }
     internal static double Light(Color c) { return .2126 * c.R + .7152 * c.G + .0722 * c.B; }
     // your colour, dimmed on a light window (yellow on white can't be read) and lifted on a dark one
-    internal static Color Readable(Color a, bool dark)
+    internal static Color Readable(Color a, bool dark, double limit = -1)
     {
         double l = Light(a);
-        if (!dark) { double k = Math.Min(1, 125 / Math.Max(1, l)); return Color.FromRgb((byte)(a.R * k), (byte)(a.G * k), (byte)(a.B * k)); }
-        double m = l < 90 ? (90 - l) / (255 - l) : 0; return Color.FromRgb((byte)(a.R + (255 - a.R) * m), (byte)(a.G + (255 - a.G) * m), (byte)(a.B + (255 - a.B) * m));
+        if (!dark) { double k = Math.Min(1, (limit < 0 ? 125 : limit) / Math.Max(1, l)); return Color.FromRgb((byte)(a.R * k), (byte)(a.G * k), (byte)(a.B * k)); }
+        double least = limit < 0 ? 125 : limit, m = l < least ? (least - l) / (255 - l) : 0; return Color.FromRgb((byte)(a.R + (255 - a.R) * m), (byte)(a.G + (255 - a.G) * m), (byte)(a.B + (255 - a.B) * m));
     }
 }
 
@@ -48,7 +48,7 @@ static class Set
     {
         var t = UI.Text(s, size, b ?? Skin.Text, bold ? FontWeights.SemiBold : FontWeights.Normal); t.TextWrapping = TextWrapping.Wrap; t.TextTrimming = TextTrimming.None; return t;
     }
-    public static TextBlock Head(string s) { var t = T(s, 12.5, true, Skin.Soft); t.Margin = new Thickness(4, 14, 0, 8); return t; }
+    public static TextBlock Head(string s) { var t = T(s, 12.5, true, Skin.Soft); t.Margin = new Thickness(4, 14, 0, 8); t.Uid = "head"; return t; } internal static bool IsHead(UIElement e) { return e.Uid == "head"; }
     public static TextBlock Note(string s) { var t = T(s, 12, false, Skin.Soft); t.Margin = new Thickness(4, 0, 4, 12); t.LineHeight = 17; return t; }
 
     // One card; rows inside it are split by thin lines.
@@ -61,7 +61,7 @@ static class Set
     public static FrameworkElement Row(StackPanel card, string title, string says, UIElement right)
     {
         var d = new DockPanel { Margin = new Thickness(16, 13, 16, 13), LastChildFill = true };
-        if (right != null) { ((FrameworkElement)right).Margin = new Thickness(0); ((FrameworkElement)right).VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(right, Dock.Right); d.Children.Add(right); }
+        if (right != null) { Hands.Call(right, title); ((FrameworkElement)right).Margin = new Thickness(0); ((FrameworkElement)right).VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(right, Dock.Right); d.Children.Add(right); }
         var t = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
         t.Children.Add(T(title, 14, true, null)); if (says != null) { var s = T(says, 12, false, Skin.Soft); s.Margin = new Thickness(0, 2, 0, 0); t.Children.Add(s); }
         d.Children.Add(t); return Add(card, d);
@@ -72,20 +72,19 @@ static class Set
         card.Children.Add(el); return el;
     }
 
-    public static Border Press(UIElement content, double radius, Action click, string tip)
+    public static Tap Press(UIElement content, double radius, Action click, string tip)
     {
-        var b = new Border { Child = content, CornerRadius = new CornerRadius(radius), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = tip, Focusable = true, FocusVisualStyle = null, BorderThickness = new Thickness(0) };
-        Keys(b, click);
+        var b = new Tap { Child = content, CornerRadius = new CornerRadius(radius), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = tip, BorderThickness = new Thickness(0) };
+        Keys(b, radius, click);
         b.MouseEnter += (s, e) => { if (b.Background == Brushes.Transparent) b.Background = Skin.Hover; };
         b.MouseLeave += (s, e) => { if (b.Background == Skin.Hover) b.Background = Brushes.Transparent; };
         return b;
     }
     // click, or Tab to it and press Space or Enter
-    static void Keys(FrameworkElement b, Action click)
+    static void Keys(Tap b, double radius, Action click, Func<bool> on = null)
     {
         b.MouseLeftButtonUp += (s, e) => { e.Handled = true; click(); };
-        b.KeyDown += (s, e) => { if (e.Key == Key.Space || e.Key == Key.Enter) { e.Handled = true; click(); } };
-        b.GotKeyboardFocus += (s, e) => { if (InputManager.Current.MostRecentInputDevice is KeyboardDevice) b.Opacity = .75; }; b.LostKeyboardFocus += (s, e) => b.Opacity = 1;
+        b.Hands.Press = click; b.Hands.On = on; b.Hands.Give(b, radius, Skin.Pick);
     }
     public static Border Button(string text, Action click, bool main = false)
     {
@@ -96,17 +95,18 @@ static class Set
     public static Border DangerButton(string text, Action click) { var b = Button(text, click); b.Background = UI.B(0xFFD13438); ((TextBlock)b.Child).Foreground = Brushes.White; return b; }
     public static StackPanel Side(params UIElement[] e) { var s = new StackPanel { Orientation = Orientation.Horizontal }; foreach (var x in e) s.Children.Add(x); if (e.Length > 0) ((FrameworkElement)e[e.Length - 1]).Margin = new Thickness(0); return s; }
 
+    static Brush Knob(bool on) { return on && Skin.Light(Skin.Pick.Color) > 225 ? Skin.OnPick : Brushes.White; }   // white on a white accent can't be seen
     public static Border Switch(bool on, Action<bool> changed)
     {
-        var knob = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = Brushes.White, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(on ? 21 : 3, 3, 0, 3) };
-        var b = new Border { Width = 44, Height = 26, CornerRadius = new CornerRadius(13), Background = on ? Skin.Pick : Skin.Track, Child = knob, Cursor = Cursors.Hand, Focusable = true, FocusVisualStyle = null };
+        var knob = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = Knob(on), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(on ? 21 : 3, 3, 0, 3) };
+        var b = new Tap { Width = 44, Height = 26, CornerRadius = new CornerRadius(13), Background = on ? Skin.Pick : Skin.Track, Child = knob, Cursor = Cursors.Hand };
         bool state = on;
-        Keys(b, () =>
+        Keys(b, 13, () =>
         {
-            state = !state; b.Background = state ? Skin.Pick : Skin.Track;
-            knob.BeginAnimation(FrameworkElement.MarginProperty, new ThicknessAnimation(new Thickness(state ? 21 : 3, 3, 0, 3), TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 220 : 0)) { EasingFunction = new BackEase { Amplitude = .35, EasingMode = EasingMode.EaseOut } });
+            state = !state; b.Background = state ? Skin.Pick : Skin.Track; knob.Background = Knob(state);
+            knob.BeginAnimation(FrameworkElement.MarginProperty, new ThicknessAnimation(new Thickness(state ? 21 : 3, 3, 0, 3), TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 220 : 0)) { EasingFunction = Motions.Ease(new BackEase { Amplitude = .35, EasingMode = EasingMode.EaseOut }) });
             changed(state);
-        });
+        }, () => state);
         return b;
     }
     public static FrameworkElement SwitchRow(StackPanel card, string title, string says, string key, bool on) { return Row(card, title, says, Switch(on, v => Settings.Set(key, v))); }
@@ -119,7 +119,7 @@ static class Set
         for (int i = 0; i < names.Length; i++)
         {
             int n = i; var t = T(names[i], 12.5, true, null); t.TextWrapping = TextWrapping.NoWrap; t.Margin = new Thickness(12, 5, 12, 6);
-            var b = Press(t, 8, () => { paint(n); pick(n); }, null); all.Add(b); row.Children.Add(b);
+            var b = Press(t, 8, () => { current = n; paint(n); pick(n); }, null); b.Hands.On = () => current == n; all.Add(b); row.Children.Add(b);
         }
         paint(current); return new Border { Background = Skin.Line, CornerRadius = new CornerRadius(10), Padding = new Thickness(2), Child = row, HorizontalAlignment = HorizontalAlignment.Left };
     }
@@ -135,10 +135,10 @@ static class Set
         foreach (var one in chips)
         {
             var c = one; var g = UI.Glyph(c.Glyph, 16, null); g.HorizontalAlignment = HorizontalAlignment.Center; var t = T(c.Name, 10.5, false, null); t.TextWrapping = TextWrapping.NoWrap; t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, 5, 0, 0);
-            Border b = null; Action paint = () => { b.Background = c.On ? Skin.Pick : Skin.Line; g.Foreground = t.Foreground = c.On ? Skin.OnPick : Skin.Soft; System.Windows.Automation.AutomationProperties.SetName(b, c.Name + (c.On ? ", on" : ", off")); };
+            Tap b = null; Action paint = () => { b.Background = c.On ? Skin.Pick : Skin.Line; g.Foreground = t.Foreground = c.On ? Skin.OnPick : Skin.Soft; System.Windows.Automation.AutomationProperties.SetName(b, c.Name); };
             Action say = () => hint.Text = c.Now != null ? c.Now() : c.Says;
             b = Press(new StackPanel { Children = { g, t }, VerticalAlignment = VerticalAlignment.Center }, 12, () => { c.On = !c.On; paint(); c.Set(c.On); say(); }, null);
-            b.Width = 58; b.Height = 52; b.Margin = new Thickness(0, 0, 6, 6); b.MouseEnter += (s, e) => { say(); b.Opacity = .85; }; b.MouseLeave += (s, e) => { hint.Text = (string)hint.Tag; b.Opacity = 1; }; b.GotKeyboardFocus += (s, e) => say(); paint(); wrap.Children.Add(b);
+            b.Hands.On = () => c.On; b.Width = 58; b.Height = 52; b.Margin = new Thickness(0, 0, 6, 6); b.MouseEnter += (s, e) => { say(); b.Opacity = .85; }; b.MouseLeave += (s, e) => { hint.Text = (string)hint.Tag; b.Opacity = 1; }; b.GotKeyboardFocus += (s, e) => say(); paint(); wrap.Children.Add(b);
         }
         d.Children.Add(wrap); card.Children.Add(d);
     }
@@ -146,11 +146,11 @@ static class Set
     // A thin line with a round knob, and its value beside it. Drag, click, scroll or use the arrow keys; kept 0.3 s after the last move.
     public static UIElement Slide(double value, double min, double max, double step, Func<double, string> says, Action<double> live, Action<double> keep)
     {
-        const double W = 190; var g = new Canvas { Width = W, Height = 26, Background = Brushes.Transparent, Cursor = Cursors.Hand, Focusable = true, FocusVisualStyle = null };
+        value = Math.Max(min, Math.Min(max, value)); const double W = 190; var c = new Canvas(); var g = new Tap { Width = W, Height = 26, Background = Brushes.Transparent, Cursor = Cursors.Hand, Child = c };
         var line = new Border { Width = W, Height = 4, CornerRadius = new CornerRadius(2), Background = Skin.Track }; Canvas.SetTop(line, 11);
         var fill = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = Skin.Pick }; Canvas.SetTop(fill, 11);
         var knob = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = Brushes.White, BorderBrush = Skin.Pick, BorderThickness = new Thickness(4) }; Canvas.SetTop(knob, 4);
-        g.Children.Add(line); g.Children.Add(fill); g.Children.Add(knob);
+        c.Children.Add(line); c.Children.Add(fill); c.Children.Add(knob);
         var val = T(says(value), 12.5, true, Skin.Soft); val.Width = 62; val.TextAlignment = TextAlignment.Right; val.VerticalAlignment = VerticalAlignment.Center;
         Action place = () => { double f = (value - min) / (max - min); Canvas.SetLeft(knob, f * (W - 18)); fill.Width = 9 + f * (W - 18); val.Text = says(value); };
         var later = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) }; later.Tick += (s, e) => { later.Stop(); keep(value); };
@@ -160,7 +160,7 @@ static class Set
         g.MouseMove += (s, e) => { if (g.IsMouseCaptured) from(e); };
         g.MouseLeftButtonUp += (s, e) => g.ReleaseMouseCapture();
         g.MouseWheel += (s, e) => { if (!g.IsKeyboardFocused) return; to(value + Math.Sign(e.Delta) * step); e.Handled = true; };   // only once clicked, so scrolling the page never changes a setting
-        g.KeyDown += (s, e) => { int d = e.Key == Key.Right || e.Key == Key.Up ? 1 : e.Key == Key.Left || e.Key == Key.Down ? -1 : 0; if (d != 0) { to(value + d * step); e.Handled = true; } };
+        var h = g.Hands; h.Value = () => value; h.To = to; h.Min = min; h.Max = max; h.Step = step; h.Give(g, 9, Skin.Pick);
         place(); return Side(g, val);
     }
     public static FrameworkElement SlideRow(StackPanel card, string title, string says, string key, double value, double min, double max, double step, Func<double, string> text, Action after)
@@ -170,7 +170,7 @@ static class Set
 
     public static Grid Input(string hint, string text, double width)
     {
-        var box = new TextBox { Text = text, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = Skin.Text, CaretBrush = Skin.Text, SelectionBrush = Skin.Pick, FontFamily = UI.Font, FontSize = 13, Padding = new Thickness(9, 6, 9, 7), VerticalContentAlignment = VerticalAlignment.Center };
+        var box = new TextBox { Text = text, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = Skin.Text, CaretBrush = Skin.Text, SelectionBrush = Skin.Pick, FontFamily = UI.Font, FontSize = 13, Padding = new Thickness(9, 6, 9, 7), VerticalContentAlignment = VerticalAlignment.Center }; System.Windows.Automation.AutomationProperties.SetName(box, hint);
         var h = T(hint, 13, false, Skin.Soft); h.TextWrapping = TextWrapping.NoWrap; h.Margin = new Thickness(12, 0, 0, 1); h.IsHitTestVisible = false; h.Visibility = text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         box.TextChanged += (s, e) => h.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var g = new Grid { Children = { new Border { Background = Skin.Line, CornerRadius = new CornerRadius(10) }, h, box }, Tag = box }; if (width > 0) g.Width = width; return g;
@@ -192,10 +192,10 @@ static class Set
             var tick = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = Skin.Pick, Child = mark, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 7, 7, 0) }; ticks.Add(tick);
             var frame = new Border { BorderThickness = new Thickness(2.5), CornerRadius = new CornerRadius(16), Padding = new Thickness(2.5), Child = new Framed { Ratio = ratio, Child = new Grid { Children = { pic, tick } } } }; frames.Add(frame);
             var lb = T(names[i], 12.5, true, null); lb.HorizontalAlignment = HorizontalAlignment.Center; lb.Margin = new Thickness(0, 5, 0, 8); labels.Add(lb);
-            var cell = new StackPanel { Margin = new Thickness(6, 0, 6, 0), Cursor = Cursors.Hand, Background = Brushes.Transparent, Focusable = true, FocusVisualStyle = null, Children = { frame, lb } };
-            Keys(cell, () => { paint(n); pick(n); });
+            var cell = new Tap { Margin = new Thickness(6, 0, 6, 0), Cursor = Cursors.Hand, Background = Brushes.Transparent, Child = new StackPanel { Children = { frame, lb } } };
+            Keys(cell, 13, () => { current = n; paint(n); pick(n); }, () => current == n); System.Windows.Automation.AutomationProperties.SetName(cell, names[n]);
             var grow = new ScaleTransform(1, 1); frame.RenderTransform = grow; frame.RenderTransformOrigin = new Point(.5, .5);
-            Action<double> size = k => { if (!SystemParameters.ClientAreaAnimation) return; var a = new DoubleAnimation(k, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } }; grow.BeginAnimation(ScaleTransform.ScaleXProperty, a); grow.BeginAnimation(ScaleTransform.ScaleYProperty, a); };
+            Action<double> size = k => { if (!Motions.Full) return; var a = new DoubleAnimation(k, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } }; grow.BeginAnimation(ScaleTransform.ScaleXProperty, a); grow.BeginAnimation(ScaleTransform.ScaleYProperty, a); };
             cell.MouseEnter += (s, e) => size(1.02); cell.MouseLeave += (s, e) => size(1);
             Grid.SetColumn(cell, i % columns); Grid.SetRow(cell, i / columns); grid.Children.Add(cell);
         }

@@ -37,20 +37,22 @@ static class Desk
     static Surface form;
     static CoreWebView2Controller view;
     static CoreWebView2Environment env;
-    static int looks;
+    static DateTime smallAt = DateTime.UtcNow;
     static bool building, paused;   // building: opening or closing the page, Look waits
+    static volatile bool photo, noEngine; static bool told;   // photo: there is one to show; until then the page would only hide your own wallpaper. noEngine: Windows has no WebView2
     static int failures, retry;
     static System.Windows.Forms.Timer look;
     static Control post;
 
     public static void Start()
     {
+        photo = Wallpaper.On && Wallpaper.Current() != null; Settings.Changed += () => noEngine = false;
         var t = new Thread(() =>
         {
             post = new Control(); post.CreateControl(); var h = post.Handle;
             look = new System.Windows.Forms.Timer { Interval = 250 };
-            look.Tick += (s, e) => { try { Look(); if (++looks % 40 == 0) KeepSmall(); } catch (Exception x) { App.Log("desk: " + x.Message); } };
-            look.Start();
+            look.Tick += (s, e) => { try { Pace(view != null && Untouched.Now()); Look(); if ((DateTime.UtcNow - smallAt).TotalSeconds >= 10) { smallAt = DateTime.UtcNow; KeepSmall(); } } catch (Exception x) { App.Log("desk: " + x.Message); } };
+            look.Start(); Untouched.Woke += () => post.BeginInvoke(new Action(() => Pace(false)));
             Build();
             Application.Run();
         }) { IsBackground = true, Name = "desk" };
@@ -60,7 +62,7 @@ static class Desk
     public static bool Awake { get { return view != null && !paused && !building; } }   // the page is open and you can see it
 
     // Something changed: the page looks right away instead of at its next look.
-    public static void PhotoChanged() { Page("checkWallpaper()"); }
+    public static void PhotoChanged() { photo = true; Page("checkWallpaper()"); }
     public static void Page(string js) { if (post != null) post.BeginInvoke(new Action(async () => { try { if (view != null) await view.CoreWebView2.ExecuteScriptAsync(js); } catch (Exception e) { App.Log("desk: " + e.Message); } })); }
 
     // For things that change many times a second (a drag, a colour under the cursor): only the newest of each kind is sent,
@@ -84,7 +86,7 @@ static class Desk
 
     static async void Build()
     {
-        if (building) return;
+        if (building || !photo || noEngine) return;
         building = true;
         try
         {
@@ -93,7 +95,7 @@ static class Desk
             if (form == null)
             {
                 Layer(root);
-                form = new Surface(); form.Bounds = Screen.PrimaryScreen.Bounds;
+                form = new Surface(); form.Bounds = Scr.Px;
                 hwnd = form.Handle; SetLayeredWindowAttributes(hwnd, 0, 0, 2);   // unseen until the page is drawn: no dark flash over the photo
                 Attach(hwnd); form.Show(); Attach(hwnd);
             }
@@ -111,6 +113,7 @@ static class Desk
             c.ProcessFailed += (s, e) => { App.Log("desk: web engine stopped (" + e.ProcessFailedKind + "), starting it again"); post.BeginInvoke(new Action(Drop)); };
             var loaded = new System.Threading.Tasks.TaskCompletionSource<bool>();
             c.NavigationCompleted += (s, e) => loaded.TrySetResult(e.IsSuccess);
+            c.SetVirtualHostNameToFolderMapping("desk.g-notch", Wallpaper.Live, CoreWebView2HostResourceAccessKind.Allow);   // only inside this engine: so the page can read the colours of the video it draws in letters
             c.Navigate(page);
             view = v;
             await System.Threading.Tasks.Task.WhenAny(loaded.Task, System.Threading.Tasks.Task.Delay(10000));
@@ -118,6 +121,11 @@ static class Desk
             if (view != v) return;                                   // stopped meanwhile
             for (int a = 25; a <= 255 && view == v; a += 23) { SetLayeredWindowAttributes(hwnd, 0, (byte)a, 2); await System.Threading.Tasks.Task.Delay(25); }   // fades in
             paused = false; failures = 0;
+        }
+        catch (WebView2RuntimeNotFoundException e)   // trying again is no use until something changes
+        {
+            noEngine = true; Drop(); if (told) return; told = true; App.Log("desk: " + e.Message);
+            App.UI.BeginInvoke(new Action(() => Notify.Own("germu.desk", "The live desktop can't show", "Windows is missing Microsoft Edge WebView2. Install it, then start G-Notch again.", Tuple.Create<string, Action>("Get it", () => System.Diagnostics.Process.Start("https://developer.microsoft.com/microsoft-edge/webview2/")))));
         }
         catch (Exception e) { failures++; App.Log("desk: " + e.Message); Drop(); }
         finally { building = false; }
@@ -159,11 +167,12 @@ static class Desk
     [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint flags, uint timeout, out IntPtr r);
 
     // Inside Explorer's desktop window, directly under the icons. Before Windows 11 24H2 the layer is a WorkerW of its own.
+    static Rectangle at;
     static void Attach(IntPtr h)
     {
         var root = Native.FindWindow("Progman", null);
         var icons = FindWindowEx(root, IntPtr.Zero, "SHELLDLL_DefView", null);
-        var b = Screen.PrimaryScreen.Bounds; var host = root;
+        var b = Scr.Px; var host = root;
         if (icons == IntPtr.Zero)
         {
             IntPtr layer = IntPtr.Zero;
@@ -172,20 +181,21 @@ static class Desk
         }
         var v = SystemInformation.VirtualScreen;
         if (GetParent(h) != host) { Native.SetWindowLong(h, -16, (Native.GetWindowLong(h, -16) & 0x7FFFFFFF) | 0x40000000); SetParent(h, host); }   // pop-up window -> child window
-        SetWindowPos(h, icons, b.X - v.X, b.Y - v.Y, b.Width, b.Height, 0x0010);
+        at = b; SetWindowPos(h, icons, b.X - v.X, b.Y - v.Y, b.Width, b.Height, 0x0010);
     }
 
-    // Four times a second: still attached? still the screen's size? can anyone see it?
+    static void Pace(bool slow) { int ms = slow ? 1000 : 250; if (look.Interval != ms) look.Interval = ms; }
+    // Four times a second, once a second while nobody touches the PC: still attached? still the screen's size? can anyone see it?
     static void Look()
     {
-        if (building) return;
+        if (building) return; if (!Wallpaper.On) { photo = false; if (form != null) Drop(); return; }   // your own wallpaper stays in sight
         if (form != null && !IsWindow(hwnd)) Drop();                 // Explorer restarted and took the window with it
         if (form == null) { if (retry++ % (2 << Math.Min(failures, 5)) == 0) Build(); return; }
         var root = Native.FindWindow("Progman", null);
         var icons = root == IntPtr.Zero ? IntPtr.Zero : FindWindowEx(root, IntPtr.Zero, "SHELLDLL_DefView", null);
-        var size = Screen.PrimaryScreen.Bounds.Size;
+        var size = Scr.Px.Size;   // of the screen G-Notch is on
         if (icons != IntPtr.Zero && FindWindowEx(root, IntPtr.Zero, "WorkerW", null) == IntPtr.Zero) { Layer(root); Attach(hwnd); }   // a new Windows wallpaper rebuilds the layers
-        if (form.Size != size || (icons != IntPtr.Zero && Native.GetWindow(icons, 2) != hwnd)) { Attach(hwnd); if (view != null) view.Bounds = new Rectangle(Point.Empty, size); }   // 2 = the window right below
+        if (form.Size != size || at != Scr.Px || (icons != IntPtr.Zero && Native.GetWindow(icons, 2) != hwnd)) { Attach(hwnd); if (view != null) view.Bounds = new Rectangle(Point.Empty, size); }   // 2 = the window right below
         bool rest = Covered() || OnBatteryRest();
         if (view == null) { if (!rest) Build(); return; }            // napping
         if (rest != paused) Rest(rest);
@@ -208,6 +218,7 @@ static class Desk
         return SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline || Osd.Saver;
     }
 
+    internal static void Bench(Action<string, int, Action> time) { time("desktop covered", 500, () => Covered()); }
     // True when windows hide the whole desktop: one maximized window, or several side by side.
     static bool Covered()
     {
@@ -221,10 +232,10 @@ static class Desk
             cls.Clear(); Native.GetClassName(h, cls, 64); string n = cls.ToString();
             if (n == "Progman" || n == "WorkerW") return true;
             Native.RECT r; if (DwmGetWindowAttribute(h, 9, out r, 16) != 0) return true;   // the frame without its shadow
-            rects.Add(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom));
+            r = Scr.Ours(r); rects.Add(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom));
             return true;
         }, IntPtr.Zero);
-        return Hides(Screen.PrimaryScreen.WorkingArea, rects);
+        return Hides(Scr.Area, rects);
     }
     internal static bool Hides(Rectangle area, List<Rectangle> rects)
     {

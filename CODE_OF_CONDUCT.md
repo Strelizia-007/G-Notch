@@ -18,4 +18,4 @@ This covers the repository and anywhere else you speak for the project.
 
 ## If something goes wrong
 
-Report it to the maintainer through a [private report](https://github.com/Strelizia-007/G-Notch/security/advisories/new), or use GitHub's **Report content** on the comment. Reports stay confidential. The maintainer may edit or remove content, and warn or block people who break these rules.
+Report it to the maintainer through a [private report](https://github.com/xJoyal/G-Notch/security/advisories/new), or use GitHub's **Report content** on the comment. Reports stay confidential. The maintainer may edit or remove content, and warn or block people who break these rules.

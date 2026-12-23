@@ -16,10 +16,10 @@ using System.Windows.Threading;
 // Kept in data\widgets.txt, one per line: kind, x, y, extra (web address or HTML file for custom widgets).
 static class DeskWidgets
 {
-    public static readonly string[] Kinds = { "system", "calendar", "weather", "clock", "music", "actions", "notes", "battery", "world", "prayer" };
-    public static readonly string[] Names = { "System monitor", "Calendar", "Weather", "Clock", "Music", "Quick actions", "Notes", "Battery", "World weather", "Prayer times" };
+    public static readonly string[] Kinds = { "system", "calendar", "weather", "clock", "music", "actions", "notes", "battery", "world", "prayer", "clocks", "days", "habits", "agenda", "photo", "words", "gauges", "crown", "launcher", "word", "garden", "moon", "daymap" };
+    public static readonly string[] Names = { "System monitor", "Calendar", "Weather", "Clock", "Music", "Quick actions", "Notes", "Battery", "World weather", "Prayer times", "World clock", "Countdown", "Habits", "Agenda", "Photo frame", "Proverb of the day", "Gauges", "Sound crown", "Launcher", "Word of the day", "Focus garden", "Moon", "Day and night" };
     static readonly string File_ = Path.Combine(Settings.DataDir, "widgets.txt");
-    static readonly List<DeskWidget> open = new List<DeskWidget>();
+    static readonly List<DeskWidget> open = new List<DeskWidget>(); static readonly List<Spec> failed = new List<Spec>();   // failed: could not show this time, tried again at the next start
 
     public class Spec { public string Kind, Arg = ""; public double X, Y, S = 1; }
 
@@ -36,20 +36,22 @@ static class DeskWidgets
 
     public static void Start()
     {
-        if (File.Exists(File_))
-            foreach (var l in File.ReadAllLines(File_))
+        Settings.Load(File_, (lines, late) =>
+        {
+            foreach (var l in lines)
             {
                 var sp = Parse(l);
                 if (sp == null) continue;
-                try { Show(sp); } catch (Exception e) { App.Log("widget " + sp.Kind + ": " + e.Message); }   // one broken widget must not stop the others
+                try { Show(sp); } catch (Exception e) { failed.Add(sp); App.Log("widget " + sp.Kind + ": " + e.Message); }   // one broken widget must not stop the others
             }
-        var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        t.Tick += (s, e) =>
+            if (late) Save();
+        });
+        global::Notch.Second += () =>
         {
             IntPtr desk = DesktopInFront();
             foreach (var w in open.ToList()) { w.Tick(); if (desk != IntPtr.Zero) w.OverDesktop(desk); }
         };
-        t.Start();
+        Scr.Moved += far => { foreach (var w in open) w.Home(); };
         Settings.Changed += () => { foreach (var w in open) w.Visibility = Settings.Enabled ? Visibility.Visible : Visibility.Hidden; };
     }
 
@@ -71,9 +73,11 @@ static class DeskWidgets
         Save();
     }
 
-    static void Show(Spec sp) { var w = new DeskWidget(sp); open.Add(w); w.Show(); }
+    static void Show(Spec sp) { var w = new DeskWidget(sp); open.Add(w); w.Closed += (s, e) => open.Remove(w); w.Show(); }   // Alt+F4: a closed window can't be shown or hidden again
+    internal static DeskWidget Of(string kind, string arg) { return open.FirstOrDefault(w => w.Spec.Kind == kind && w.Spec.Arg == arg); }
+    internal static void Put(Spec sp) { Show(sp); Save(); }
     public static void Remove(DeskWidget w) { open.Remove(w); w.Close(); Save(); }
-    public static void Save() { File.WriteAllLines(File_, open.Select(w => Format(w.Spec))); }
+    public static void Save() { Settings.Write(File_, open.Select(w => w.Spec).Concat(failed).Select(Format)); }
 
     // Windows' own widget board (Win+W). Its widgets can't be placed elsewhere: Microsoft keeps that API to itself.
     public static void OpenWindowsBoard() { Native.PressKeys(0x5B, 0x57); }
@@ -88,16 +92,21 @@ class DeskWidget : Window
 
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
 
+    internal void Home()
+    {
+        Left = Scr.L + Spec.X; Top = Scr.T + Spec.Y; double k = Scr.K; var at = new System.Drawing.Rectangle((int)(Left * k), (int)(Top * k), (int)Math.Max(1, ActualWidth * k), (int)Math.Max(1, ActualHeight * k));
+        if (System.Windows.Forms.Screen.AllScreens.Any(s => s.Bounds.IntersectsWith(at))) return; Left = Scr.L + Math.Max(0, Math.Min(Spec.X, Scr.W - ActualWidth)); Top = Scr.T + Math.Max(0, Math.Min(Spec.Y, Scr.H - ActualHeight));   // its monitor is gone: into view, and back there when the monitor is
+    }   // its place counts from the corner of the screen G-Notch is on
     public DeskWidget(DeskWidgets.Spec spec)
     {
         Spec = spec;
         WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false; ShowActivated = false; SizeToContent = SizeToContent.WidthAndHeight; FontFamily = UI.Font; Foreground = UI.White;
-        Left = spec.X; Top = spec.Y;
+        Home();
         card = new Border { Background = UI.Panel, CornerRadius = new CornerRadius(20), Padding = new Thickness(16), BorderBrush = UI.B(0x22FFFFFF), BorderThickness = new Thickness(1), Child = Build() };
         // the dot at the corner shows while the cursor is on the widget: drag it, or Ctrl + scroll, to change the size
         var dot = new System.Windows.Controls.Primitives.Thumb { Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Cursor = Cursors.SizeNWSE, Opacity = 0, ToolTip = "Drag to resize" };
-        var look = new FrameworkElementFactory(typeof(System.Windows.Shapes.Ellipse)); look.SetValue(System.Windows.Shapes.Shape.FillProperty, Brushes.White); look.SetValue(System.Windows.Shapes.Shape.StrokeProperty, UI.Accent); look.SetValue(System.Windows.Shapes.Shape.StrokeThicknessProperty, 3.0);
+        var look = new FrameworkElementFactory(typeof(System.Windows.Shapes.Ellipse)); look.SetValue(System.Windows.Shapes.Shape.FillProperty, Brushes.White); look.SetValue(System.Windows.Shapes.Shape.StrokeProperty, new TemplateBindingExtension(Control.ForegroundProperty)); dot.Foreground = UI.Accent;   /* a template freezes the brush it is given */ look.SetValue(System.Windows.Shapes.Shape.StrokeThicknessProperty, 3.0);
         dot.Template = new ControlTemplate(typeof(System.Windows.Controls.Primitives.Thumb)) { VisualTree = look };
         var all = new Grid(); all.Children.Add(card); all.Children.Add(dot); Content = all; Scale();
         MouseEnter += (s, e) => dot.Opacity = 1; MouseLeave += (s, e) => { if (!dot.IsDragging) dot.Opacity = 0; };
@@ -111,11 +120,11 @@ class DeskWidget : Window
         {
             if (e.OriginalSource is TextBox || FindButton(e.OriginalSource as DependencyObject)) return;
             DragMove();
-            Spec.X = Math.Round(Left); Spec.Y = Math.Round(Top); DeskWidgets.Save();
+            Spec.X = Math.Round(Left - Scr.L); Spec.Y = Math.Round(Top - Scr.T); DeskWidgets.Save();
         };
         card.MouseRightButtonUp += (s, e) =>
         {
-            var p = PointToScreen(e.GetPosition(this)); double k = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth;
+            var p = PointToScreen(e.GetPosition(this)); double k = Scr.K;
             App.Open(new PopMenu(p.X / k, p.Y / k).Header(Title).Item("\uE74D", "Remove widget", () => DeskWidgets.Remove(this)));
             e.Handled = true;
         };
@@ -211,7 +220,7 @@ class DeskWidget : Window
                 try { cpu = new PerformanceCounter("Processor", "% Processor Time", "_Total"); cpu.NextValue(); } catch (Exception) { }
                 tick = () =>
                 {
-                    double c = cpu != null ? cpu.NextValue() : 0;
+                    double c = 0; if (cpu != null) try { c = cpu.NextValue(); } catch (Exception) { cpu = null; }   // Windows' counters can be broken: the rest still shows
                     var m = new MemStatus { Length = 64 }; GlobalMemoryStatusEx(ref m);
                     net.Look(); netT.Text = "\u2193 " + net.Down + "    \u2191 " + net.Up;
                     cpuT.Text = "Processor  " + Math.Round(c) + "%"; cpuBar.Item2.Width = 178 * c / 100;
@@ -230,6 +239,79 @@ class DeskWidget : Window
                     big.Text = Math.Round(ps.BatteryLifePercent * 100) + "%";
                     bool plugged = ps.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Online;
                     st.Text = plugged ? (ps.BatteryLifePercent >= 1 ? "Plugged in, full" : "Charging") : ps.BatteryLifeRemaining > 0 ? TimeSpan.FromSeconds(ps.BatteryLifeRemaining).ToString(@"h\h\ mm\m") + " left" : "On battery";
+                };
+                break;
+            }
+            case "clocks": { var rows = new WorldRows { Margin = new Thickness(0, -9, 0, 0) }; p.Children.Add(rows); p.Width = 250; tick = rows.Look; break; }
+            case "agenda":
+            {
+                var head = T("", 13, UI.Accent, FontWeights.SemiBold); var rows = new StackPanel { Margin = new Thickness(0, 6, 0, 0) }; p.Children.Add(head); p.Children.Add(rows); p.Width = 260; string was = null;
+                tick = () =>
+                {
+                    var now = DateTime.Now; var l = Agenda.Of(now.Date).Where(x => x.Sort < TimeSpan.Zero || x.Sort > now.TimeOfDay.Subtract(TimeSpan.FromMinutes(30))).Take(5).ToList(); bool next = l.Count == 0; if (next) l = Agenda.Of(now.Date.AddDays(1)).Take(4).ToList(); string key = now.Date.Ticks + "" + next + string.Join("|", l.Select(x => x.When + x.Title)); if (key == was) return; was = key; rows.Children.Clear(); head.Text = next ? l.Count == 0 ? "Nothing planned" : "Tomorrow" : now.ToString("dddd");
+                    foreach (var x in l) { var d = new DockPanel { Margin = new Thickness(0, 0, 0, 8) }; d.Children.Add(new Border { Width = 4, CornerRadius = new CornerRadius(2), Background = x.Kind == 1 ? UI.B(0xFFFFC94D) : x.Kind == 0 ? UI.B(0xFF4CC2FF) : UI.B(0xB0A0A0A8), Margin = new Thickness(0, 2, 10, 2) }); var n = T(x.Title, 14, UI.White, FontWeights.SemiBold); n.TextTrimming = TextTrimming.CharacterEllipsis; d.Children.Add(new StackPanel { Children = { n, T(x.When, 11.5, UI.Grey, FontWeights.Normal) } }); rows.Children.Add(d); if (Motions.Any) Mat.Pop(d, rows.Children.Count * 40); }
+                    if (l.Count == 0) { var none = T("Type event dentist 15:30 in the search bar.", 12.5, UI.Grey, FontWeights.Normal); none.TextWrapping = TextWrapping.Wrap; rows.Children.Add(none); }
+                };
+                break;
+            }
+            case "gauges": { var g = new Gauges(); p.Children.Add(g); tick = g.Look; break; }
+            case "crown": { var c = new Crown { Margin = new Thickness(-8) }; p.Children.Add(c); tick = c.Look; if (App.Shooting) c.Try(3); break; }
+            case "launcher": { p.Margin = new Thickness(-6); tick = Launcher.Fill(p); break; }
+            case "photo":
+            {
+                var a = new Image { Stretch = Stretch.UniformToFill }; var b = new Image { Stretch = Stretch.UniformToFill, Opacity = 0 }; var say = T("", 13, UI.White, FontWeights.SemiBold); say.TextWrapping = TextWrapping.Wrap; say.TextAlignment = TextAlignment.Center; say.HorizontalAlignment = HorizontalAlignment.Center; say.VerticalAlignment = VerticalAlignment.Center; say.Margin = new Thickness(16);
+                var face = new Grid { Width = 280, Height = 200, Margin = new Thickness(-8), Background = UI.B(0x20FFFFFF), Clip = new RectangleGeometry(new Rect(0, 0, 280, 200), 14, 14), Children = { a, b, say } }; p.Children.Add(face); string[] all = null; int at = 0; DateTime due = DateTime.MinValue; bool busy = false; string dir = Spec.Arg;
+                Action look = () => { try { all = Directory.Exists(dir) ? Directory.GetFiles(dir).Where(f => ShelfWork.IsPicture(f)).OrderBy(f => Guid.NewGuid()).ToArray() : new string[0]; } catch (Exception e) { all = new string[0]; App.Log("photo widget: " + e.Message); } say.Text = all.Length > 0 ? "" : dir.Length == 0 ? "Click to choose a folder with pictures" : "No pictures in this folder. Click to choose another."; };
+                face.Cursor = Cursors.Hand; face.MouseLeftButtonUp += (s, e) => { if (all != null && all.Length > 0) return; e.Handled = true; using (var d = new System.Windows.Forms.FolderBrowserDialog { Description = "Which pictures should the frame show?", ShowNewFolderButton = false }) if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) { Spec.Arg = dir = d.SelectedPath; DeskWidgets.Save(); all = null; due = DateTime.MinValue; } };
+                tick = async () =>
+                {
+                    if (busy || DateTime.Now < due) return; busy = true; try
+                    {
+                        if (all == null) look(); due = DateTime.Now.AddSeconds(all.Length > 1 ? 20 : 600); if (all.Length == 0) { all = null; return; } string f = all[at++ % all.Length]; if (at >= all.Length) { at = 0; }
+                        var pic = await System.Threading.Tasks.Task.Run(() => { try { return ShelfWork.Small(f, 700); } catch (Exception e) { App.Log("photo widget: " + e.Message); return null; } }); if (pic == null) { due = DateTime.Now.AddSeconds(all.Length > 1 ? 1 : 600); return; }
+                        a.Source = b.Source; b.Source = pic; b.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(Motions.Any ? 1400 : 1))); if (!Motions.Full) return;
+                        var z = new ScaleTransform(1, 1); b.RenderTransformOrigin = new Point(at % 2 == 0 ? .3 : .7, at % 3 == 0 ? .35 : .6); b.RenderTransform = z; var grow = new System.Windows.Media.Animation.DoubleAnimation(1.01, 1.09, TimeSpan.FromSeconds(21)); System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(grow, 12); z.BeginAnimation(ScaleTransform.ScaleXProperty, grow); z.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+                    } finally { busy = false; }
+                };
+                break;
+            }
+            case "daymap": { var dm = new DayMapView(344, false) { Margin = new Thickness(-8) }; p.Children.Add(dm); DateTime drawn = DateTime.MinValue; tick = () => { if ((DateTime.UtcNow - drawn).TotalMinutes < 4 && drawn < DateTime.UtcNow) return; drawn = DateTime.UtcNow; dm.Show(drawn); }; break; }
+            case "moon": { var mv = new MoonView(132); p.Children.Add(mv); var mt = UI.Text("", 12.5, UI.White, FontWeights.SemiBold); mt.HorizontalAlignment = HorizontalAlignment.Center; mt.Margin = new Thickness(0, 9, 0, 0); p.Children.Add(mt); int hour = -1; tick = () => { if (hour == DateTime.Now.Hour) return; hour = DateTime.Now.Hour; mv.Show(Moon.Now(DateTime.UtcNow).Phase); mt.Text = Moon.State; }; break; }
+            case "garden": { var g = new GardenView(320, 204, false) { Margin = new Thickness(-8) }; p.Children.Add(g); string was = null; tick = () => { var l = Garden.Grow(Diary.All, DateTime.Today, 1); string key = DateTime.Today.Ticks + "|" + l.Count; if (key == was) return; was = key; g.Show(l); }; break; }
+            case "word":
+            {
+                var w = T("", 27, UI.White, FontWeights.SemiBold); var m = T("", 14, UI.White, FontWeights.Normal); m.TextWrapping = TextWrapping.Wrap; m.Margin = new Thickness(0, 3, 0, 0); var u = T("", 12.5, UI.Grey, FontWeights.Normal); u.TextWrapping = TextWrapping.Wrap; u.FontStyle = FontStyles.Italic; u.Margin = new Thickness(0, 9, 0, 0); var head = T("Word of the day", 11.5, UI.Accent, FontWeights.SemiBold); p.Children.Add(head); p.Children.Add(w); p.Children.Add(m); p.Children.Add(u); p.Width = 260; string was = null; int skip = 0; p.ToolTip = "Double-click for another"; p.Background = Brushes.Transparent; p.MouseLeftButtonDown += (s, e) => { if (e.ClickCount == 2) { e.Handled = true; skip++; tick(); } };
+                tick = () => { var d = DayWords.Of(DateTime.Today, skip); if (d[0] == was) return; bool again = was != null; was = d[0]; w.Text = d[0]; m.Text = d[1]; u.Text = d[2]; if (again && Motions.Any) { Mat.Pop(w, 0); Mat.Pop(m, 50); Mat.Pop(u, 100); } };
+                break;
+            }
+            case "words":
+            {
+                var t = T("", 19, UI.White, FontWeights.SemiBold); t.TextWrapping = TextWrapping.Wrap; t.LineHeight = 26; var from = T("", 12, UI.Grey, FontWeights.Normal); from.Margin = new Thickness(0, 8, 0, 0); p.Children.Add(t); p.Children.Add(from); p.Width = 270; int shown = -1, skip = 0; p.ToolTip = "Double-click for another"; p.Background = Brushes.Transparent; p.MouseLeftButtonDown += (s, e) => { if (e.ClickCount == 2) { e.Handled = true; skip++; tick(); } };
+                tick = () => { int n = (int)((DateTime.Today.Ticks / TimeSpan.TicksPerDay + skip) % Sayings.All.Length); if (n == shown) return; bool again = shown >= 0; shown = n; var s = Sayings.All[n].Split('|'); t.Text = s[0]; from.Text = s[1]; if (again && Motions.Any) { Mat.Pop(t, 0); Mat.Pop(from, 60); } };
+                break;
+            }
+            case "habits":
+            {
+                string was = null; Habits.Habit just = null; double from = 0; var row = new WrapPanel { MaxWidth = 264 }; p.Children.Add(row);
+                tick = () =>
+                {
+                    string key = DateTime.Today.Ticks + string.Join("|", Habits.All.Select(h => h.Name + h.Days.Count + h.Days.Contains(DateTime.Today))); if (key == was) return; was = key; row.Children.Clear();
+                    if (Habits.All.Count == 0) { var none = T("Type habit read ten pages in the search bar to start one.", 13, UI.Grey, FontWeights.Normal); none.TextWrapping = TextWrapping.Wrap; row.Children.Add(none); return; }
+                    foreach (var x in Habits.All) { var h = x; bool on = h.Days.Contains(DateTime.Today); var ring = new HabitRing(h, 54, () => { from = h.Lately(DateTime.Today) / 7.0; just = on ? null : h; Habits.Tick(h, DateTime.Today); tick(); }) { HorizontalAlignment = HorizontalAlignment.Center }; if (just == h) { double f = from; ring.Loaded += (s, e) => ring.Burst(f); just = null; } int n = h.Streak(DateTime.Today); var c = T(n > 0 ? n + (n == 1 ? " day" : " days") : "Today?", 11.5, on ? UI.White : UI.Grey, FontWeights.SemiBold); c.HorizontalAlignment = HorizontalAlignment.Center; c.Margin = new Thickness(0, 5, 0, 0); row.Children.Add(new StackPanel { Width = 66, Margin = new Thickness(0, 3, 0, 6), ToolTip = h.Name, Children = { ring, c } }); }
+                };
+                break;
+            }
+            case "days":
+            {
+                string was = null; p.Width = 250;
+                tick = () =>
+                {
+                    var next = BigDays.All.Where(d => d.On >= DateTime.Today).OrderBy(d => d.On).Take(3).ToList(); string key = DateTime.Today.Ticks + string.Join("|", next.Select(BigDays.Write)); if (key == was) return; was = key; p.Children.Clear();
+                    if (next.Count == 0) { var none = T("Type exam on 14 march in the search bar, and the days count down here.", 13, UI.Grey, FontWeights.Normal); none.TextWrapping = TextWrapping.Wrap; p.Children.Add(none); return; }
+                    var d0 = next[0]; int n = (d0.On - DateTime.Today).Days; var block = new TearOff(84, n) { VerticalAlignment = VerticalAlignment.Top }; block.Loaded += (s, e) => block.Play(n == 0 ? 1 : 5, .2);
+                    var name = T(d0.Name, 17, UI.White, FontWeights.SemiBold); name.TextWrapping = TextWrapping.Wrap; name.MaxHeight = 48; string left = BigDays.In(n); var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0), Children = { name, T(char.ToUpper(left[0]) + left.Substring(1), 13, UI.Accent, FontWeights.SemiBold), T(d0.On.ToString("ddd, d MMMM"), 12, UI.Grey, FontWeights.Normal) } };
+                    var row = new DockPanel(); DockPanel.SetDock(block, Dock.Left); row.Children.Add(block); row.Children.Add(words); p.Children.Add(row);
+                    foreach (var d in next.Skip(1)) { var more = new DockPanel { Margin = new Thickness(2, 10, 2, 0) }; var r = T(BigDays.In((d.On - DateTime.Today).Days), 12.5, UI.Grey, FontWeights.Normal); DockPanel.SetDock(r, Dock.Right); more.Children.Add(r); var nm = T(d.Name, 13, UI.White, FontWeights.Normal); nm.TextTrimming = TextTrimming.CharacterEllipsis; more.Children.Add(nm); p.Children.Add(more); }
                 };
                 break;
             }
@@ -296,15 +378,16 @@ class DeskWidget : Window
             }
             case "notes":
             {
+                if (Spec.Arg.Length > 0) { p.Children.Add(NoteBox.Desk(Notes.All.FirstOrDefault(n => n.Id == Spec.Arg))); break; }   // a note pinned from the Tasks panel
                 string file = Path.Combine(Settings.DataDir, "widget-notes.txt");
                 var box = new TextBox { Width = 230, Height = 150, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Background = Brushes.Transparent, Foreground = UI.White, CaretBrush = UI.White,
-                    BorderThickness = new Thickness(0), FontFamily = UI.Font, FontSize = 13.5, Text = File.Exists(file) ? File.ReadAllText(file) : "" };
+                    BorderThickness = new Thickness(0), FontFamily = UI.Font, FontSize = 13.5, Text = Settings.Text(file) };
                 var head = T("Notes", 13, UI.Accent, FontWeights.SemiBold); head.Margin = new Thickness(2, 0, 0, 6);
                 p.Children.Add(head); p.Children.Add(box);
                 var save = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
-                save.Tick += (s, e) => { save.Stop(); File.WriteAllText(file, box.Text); };
+                save.Tick += (s, e) => { save.Stop(); Settings.Write(file, box.Text); };
                 box.TextChanged += (s, e) => { save.Stop(); save.Start(); };
-                Closed += (s, e) => { if (save.IsEnabled) File.WriteAllText(file, box.Text); };
+                Closed += (s, e) => { if (save.IsEnabled) Settings.Write(file, box.Text); };
                 ShowActivated = false;
                 break;
             }

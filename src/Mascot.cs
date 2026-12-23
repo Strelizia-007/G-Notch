@@ -1,259 +1,123 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 
-// Germu, the German Shepherd who lives in the notch. Twelve looks (A-L), drawn as vectors on an 80x66 canvas,
-// each in a few moods. Faces are built once per look and mood and cached; the notch only swaps the picture.
-// Love .. Stargaze are the acts Germu plays by herself (see Mascot.DayActs / NightActs).
+// Germu as a line of light: two ears, two eyes and a nose. One shape with moving parts, so one mood flows into the next. Drawn from numbers (Pose), sharp at any size.
+// Love .. Stargaze are the acts Germu plays by herself (see DayActs / NightActs).
 enum Mood { Idle, Blink, Happy, Sleep, Charge, Love, Surprised, Tilt, Treat, Yawn, Stargaze }
 
 static partial class Mascot
 {
-    public static readonly string[] Styles = { "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L" };
-    public static readonly string[] Names = { "Chibi puppy", "Derpy", "Shadow", "Winky", "Pixel pup", "Sticker", "Cool shades", "Bandana", "Neon line", "Sparkle eyes", "Sleepy", "Peekaboo" };
-
-    // One puppy, many acts: by day she cycles through these looks and moods, at night (19:00-6:00) through the dark looks.
-    public static readonly Tuple<string, Mood>[] DayActs =
-    {
-        Tuple.Create("A", Mood.Idle), Tuple.Create("A", Mood.Love), Tuple.Create("A", Mood.Tilt), Tuple.Create("B", Mood.Idle), Tuple.Create("B", Mood.Surprised),
-        Tuple.Create("D", Mood.Idle), Tuple.Create("D", Mood.Tilt), Tuple.Create("E", Mood.Idle), Tuple.Create("F", Mood.Idle), Tuple.Create("G", Mood.Idle),
-        Tuple.Create("G", Mood.Tilt), Tuple.Create("H", Mood.Idle), Tuple.Create("H", Mood.Treat), Tuple.Create("J", Mood.Idle), Tuple.Create("J", Mood.Love),
-        Tuple.Create("L", Mood.Idle), Tuple.Create("L", Mood.Surprised), Tuple.Create("A", Mood.Treat),
-    };
-    public static readonly Tuple<string, Mood>[] NightActs =
-    {
-        Tuple.Create("C", Mood.Idle), Tuple.Create("C", Mood.Stargaze), Tuple.Create("C", Mood.Tilt), Tuple.Create("C", Mood.Yawn),
-        Tuple.Create("I", Mood.Idle), Tuple.Create("I", Mood.Stargaze), Tuple.Create("I", Mood.Love), Tuple.Create("I", Mood.Surprised),
-        Tuple.Create("K", Mood.Idle), Tuple.Create("K", Mood.Yawn),
-    };
+    // by day and at night (19:00-6:00) she goes through these
+    public static readonly Mood[] DayActs = { Mood.Idle, Mood.Idle, Mood.Tilt, Mood.Happy, Mood.Idle, Mood.Love, Mood.Surprised, Mood.Idle, Mood.Treat }, NightActs = { Mood.Idle, Mood.Stargaze, Mood.Tilt, Mood.Yawn, Mood.Idle, Mood.Love, Mood.Stargaze };
     public static bool Night(DateTime t) { return t.Hour >= 19 || t.Hour < 6; }
+    // on: what she stands on. On a pale surface light can't glow, so the line is dark there.
+    public enum On { Any, Pale, Black }
 
-    static readonly Dictionary<string, DrawingImage> cache = new Dictionary<string, DrawingImage>();
-    public static void ClearCache() { cache.Clear(); }   // accent changed: Bandana's colour follows the wallpaper
-
-    const uint Fur = 0xFFD9954F, Fur2 = 0xFFC98A4B, Mask = 0xFF2B1D14, Muzzle = 0xFFF3D6B4, Ink = 0xFF111111, Pink = 0xFFFF6F8A, Glow = 0xFFBFE3FF, Line = 0xFFE8F4FF, Green = 0xFF5DCA7A;
-
-    // look: -1 (cursor far left) .. 1 (far right), rounded to a few steps by the caller so the cache stays small.
-    public static DrawingImage Get(string style, Mood mood, int look)
+    // everything that can move. Drop: how far each ear hangs; Flop: how far each is folded over; Lids 1 open; Smile: closed eyes curve up; Cut: a bite out of the eyes, so they look aside
+    public class Pose
     {
-        string wear = Bond.Wear, key = style + (int)mood + look + wear;
-        DrawingImage img;
-        if (cache.TryGetValue(key, out img)) return img;
-        var g = new DrawingGroup();
-        Draw(g, style, mood, look);
-        // fixed 80x66 frame, so every mood lines up; clipped, so a tilted head keeps its size
-        var frame = new RectangleGeometry(new Rect(0, 0, 80, 66));
-        var outer = new DrawingGroup { ClipGeometry = frame };
-        outer.Children.Add(new GeometryDrawing(Brushes.Transparent, null, frame)); outer.Children.Add(g);
-        outer.Freeze();
-        img = new DrawingImage(outer); img.Freeze();
-        cache[key] = img;
-        return img;
+        public double DropL, DropR, FlopL, FlopR, Lids = 1, Big = 1, Smile, Cut, X, Y, Tilt, Jaw; public Color Line, Glow;
+        double[] All { get { return new[] { DropL, DropR, FlopL, FlopR, Lids, Big, Smile, Cut, X, Y, Tilt, Jaw, Line.R, Line.G, Line.B, Glow.R, Glow.G, Glow.B }; } }
+        static byte Part(double v) { return (byte)Math.Max(0, Math.Min(255, v)); }
+        public static Pose From(double[] v) { return new Pose { DropL = v[0], DropR = v[1], FlopL = v[2], FlopR = v[3], Lids = v[4], Big = v[5], Smile = v[6], Cut = v[7], X = v[8], Y = v[9], Tilt = v[10], Jaw = v[11], Line = Color.FromRgb(Part(v[12]), Part(v[13]), Part(v[14])), Glow = Color.FromRgb(Part(v[15]), Part(v[16]), Part(v[17])) }; }
+        public double[] Numbers() { return All; }
+    }
+    static Color C(uint c) { return Color.FromRgb((byte)(c >> 16), (byte)(c >> 8), (byte)c); }
+    public static Pose Of(Mood m, int look)
+    {
+        var p = new Pose { X = look * 1.5, Line = C(0xC9F0FA), Glow = C(0x4FC3F0) };
+        switch (m)
+        {
+            case Mood.Blink: p.Lids = 0; break;
+            case Mood.Happy: p.Lids = 0; p.Smile = 1; p.Jaw = .8; p.X = 0; p.Line = C(0xF9E3AE); p.Glow = C(0xF2B531); break;
+            case Mood.Treat: p.Big = 1.15; p.Jaw = 1; p.Y = -.8; p.Line = C(0xF9E3AE); p.Glow = C(0xF2B531); break;
+            case Mood.Love: p.Lids = 0; p.Smile = 1; p.X = 0; p.Line = C(0xFBCFDB); p.Glow = C(0xFF4F86); break;
+            case Mood.Sleep: p.Lids = 0; p.X = 0; p.DropL = p.DropR = 1; p.Glow = C(0x3E9BFF); break;
+            case Mood.Yawn: p.Lids = 0; p.X = 0; p.DropL = p.DropR = .55; p.Jaw = 1.7; p.Glow = C(0x3E9BFF); break;
+            case Mood.Charge: p.Line = C(0x86F7A2); p.Glow = C(0x22D65A); break;
+            case Mood.Surprised: p.Big = 1.5; p.Line = C(0xDDF7FF); break;
+            case Mood.Tilt: p.FlopR = 1; p.Tilt = 8; p.Cut = 1; p.X = look == 0 ? 1.5 : look * 1.5; break;
+            case Mood.Stargaze: p.Big = 1.12; p.Y = -2.4; p.Cut = .8; p.X = 1.6; p.Line = C(0xDCD6FF); p.Glow = C(0x8A6CFF); break;
+        }
+        return p;
+    }
+    // seconds one round of the hearts, the Zs or the sparks takes; 0: this mood has nothing that floats
+    internal static double Round_(Mood m) { return m == Mood.Love ? 2.4 : m == Mood.Sleep ? 3.2 : m == Mood.Charge ? 1.4 : m == Mood.Surprised ? .9 : m == Mood.Stargaze ? 2.6 : 0; }
+
+    static readonly Dictionary<string, DrawingImage> cache = new Dictionary<string, DrawingImage>(); public static void ClearCache() { cache.Clear(); }
+    public static DrawingImage Get(Mood mood, int look, On ground = On.Any)
+    {
+        string key = (int)mood + "." + look + Bond.Wear + (int)ground; DrawingImage img; if (cache.TryGetValue(key, out img)) return img;
+        var all = new DrawingGroup(); using (var g = all.Open()) Draw(g, Of(mood, look), mood, .55, ground); all.Freeze(); img = new DrawingImage(all); img.Freeze(); cache[key] = img; return img;
     }
 
+    static readonly double[][] up = { new[] { 14.5, 43.0 }, new[] { 9, 36.0 }, new[] { 10.6, 22.0 }, new[] { 12, 10.4 }, new[] { 17, 10.5 }, new[] { 22, 11.0 }, new[] { 31.2, 28.9 } }, hang = { new[] { 15.5, 43.0 }, new[] { 9, 41.0 }, new[] { 3, 37.4 }, new[] { .4, 35.2 }, new[] { 5.6, 32.2 }, new[] { 18, 23.4 }, new[] { 31.2, 28.4 } }, fold = { new[] { 14.5, 43.0 }, new[] { 10.8, 36.4 }, new[] { 4.2, 38.6 }, new[] { 2.2, 22.4 }, new[] { 16.6, 20.6 }, new[] { 24.6, 21.6 }, new[] { 31.2, 28.9 } };
+    static readonly double[][] upIn = { new[] { 19, 18.6 }, new[] { 24.4, 23.4 }, new[] { 26, 30.4 }, new[] { 21.0, 32 }, new[] { 18.2, 36.6 } }, hangIn = { new[] { 16.2, 39.2 }, new[] { 18.0, 36 }, new[] { 20, 34.6 }, new[] { 21.4, 33.4 }, new[] { 23.4, 33.0 } }, foldIn = { new[] { 17.6, 37.6 }, new[] { 20.0, 35 }, new[] { 22.2, 32.2 }, new[] { 20.0, 28.6 }, new[] { 16.8, 26.0 } };
+    static Point At(double[][] a, double[][] b, double[][] c, int i, double drop, double flop, bool right) { double x = a[i][0] + (b[i][0] - a[i][0]) * drop + (c[i][0] - a[i][0]) * flop, y = a[i][1] + (b[i][1] - a[i][1]) * drop + (c[i][1] - a[i][1]) * flop; return new Point(right ? 80 - x : x, y); }
+    static Geometry Freeze(StreamGeometry g) { g.Freeze(); return g; }
+    // the whole outline in one stroke: up the left side, round the ear, over the forehead, and down again
+    static Geometry Outline(Pose p) { Func<int, bool, Point> e = (i, r) => At(up, hang, fold, i, r ? p.DropR : p.DropL, r ? p.FlopR : p.FlopL, r); var s = new StreamGeometry(); using (var c = s.Open()) { c.BeginFigure(new Point(11.4, 56), false, false); c.QuadraticBezierTo(new Point(11.9, 48), e(0, false), true, true); for (int i = 1; i < 6; i += 2) c.QuadraticBezierTo(e(i, false), e(i + 1, false), true, true); c.QuadraticBezierTo(new Point(40, 25), e(6, true), true, true); for (int i = 5; i > 0; i -= 2) c.QuadraticBezierTo(e(i, true), e(i - 1, true), true, true); c.QuadraticBezierTo(new Point(68.1, 48), new Point(68.6, 56), true, true); } return Freeze(s); }
+    static Geometry Inner(Pose p, bool r) { Func<int, Point> e = i => At(upIn, hangIn, foldIn, i, r ? p.DropR : p.DropL, r ? p.FlopR : p.FlopL, r); var s = new StreamGeometry(); using (var c = s.Open()) { c.BeginFigure(e(0), false, false); c.QuadraticBezierTo(e(1), e(2), true, true); c.QuadraticBezierTo(e(3), e(4), true, true); } return Freeze(s); }
+    static Pen Line_(Color c, double w, byte a = 255) { var p = new Pen(Mat.S(Color.FromArgb(a, c.R, c.G, c.B)), w) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }; p.Freeze(); return p; }
+    static Geometry Lid(double x, double y, double bend) { var s = new StreamGeometry(); using (var c = s.Open()) { c.BeginFigure(new Point(x - 5.2, y - bend * .32), false, false); c.QuadraticBezierTo(new Point(x, y + bend), new Point(x + 5.2, y - bend * .32), true, true); } return Freeze(s); }
+
+    // t: seconds into the round of what floats around her
+    public static void Draw(DrawingContext g, Pose p, Mood m, double t, On ground)
+    {
+        bool pale = ground == On.Pale; var ink = pale ? Dark(p.Glow) : p.Line; var glow = p.Glow; Action<Geometry, double, byte> stroke = (s, w, a) => { if (!pale) { g.DrawGeometry(null, Line_(glow, w + 6.5, (byte)(a * .11)), s); g.DrawGeometry(null, Line_(glow, w + 3, (byte)(a * .24)), s); } g.DrawGeometry(null, Line_(ink, w, a), s); }; Action<Geometry, byte> fill = (s, a) => { if (!pale) { g.DrawGeometry(null, Line_(glow, 5.5, (byte)(a * .14)), s); g.DrawGeometry(null, Line_(glow, 2.4, (byte)(a * .28)), s); } g.DrawGeometry(Mat.S(Color.FromArgb(a, ink.R, ink.G, ink.B)), null, s); };
+        var frame = new Rect(0, 0, 80, 66); g.DrawRectangle(Brushes.Transparent, null, frame); g.PushClip(new RectangleGeometry(frame)); g.PushTransform(new TranslateTransform(-2.6 * (p.FlopR - p.FlopL), 0)); g.PushTransform(new RotateTransform(p.Tilt, 40, 52));
+        var shape = Outline(p); if (!pale) g.DrawGeometry(Mat.S(Color.FromArgb(22, glow.R, glow.G, glow.B)), null, shape); stroke(shape, 2.7, 255); foreach (bool r in new[] { false, true }) g.DrawGeometry(null, Line_(pale ? ink : Between(p.Line, p.Glow, .4), 2, 200), Inner(p, r));
+        double ey = 48 + p.Y, open = Math.Max(0, Math.Min(1.2, p.Lids)); foreach (double x0 in new[] { 27.3, 52.7 })
+        {
+            double x = x0 + p.X; if (open < .22) { stroke(Lid(x, ey, 3.7 - 10.2 * p.Smile), 2.4, 255); continue; } double rx = 4.1 * p.Big, ry = 4.6 * p.Big * Math.Min(1.1, open); Geometry eye = new EllipseGeometry(new Point(x, ey), rx, ry); if (p.Cut > .05) { eye = Geometry.Combine(new EllipseGeometry(new Point(x, ey), rx * 1.12, ry * 1.12), new EllipseGeometry(new Point(x + Math.Sign(p.X) * rx * .55, ey + (p.Y < -1 ? -.9 : 0)), rx * .74 * p.Cut, ry * .74 * p.Cut), GeometryCombineMode.Exclude, null); } eye.Freeze(); fill(eye, 255);
+        }
+        var nose = new StreamGeometry(); using (var c = nose.Open()) { double nx = 40 + p.X * .35, ny = 55.4 + p.Y * .3; c.BeginFigure(new Point(nx - 4.2, ny - .7), true, true); c.QuadraticBezierTo(new Point(nx - 4, ny - 2.3), new Point(nx, ny - 2.3), true, true); c.QuadraticBezierTo(new Point(nx + 4, ny - 2.3), new Point(nx + 4.2, ny - .7), true, true); c.QuadraticBezierTo(new Point(nx + 3.2, ny + 2.8), new Point(nx, ny + 2.9), true, true); c.QuadraticBezierTo(new Point(nx - 3.2, ny + 2.8), new Point(nx - 4.2, ny - .7), true, true); } nose.Freeze(); fill(nose, 255);
+        if (p.Jaw > .08) { double w = 2.6 + p.Jaw, h = 3.2 * p.Jaw; g.DrawGeometry(Mat.S(Color.FromArgb(235, 0xFF, 0x7C, 0x98)), Line_(ink, 1.1), new EllipseGeometry(new Point(40 + p.X * .35, 59.6 + h * .5), w, h * .62)); }
+        string wear = Bond.Wear; if (wear.Length > 0) { var d = new DrawingGroup(); Dress(d, wear); g.DrawDrawing(d); }
+        g.Pop(); g.Pop(); Floats(g, m, t, pale); g.Pop();
+    }
+    static Color Between(Color a, Color b, double k) { return Color.FromRgb((byte)(a.R + (b.R - a.R) * k), (byte)(a.G + (b.G - a.G) * k), (byte)(a.B + (b.B - a.B) * k)); }
+    static Color Dark(Color glow) { return Between(glow, Color.FromRgb(18, 24, 40), .62); }
+    static double Fade(double u) { return Math.Max(0, Math.Min(1, Math.Min(u / .18, (1 - u) / .3))); }
+
+    // hearts, Zs, a bolt, sparks, stars: what is in the air around her
+    static void Floats(DrawingContext g, Mood m, double t, bool pale)
+    {
+        double all = Round_(m); if (m == Mood.Treat) { g.DrawGeometry(Mat.S(C(pale ? 0x9A7B4Fu : 0xF5EBDC)), null, Geometry.Parse("M37.2 13.6 A2.6 2.6 0 1 1 40.2 10.1 L48.2 14.6 A2.6 2.6 0 1 1 50.2 18.6 A2.6 2.6 0 1 1 46.2 20.6 L38.2 16.1 A2.6 2.6 0 1 1 37.2 13.6 Z")); return; } if (all == 0) return; t = t % all / all;
+        Action<Geometry, Color, double> lit = (s, c, a) => { if (a <= 0) return; g.PushOpacity(Math.Min(1, a)); if (!pale) { g.DrawGeometry(null, Line_(c, 5, 40), s); g.DrawGeometry(null, Line_(c, 2.2, 80), s); } g.DrawGeometry(Mat.S(pale ? Between(c, Colors.Black, .3) : c), null, s); g.Pop(); };
+        if (m == Mood.Love) for (int i = 0; i < 2; i++) { double u = (t + i * .5) % 1, k = .75 + .75 * u; lit(Geometry.Parse(Heart(35.5 + i * 9 + 2.2 * Math.Sin(u * 5 + i * 2), 23 - 15 * u, k * .95)), i == 0 ? C(0xFF4F78) : C(0xFF8FAE), Fade(u)); }
+        else if (m == Mood.Sleep) for (int i = 0; i < 2; i++) { double u = (t + i * .5) % 1, k = 1.8 + 2.8 * u, x = 48 + 23 * u + 1.2 * Math.Sin(u * 6), y = 24 - 19 * u; var s = new StreamGeometry(); using (var c = s.Open()) { c.BeginFigure(new Point(x - k * .7, y - k), false, false); c.LineTo(new Point(x + k * .7, y - k), true, true); c.LineTo(new Point(x - k * .7, y + k), true, true); c.LineTo(new Point(x + k * .7, y + k), true, true); } s.Freeze(); g.PushOpacity(Fade(u)); if (!pale) g.DrawGeometry(null, Line_(C(0x2E8BFF), 4.4, 70), s); g.DrawGeometry(null, Line_(C(pale ? 0x2459A8u : 0x7DBBFF), 1.5), s); g.Pop(); }
+        else if (m == Mood.Surprised) { double a = t < .08 || t > .16 && t < .24 ? .35 : 1; g.PushTransform(new ScaleTransform(1 + .1 * Math.Sin(t * 12), 1 + .1 * Math.Sin(t * 12), 40, 15)); lit(Geometry.Parse("M42.6 5 L35.6 15.4 H39.6 L37.6 24 L45 12.6 H40.8 Z"), C(0xFFD84A), a); g.Pop(); }
+        else if (m == Mood.Charge) { double[][] at = { new[] { 40, 14, -60.0 }, new[] { 5.5, 40, 50.0 }, new[] { 74.5, 33, -45.0 }, new[] { 52, 6, -75.0 }, new[] { 4, 20, 20.0 } }; for (int i = 0; i < at.Length; i++) { double u = (t + i * .37) % 1, w = at[i][2] * Math.PI / 180, r = 1.6 + 2.2 * u; g.PushOpacity(Fade(u)); g.DrawLine(Line_(C(pale ? 0x1A7F3Cu : 0x5BF08A), 1.5), new Point(at[i][0] - Math.Cos(w) * r, at[i][1] - Math.Sin(w) * r - 3 * u), new Point(at[i][0] + Math.Cos(w) * r, at[i][1] + Math.Sin(w) * r - 3 * u)); g.Pop(); } }
+        else if (m == Mood.Stargaze) { double[][] at = { new[] { 40, 14, 1.0 }, new[] { 52, 7, .6 }, new[] { 30, 8, .5 } }; for (int i = 0; i < at.Length; i++) lit(Geometry.Parse(Star(at[i][0], at[i][1], at[i][2] * (.75 + .35 * Math.Sin((t + i * .33) * 6.283)))), C(0xFFE9A8), .55 + .45 * Math.Sin((t + i * .33) * 6.283)); }
+    }
+    static string F(double v) { return v.ToString("0.##", CultureInfo.InvariantCulture); }
+    static string Heart(double x, double y, double k) { return "M" + F(x) + " " + F(y + 3 * k) + " C" + F(x - 6 * k) + " " + F(y - 2 * k) + " " + F(x - 2 * k) + " " + F(y - 6 * k) + " " + F(x) + " " + F(y - 2.5 * k) + " C" + F(x + 2 * k) + " " + F(y - 6 * k) + " " + F(x + 6 * k) + " " + F(y - 2 * k) + " " + F(x) + " " + F(y + 3 * k) + " Z"; }
+    static string Star(double x, double y, double k) { return "M" + F(x) + " " + F(y - 4 * k) + " Q" + F(x) + " " + F(y) + " " + F(x + 4 * k) + " " + F(y) + " Q" + F(x) + " " + F(y) + " " + F(x) + " " + F(y + 4 * k) + " Q" + F(x) + " " + F(y) + " " + F(x - 4 * k) + " " + F(y) + " Q" + F(x) + " " + F(y) + " " + F(x) + " " + F(y - 4 * k) + " Z"; }
+
+    // for what she wears, and the living head in the breaks
     static Brush B(uint c) { return UI.B(c); }
     static void P(DrawingGroup g, string data, uint fill) { g.Children.Add(new GeometryDrawing(B(fill), null, Geometry.Parse(data))); }
     static void S(DrawingGroup g, string data, uint stroke, double w) { var p = new Pen(B(stroke), w) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }; p.Freeze(); g.Children.Add(new GeometryDrawing(null, p, Geometry.Parse(data))); }
     static void E(DrawingGroup g, double cx, double cy, double rx, double ry, uint fill) { g.Children.Add(new GeometryDrawing(B(fill), null, new EllipseGeometry(new Point(cx, cy), rx, ry))); }
-    static void R(DrawingGroup g, double x, double y, double w, double h, uint fill) { g.Children.Add(new GeometryDrawing(B(fill), null, new RectangleGeometry(new Rect(x, y, w, h)))); }
+}
 
-    // Shared German Shepherd head: pointed ears, tan face, dark saddle mask, light muzzle, nose. dy shifts it (Peekaboo).
-    static void Head(DrawingGroup g, uint face, uint muzzle, double dy, bool nose = true)
+// Her in the notch: she moves from one mood to the next, and what floats around her moves for the first seconds of a mood. Then nothing runs until something changes.
+class Pup : FrameworkElement
+{
+    const double Plays = 9; double[] now, speed, goal; Mood mood; Mascot.On ground; double t = .55, left; readonly SpringRun run; readonly DispatcherTimer slow = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(55) };
+    public Pup() { IsHitTestVisible = false; run = new SpringRun(Move); slow.Tick += (s, e) => { t += .055; left -= .055; if (left <= 0 && Math.Abs(t % Mascot.Round_(mood) - .55) < .06 || left < -5 || !IsVisible) { slow.Stop(); t = .55; } InvalidateVisual(); }; IsVisibleChanged += (s, e) => { if (!IsVisible) slow.Stop(); }; Unloaded += (s, e) => slow.Stop(); }
+    public void Show(Mood m, int look, Mascot.On on)
     {
-        P(g, Shift("M13 30 L18 4 L33 21 Z", dy), Mask); P(g, Shift("M67 30 L62 4 L47 21 Z", dy), Mask);
-        P(g, Shift("M17 26 L19.5 11 L28 21 Z", dy), 0xFFE7A98A); P(g, Shift("M63 26 L60.5 11 L52 21 Z", dy), 0xFFE7A98A);
-        E(g, 40, 37 + dy, 27, 22, face);
-        P(g, Shift("M40 15 C28 15 18 23 17 33 C25 29 33 31 40 37 C47 31 55 29 63 33 C62 23 52 15 40 15 Z", dy), Mask);
-        E(g, 40, 49 + dy, 13, 9, muzzle);
-        if (nose) E(g, 40, 44 + dy, 4, 3, Ink);
+        goal = Mascot.Of(m, look).Numbers(); ground = on; if (now == null || !Motions.Any) { now = (double[])goal.Clone(); speed = new double[goal.Length]; } if (m != mood || t == 0) { mood = m; t = 0; left = Plays; } slow.Stop(); if (Mascot.Round_(m) > 0 && left > 0 && Motions.Full) slow.Start(); else t = .55; InvalidateVisual(); run.Go();
     }
-
-    static string Shift(string path, double dy)
-    {
-        if (dy == 0) return path;
-        // only absolute M/L/C/Q pairs are used in shifted paths: add dy to every second number
-        var parts = path.Split(' ');
-        int n = 0;
-        for (int i = 0; i < parts.Length; i++)
-        {
-            string p = parts[i]; double v; string cmd = "";
-            if (p.Length > 0 && char.IsLetter(p[0])) { cmd = p.Substring(0, 1); p = p.Substring(1); }
-            if (p.Length == 0) { continue; }
-            if (double.TryParse(p, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v))
-            {
-                if (n % 2 == 1) v += dy;
-                parts[i] = cmd + v.ToString(System.Globalization.CultureInfo.InvariantCulture); n++;
-            }
-        }
-        return string.Join(" ", parts);
-    }
-
-    // Closed-eye shapes shared by all looks.
-    static void HappyEyes(DrawingGroup g, double lx, double rx, double y, uint c) { S(g, "M" + (lx - 5) + " " + (y + 1) + " Q" + lx + " " + (y - 5) + " " + (lx + 5) + " " + (y + 1), c, 2.4); S(g, "M" + (rx - 5) + " " + (y + 1) + " Q" + rx + " " + (y - 5) + " " + (rx + 5) + " " + (y + 1), c, 2.4); }
-    static void LineEyes(DrawingGroup g, double lx, double rx, double y, uint c) { S(g, "M" + (lx - 4.5) + " " + y + " H" + (lx + 4.5), c, 2.2); S(g, "M" + (rx - 4.5) + " " + y + " H" + (rx + 4.5), c, 2.2); }
-    static void Zz(DrawingGroup g) { S(g, "M64 4 H70 L64 11 H70", 0xFFAAB4C0, 1.6); S(g, "M72 0 H75 L72 4 H75", 0xFFAAB4C0, 1.2); }
-    static void Bolt(DrawingGroup g) { P(g, "M70 1 L63 11 H68 L65 19 L74 8 H69 Z", Green); }
-
-    static void Draw(DrawingGroup g, string style, Mood mood, int look)
-    {
-        double lk = look * 1.6;   // pupils shift this far toward the cursor
-        bool closed = mood == Mood.Blink || mood == Mood.Sleep || mood == Mood.Yawn;
-        switch (style)
-        {
-            case "A": // chibi: big shiny eyes, blush, kitten mouth
-                Head(g, Fur, 0xFFF6DCC0, 0);
-                E(g, 22, 46, 4, 2.4, 0xAAFF8FA3); E(g, 58, 46, 4, 2.4, 0xAAFF8FA3);
-                S(g, "M34 50 Q37 53 40 50 Q43 53 46 50", Ink, 1.4);
-                Eyes(g, mood, 29, 51, 36, Ink, () => { E(g, 29 + lk, 36, 5.5, 5.5, Ink); E(g, 51 + lk, 36, 5.5, 5.5, Ink); E(g, 30.5 + lk, 34, 2, 2, 0xFFFFFFFF); E(g, 52.5 + lk, 34, 2, 2, 0xFFFFFFFF); });
-                break;
-            case "B": // derpy: mismatched googly eyes, tongue out
-                Head(g, Fur2, 0xFFE9C9A0, 0);
-                S(g, "M33 49 Q40 53 47 49", Ink, 1.4); P(g, "M41 50 H47 V56 A3 3 0 0 1 41 56 Z", Pink);
-                Eyes(g, mood, 30, 50, 34, Ink, () => { E(g, 30, 34, 6, 6, 0xFFFFFFFF); E(g, 31 + lk * 1.3, 35, 3, 3, Ink); E(g, 50, 33, 4.5, 4.5, 0xFFFFFFFF); E(g, 49 + lk * 1.3, 34, 2.2, 2.2, Ink); });
-                break;
-            case "C": // shadow: black head melts into the notch, glowing eyes
-                P(g, "M14 30 L18 2 L34 20 Z", 0xFF0B0B0E); P(g, "M66 30 L62 2 L46 20 Z", 0xFF0B0B0E);
-                E(g, 40, 34, 28, 22, 0xFF0B0B0E);
-                E(g, 40, 42, 3.2, 2.2, 0xFFD98A4B);
-                S(g, "M35 46 Q37.5 49 40 46 Q42.5 49 45 46", Glow, 1.5);
-                uint glow = mood == Mood.Charge ? Green : Glow;
-                Eyes(g, mood, 29, 51, 32, glow, () => { E(g, 29 + lk, 32, 4.5, 6, glow); E(g, 51 + lk, 32, 4.5, 6, glow); });
-                break;
-            case "D": // winky: one ear flopped, winking, tongue out
-                P(g, "M10 34 Q6 10 20 8 Q28 18 30 28 Z", Mask); P(g, "M70 26 Q78 30 74 44 Q62 40 52 30 Z", Mask);
-                E(g, 40, 38, 25, 25, Fur);
-                P(g, "M40 14 C28 14 18 22 17 33 C25 29 33 31 40 38 C47 31 55 29 63 33 C62 22 52 14 40 14 Z", Mask);
-                E(g, 40, 50, 14, 10, 0xFFF3D6B4);
-                E(g, 40, 45, 4, 3, Ink); S(g, "M33 51 Q40 56 47 51", Ink, 1.4); P(g, "M37 53 H43 V60 A3 3 0 0 1 37 60 Z", Pink);
-                Eyes(g, mood, 29, 51, 35, Ink, () => { S(g, "M24 34 Q29 28 34 34", Ink, 2.4); E(g, 51 + lk, 35, 5, 5, Ink); E(g, 52.5 + lk, 33.5, 1.8, 1.8, 0xFFFFFFFF); });
-                break;
-            case "E": // pixel pup
-                R(g, 14, 6, 6, 6, Mask); R(g, 14, 12, 12, 6, Mask); R(g, 60, 6, 6, 6, Mask); R(g, 54, 12, 12, 6, Mask);
-                R(g, 14, 18, 52, 30, Fur2); R(g, 26, 18, 28, 12, Mask); R(g, 28, 36, 24, 12, 0xFFE9C9A0);
-                R(g, 36, 36, 8, 4, Ink); R(g, 38, 44, 4, 6, Pink);
-                if (mood == Mood.Happy) { R(g, 20, 28, 4, 4, Ink); R(g, 24, 26, 4, 4, Ink); R(g, 28, 28, 4, 4, Ink); R(g, 48, 28, 4, 4, Ink); R(g, 52, 26, 4, 4, Ink); R(g, 56, 28, 4, 4, Ink); }
-                else if (closed) { R(g, 21, 30, 8, 2, Ink); R(g, 51, 30, 8, 2, Ink); }
-                else { R(g, 22 + look * 2, 28, 6, 6, Ink); R(g, 52 + look * 2, 28, 6, 6, Ink); }
-                break;
-            case "F": // sticker, squeezed-shut laughing eyes
-                var pen = new Pen(Brushes.White, 2.5) { LineJoin = PenLineJoin.Round }; pen.Freeze();
-                g.Children.Add(new GeometryDrawing(B(Mask), pen, Geometry.Parse("M14 32 L20 4 L34 22 Z")));
-                g.Children.Add(new GeometryDrawing(B(Mask), pen, Geometry.Parse("M66 32 L60 4 L46 22 Z")));
-                g.Children.Add(new GeometryDrawing(B(0xFFD38A42), pen, new EllipseGeometry(new Point(40, 37), 27, 22)));
-                P(g, "M40 16 C29 16 20 23 19 32 C26 29 33 31 40 37 C47 31 54 29 61 32 C60 23 51 16 40 16 Z", Mask);
-                E(g, 40, 47, 12, 8.5, 0xFFF6DCC0);
-                E(g, 40, 42, 3.8, 2.8, Ink); P(g, "M34 47 Q40 54 46 47 Z", 0xFF7A2030);
-                if (closed) LineEyes(g, 29, 51, 32, Ink);
-                else { S(g, "M26 35 L32 32 L26 29", Ink, 2.4); S(g, "M54 35 L48 32 L54 29", Ink, 2.4); }
-                break;
-            case "G": // cool shades
-                Head(g, Fur, 0xFFF3D6B4, 0);
-                S(g, "M36 50 Q42 53 46 48", Ink, 1.5);
-                if (mood == Mood.Sleep) { LineEyes(g, 28, 52, 34, Ink); break; }
-                P(g, "M19 33 A4 4 0 0 1 23 29 H33 A4 4 0 0 1 37 33 V35 A4 4 0 0 1 33 39 H23 A4 4 0 0 1 19 35 Z", Ink);
-                P(g, "M43 33 A4 4 0 0 1 47 29 H57 A4 4 0 0 1 61 33 V35 A4 4 0 0 1 57 39 H47 A4 4 0 0 1 43 35 Z", Ink);
-                R(g, 36, 31, 8, 2.5, Ink);
-                S(g, "M" + (22 + look) + " 31.5 H" + (27 + look), 0xFF66AAFF, 1.5); S(g, "M" + (46 + look) + " 31.5 H" + (51 + look), 0xFF66AAFF, 1.5);
-                break;
-            case "H": // bandana in the wallpaper's accent colour
-                Head(g, Fur, 0xFFF3D6B4, 0);
-                S(g, "M36 49 Q40 52 44 49", Ink, 1.3);
-                var c = Theme.Accent; uint acc = 0xFF000000u | ((uint)c.R << 16) | ((uint)c.G << 8) | c.B;
-                P(g, "M18 52 Q40 62 62 52 L56 58 Q40 66 24 58 Z", acc); P(g, "M36 58 L40 66 L44 58 Z", acc);
-                Eyes(g, mood, 30, 50, 34, Ink, () => { E(g, 30 + lk, 34, 4, 4, Ink); E(g, 50 + lk, 34, 4, 4, Ink); E(g, 31 + lk, 32.5, 1.4, 1.4, 0xFFFFFFFF); E(g, 51 + lk, 32.5, 1.4, 1.4, 0xFFFFFFFF); });
-                break;
-            case "I": // neon line
-                uint ln = mood == Mood.Charge ? Green : Line;
-                S(g, "M13 30 L18 4 L33 21 Z", ln, 2.2); S(g, "M67 30 L62 4 L47 21 Z", ln, 2.2);
-                var lp = new Pen(B(ln), 2.2); lp.Freeze();
-                g.Children.Add(new GeometryDrawing(B(0xFF0B0B0E), lp, new EllipseGeometry(new Point(40, 36), 26, 21)));
-                S(g, "M28 46 Q40 40 52 46 Q52 56 40 57 Q28 56 28 46 Z", ln, 2);
-                E(g, 40, 45, 3.2, 2.3, ln);
-                Eyes(g, mood, 30, 50, 33, ln, () => { E(g, 30 + lk, 33, 3.2, 3.2, ln); E(g, 50 + lk, 33, 3.2, 3.2, ln); });
-                break;
-            case "J": // sparkle eyes, heart nose
-                Head(g, Fur, 0xFFF6DCC0, 0, false);
-                E(g, 21, 46, 4, 2.3, 0xAAFF8FA3); E(g, 59, 46, 4, 2.3, 0xAAFF8FA3);
-                P(g, "M40 47 C36 43 33 45 36 48 L40 51 L44 48 C47 45 44 43 40 47 Z", Ink);
-                Eyes(g, mood, 29, 51, 35, Ink, () =>
-                {
-                    E(g, 29 + lk, 35, 6.5, 6.5, Ink); E(g, 51 + lk, 35, 6.5, 6.5, Ink);
-                    P(g, Star(29 + lk, 34), 0xFFFFFFFF); P(g, Star(51 + lk, 34), 0xFFFFFFFF);
-                });
-                break;
-            case "K": // sleepy lazy, drool bubble
-                Head(g, Fur2, 0xFFE9C9A0, 0);
-                S(g, "M37 50 H43", Ink, 1.4);
-                if (mood == Mood.Happy) HappyEyes(g, 29, 51, 36, Ink);
-                else if (closed) LineEyes(g, 29, 51, 36, Ink);
-                else { S(g, "M23 36 Q29 39 35 36", Ink, 2.2); S(g, "M45 36 Q51 39 57 36", Ink, 2.2); S(g, "M24 33 H34", 0xFF8A5A30, 1.5); S(g, "M46 33 H56", 0xFF8A5A30, 1.5); }
-                if (mood != Mood.Happy) E(g, 49, 52, 2.5, 2.5, Glow);
-                break;
-            default: // "L" peekaboo: head lower, paws holding the edge
-                Head(g, Fur, 0xFFF3D6B4, 14);
-                E(g, 22, 64, 7, 5, 0xFFF3D6B4); E(g, 58, 64, 7, 5, 0xFFF3D6B4);
-                Eyes(g, mood, 29, 51, 49, Ink, () => { E(g, 29 + lk, 49, 5, 5, Ink); E(g, 51 + lk, 49, 5, 5, Ink); E(g, 30.5 + lk, 47.5, 1.8, 1.8, 0xFFFFFFFF); E(g, 52.5 + lk, 47.5, 1.8, 1.8, 0xFFFFFFFF); });
-                break;
-        }
-        string wear = Bond.Wear; if (wear.Length > 0) Dress(g, style, wear);
-        if (mood == Mood.Sleep) Zz(g);
-        if (mood == Mood.Charge && style != "C" && style != "I") Bolt(g);
-        Act(g, style, mood);
-    }
-
-    // The extra acts, drawn over any look: hearts, a surprised "o" and "!", a head tilt, a bone, a yawn, the moon and stars.
-    static void Act(DrawingGroup g, string style, Mood mood)
-    {
-        bool dark = style == "C" || style == "I";
-        double my = style == "L" ? 66 : style == "E" ? 52 : 53;   // where the mouth sits on this look
-        switch (mood)
-        {
-            case Mood.Love:
-                P(g, Heart(67, 9, 1.0), 0xFFFF5C7A); P(g, Heart(75, 2, 0.6), 0xFFFF8FA3);
-                break;
-            case Mood.Surprised:
-                E(g, 40, my, 2.6, 3.2, dark ? Glow : 0xFF5A1A24);
-                R(g, 68, 1, 3.2, 10, 0xFFFFD54A); E(g, 69.6, 15, 1.8, 1.8, 0xFFFFD54A);
-                break;
-            case Mood.Tilt:
-                g.Transform = new RotateTransform(-11, 40, 40);
-                S(g, "M69 10 Q70 5 74 6 Q77 8 74 12 Q72 13 72 16", 0xFFFFFFFF, 1.6); E(g, 72, 19.5, 1.2, 1.2, 0xFFFFFFFF);   // "?"
-                break;
-            case Mood.Treat:
-                P(g, "M63 8 A2.6 2.6 0 1 1 66 4.5 L74 9 A2.6 2.6 0 1 1 76 13 A2.6 2.6 0 1 1 72 15 L64 10.5 A2.6 2.6 0 1 1 63 8 Z", 0xFFF5EBDC);
-                E(g, 47, my + 3, 1.6, 2.6, 0xAABFE3FF);   // a little drool
-                break;
-            case Mood.Yawn:
-                E(g, 40, my + 1, 4.2, 5.2, dark ? 0xFF2A2F3A : 0xFF5A1A24); E(g, 40, my + 3.5, 2.4, 1.6, Pink);
-                S(g, "M64 8 q3 -3 6 0 t6 0", 0xFFAAB4C0, 1.4);
-                break;
-            case Mood.Stargaze:
-                P(g, "M70 2 A7 7 0 1 0 77 12 A5.5 5.5 0 1 1 70 2 Z", 0xFFFFE9A8);
-                P(g, Star(60, 6), 0xFFFFFFFF); P(g, Star(76, 20), 0xCCFFFFFF);
-                break;
-        }
-    }
-
-    static string Heart(double x, double y, double k)
-    {
-        Func<double, string> f = v => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-        return "M" + f(x) + " " + f(y + 3 * k) + " C" + f(x - 6 * k) + " " + f(y - 2 * k) + " " + f(x - 2 * k) + " " + f(y - 6 * k) + " " + f(x) + " " + f(y - 2.5 * k) +
-               " C" + f(x + 2 * k) + " " + f(y - 6 * k) + " " + f(x + 6 * k) + " " + f(y - 2 * k) + " " + f(x) + " " + f(y + 3 * k) + " Z";
-    }
-
-    // Open eyes come from the look; every look shares the same happy (^ ^) and closed (- -) eyes.
-    static void Eyes(DrawingGroup g, Mood mood, double lx, double rx, double y, uint c, Action open)
-    {
-        if (mood == Mood.Happy || mood == Mood.Love) HappyEyes(g, lx, rx, y, c);
-        else if (mood == Mood.Blink || mood == Mood.Sleep || mood == Mood.Yawn) LineEyes(g, lx, rx, y, c);
-        else open();
-    }
-
-    static string Star(double x, double y)
-    {
-        Func<double, string> f = v => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-        return "M" + f(x) + " " + f(y - 4) + " L" + f(x + 1.2) + " " + f(y - 1.2) + " L" + f(x + 4) + " " + f(y) + " L" + f(x + 1.2) + " " + f(y + 1.2) +
-               " L" + f(x) + " " + f(y + 4) + " L" + f(x - 1.2) + " " + f(y + 1.2) + " L" + f(x - 4) + " " + f(y) + " L" + f(x - 1.2) + " " + f(y - 1.2) + " Z";
-    }
+    // the lids are quick, colours don't swing, all the rest may go a little too far and come back
+    internal static bool Step(double[] now, double[] speed, double[] goal, double dt) { bool more = false; for (int i = 0; i < now.Length; i++) { double hard = i == 4 ? 900 : i >= 12 ? 90 : 210, brake = i == 4 ? 60 : i >= 12 ? 19 : Motions.Brake(210, 14); for (int n = 0; n < 4; n++) { speed[i] += ((goal[i] - now[i]) * hard - speed[i] * brake) * dt / 4; now[i] += speed[i] * dt / 4; } double near = i >= 12 ? .8 : .004; if (Math.Abs(goal[i] - now[i]) > near || Math.Abs(speed[i]) > near * 12) more = true; else { now[i] = goal[i]; speed[i] = 0; } } return more; }
+    bool Move(double dt) { bool more = Step(now, speed, goal, Math.Min(.034, dt)); InvalidateVisual(); return more && IsVisible; }
+    protected override void OnRender(DrawingContext g) { if (now == null) return; double k = Math.Min(ActualWidth / 80, ActualHeight / 66); g.PushTransform(new MatrixTransform(k, 0, 0, k, (ActualWidth - 80 * k) / 2, (ActualHeight - 66 * k) / 2)); Mascot.Draw(g, Mascot.Pose.From(now), mood, t, ground); g.Pop(); }
 }

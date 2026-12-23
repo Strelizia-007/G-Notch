@@ -36,8 +36,8 @@ static class StageMenu
 
     static void Show(int x, int y)
     {
-        var b = System.Windows.Forms.Screen.PrimaryScreen.Bounds; string id = DeskLayout.Hit(x, y, b.Width, b.Height); var piece = All.FirstOrDefault(p => p.Id == id);
-        double k = SystemParameters.PrimaryScreenWidth / b.Width; For(piece, x * k + 125, y * k).Show();
+        var b = Scr.Px; string id = DeskLayout.Hit(x - b.X, y - b.Y, b.Width, b.Height); var piece = All.FirstOrDefault(p => p.Id == id);
+        double k = 1 / Scr.K; For(piece, x * k + 125, y * k).Show();
     }
     internal static PopMenu For(Piece p, double cx, double y)
     {

@@ -17,7 +17,7 @@ static class Shake
 {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-    static volatile bool on, held; static readonly Hand hand = new Hand(); static ShakeTray tray;
+    static volatile bool on, held; public static bool On { get { return on; } } static readonly Hand hand = new Hand(); static ShakeTray tray;
 
     public static void Start() { Sync(); Settings.Changed += Sync; }
     static void Sync() { on = Settings.Bool("shelf.shake", false); }
@@ -98,10 +98,10 @@ class ShakeTray : Window
     // the cursor over the pocket's mouth, the pocket on the screen
     public void Put(int px, int py)
     {
-        double k = WF.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth; var s = WF.Screen.FromPoint(new System.Drawing.Point(px, py)).Bounds; double side = (W - Wide) / 2 - 4;
+        double k = Scr.K; var s = WF.Screen.FromPoint(new System.Drawing.Point(px, py)).Bounds; double side = (W - Wide) / 2 - 4;
         Left = Math.Max(s.Left / k - side, Math.Min(s.Right / k - W + side, px / k - Mx)); Top = Math.Max(s.Top / k - My + Mouth + 4, Math.Min(s.Bottom / k - My - Tall + Mouth - 4, py / k - My));
     }
-    void Come() { if (sure) { run.Go(); return; } sure = true; body.Opacity = 1; run.Go(); }
+    void Come() { if (sure) { run.Go(); return; } sure = true; body.Opacity = 1; Motions.FadeIn(body); run.Go(); }
     static string Count { get { int n = Shelf.Items.Count; return n == 0 ? "Files stay where they are" : (n == 1 ? "1 file" : n + " files"); } }
     // what is on the shelf already looks out of the pocket
     void Keep()
@@ -121,7 +121,7 @@ class ShakeTray : Window
 
     bool Step(double dt)
     {
-        if (!SystemParameters.ClientAreaAnimation) { size = 1; x = q = tilt = 0; lamp = want; if (gone >= 0) { Dispatcher.BeginInvoke(new Action(Close)); return false; } if (took) { foreach (var t in things) t.Face.Visibility = Visibility.Hidden; LeaveSoon(); } Pose(); return false; }
+        if (!Motions.Full) { size = 1; x = q = tilt = 0; lamp = want; if (gone >= 0) { Dispatcher.BeginInvoke(new Action(() => Motions.FadeOut(body, Close))); return false; } if (took) { foreach (var t in things) t.Face.Visibility = Visibility.Hidden; LeaveSoon(); } Pose(); return false; }
         Notch.Step(ref x, ref vx, 0, dt, 300, 13); Notch.Step(ref size, ref vs, 1, dt, 330, 19); Notch.Step(ref q, ref vq, 0, dt, 520, 17); Notch.Step(ref tilt, ref vt, near * 5, dt, 160, 14); lamp = Glide.Near(lamp, want, dt, 12);
         foreach (var t in things)
         {
@@ -131,7 +131,7 @@ class ShakeTray : Window
         if (gone >= 0) { gone += dt / .2; if (gone >= 1) { Dispatcher.BeginInvoke(new Action(Close)); gone = 1; Pose(); return false; } }
         Pose(); return gone >= 0 || took || Math.Abs(x) > .2 || Math.Abs(vx) > 3 || Math.Abs(size - 1) > .002 || Math.Abs(vs) > .02 || Math.Abs(q) > .002 || Math.Abs(vq) > .02 || Math.Abs(tilt - near * 5) > .03 || Math.Abs(vt) > .3 || Math.Abs(lamp - want) > .01;
     }
-    void LeaveSoon() { Task.Delay(900).ContinueWith(x => App.UI.BeginInvoke(new Action(() => { if (!shut) Close(); }))); }
+    void LeaveSoon() { Task.Delay(900).ContinueWith(x => App.UI.BeginInvoke(new Action(() => { if (!shut) Motions.FadeOut(body, () => { if (!shut) Close(); }); }))); }
     void Pose()
     {
         double e = Math.Max(0, gone), ee = e * e, s = size * (1 - .55 * ee), fast = Math.Min(.12, Math.Abs(vx) / 9000); bs.ScaleX = Math.Max(.01, s * (1 + q * .5 + fast)); bs.ScaleY = Math.Max(.01, s * (1 - q - fast));

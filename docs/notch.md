@@ -2,7 +2,7 @@
 
 > One island at the top of the screen, in six styles, each with its own dock.
 
-![Notch settings](images/settings-notch.png)
+![Notch settings](images/settings-notch.webp)
 
 ## At a glance
 
@@ -15,11 +15,11 @@
 | **Nook** | A wide panel that rolls down, with a tray for files beside every page |
 | **Pulse** | A thin notch whose edge glows and beats with the music |
 
-Choose in **Settings > Notch > Style**. They hang from the edge or float (Droplet always floats), in four sizes and 11 surfaces.
+Choose in **Settings > Notch > Style**. They hang from the edge or float (Droplet always floats), in four sizes (**Settings > Notch**) and 11 surfaces (**Settings > Appearance**).
 
 ## Open it
 
-Rest the cursor on it, or click it. How long you must rest is set by **Opens after** (0 to 6 seconds). While an app is in front, clicks pass through the closed notch to the app below; rest on it for a second and it becomes solid.
+Rest the cursor on it, or click it. How long you must rest is set by **Opens after** (0 to 6 seconds, 2 at first). While an app is in front, clicks pass through the closed notch to the app below; rest on it for a second and it becomes solid.
 
 ## Classic
 
@@ -27,7 +27,7 @@ Rest the cursor on it, or click it. How long you must rest is set by **Opens aft
 - **Quiet:** date, clock, weather and battery.
 - **Quick tiles:** start a focus round, count a glass of water, disconnect a phone.
 - **Buttons:** widgets, tasks, timer, clipboard, shelf, tools, background apps, Control Center.
-- **Germu:** acts by herself, looks towards your cursor, sleeps at night and shows a green bolt while charging.
+- **Germu:** a line of light with two ears. She acts by herself, looks towards your cursor, turns gold when you point at her, sleeps with hanging ears at night and is green while charging.
 
 ## Minimal
 
@@ -47,7 +47,7 @@ In a full-screen game it becomes a thin strip with processor, graphics, memory a
 
 ### Frame rate
 
-In the first full-screen game the notch asks **Count this game's frames per second?** Click **Allow**, or use the switch in **Notch > Alerts > Frame rate in games**. Windows shows other programs' frame rate only to administrators and to its **Performance Log Users** group, so it asks you to confirm; your account joins that group, and after you sign out and in once, the strip shows FPS. It needs a DirectX 9 to 12 game. Nothing is put into the game: G-Notch counts the pictures Windows reports.
+In the first full-screen game the notch asks **Count this game's frames per second?** Click **Allow**, or tap **FPS** in **Notch > Alerts**. The strip and the question are in every style but Classic. Windows shows other programs' frame rate only to administrators and to its **Performance Log Users** group, so it asks you to confirm; your account joins that group, and after you sign out and in once, the strip shows FPS. It needs a DirectX 9 to 12 game. Nothing is put into the game: G-Notch counts the pictures Windows reports.
 
 ## Horizon, Droplet, Nook and Pulse
 
@@ -64,13 +64,17 @@ In **Notch > What shows where** you decide what the closed notch shows: time, da
 
 ## Drag to arrange
 
-Drag a window up to the notch and it opens into layouts: halves, two thirds, thirds and quarters. A soft pane shows where the window will land; let go and it glides there. Windows' own bar in the same spot is off meanwhile and comes back when you turn this off in **Notch > Windows**.
+Drag a window up to the notch and it opens into layouts: halves, two thirds, thirds and quarters. A soft pane shows where the window will land; let go and it glides there. Windows' own bar in the same spot is off meanwhile and comes back when you turn this off with **Arrange** in **Notch > Extras**.
 
 Windows of programs that run as administrator can't be moved this way.
 
+## Park a window
+
+Right-click a window's dock icon or preview and choose **Park in the notch**, or drag it up and drop it on **Park** beside the layouts. It leaves the dock and Alt+Tab, and a small picture waits in the notch; click it to bring the window back. Parked windows return when G-Notch closes or starts again. Programs that run as administrator, Store apps and full-screen apps can't be parked.
+
 ## Claude Code
 
-Turn it on in **Notch > Alerts** and the notch shows when [Claude Code](https://claude.com/claude-code) is working, is done or needs an answer. **Tools > Claude Code** lists every session.
+Turn on **Claude** in **Notch > Alerts** (it is there when Claude Code is installed) and the notch shows when [Claude Code](https://claude.com/claude-code) is working, is done or needs an answer. **Tools > Claude Code** lists every session.
 
 - The switch adds a few lines (hooks) to Claude Code's settings file, `~/.claude/settings.json`, and takes them out again when you turn it off. A copy of the file from before stays in G-Notch's `data` folder.
 - It works in sessions you start after turning it on.
@@ -84,15 +88,38 @@ Tap them on or off in **Notch > Extras**.
 |---|---|
 | **Arrange** | Drag a window up to the notch and let go on a layout |
 | **Switcher** | Alt+Tab shows live pictures of your windows under the notch. While an administrator window is in front, Windows' own switcher opens instead |
+| **Park** | Put a window away in the notch. Off, all parked windows come back |
 | **Sky** | The weather outside moves behind the closed notch; it rests on battery and while you are away |
-| **Recap** | At 9 PM, a card with your day |
-| **Floating** | The notch stands free of the edge |
+| **Recap** | At 9 PM, a card with your day. Its **Your music** button, or `my music` in the command bar, shows your month in music: hours, top songs and artists |
+| **Dot** | A dot in your colour next to Germu, in Classic |
+| **Floating** | The notch stands free of the edge; Droplet always does |
 | **Private** | The notch, the dock and their panels are left out of screen shares, screenshots and recordings |
 | **Shake** | Shake files while you drag them and the shelf opens under the cursor |
 
+**Private**, **Shake** and **Floating** are off at first.
+
 ## Alerts
 
-Tap them on or off in **Notch > Alerts**: volume, brightness, battery and microphone; Windows notifications; Caps Lock and Num Lock; USB drives; energy saver; Claude Code; meetings; one-time codes; downloads; Bluetooth headphones; camera and microphone in use; call timer; game strip; typing language; device batteries; virtual desktops; air quality; breaks; scripts.
+Tap them on or off in **Notch > Alerts**. Point at one to see what it does.
+
+| Alert | Shows |
+|---|---|
+| **Volume** | Volume, brightness, battery and microphone, in place of Windows' own pop-up |
+| **Messages** | Windows notifications |
+| **Codes** | A **Copy** button for a one-time code in a notification. The code is not kept in the clipboard history |
+| **Meetings** | Your calendar and your [timetable](focus-and-reminders.md#timetable) |
+| **Breaks** | Rest for your eyes and legs. Off at first |
+| **Air** | A card on a morning with bad air or strong sun |
+| **Downloads** | How much has arrived, and a card when it is done |
+| **Earbuds** | The battery of Bluetooth headphones |
+| **Devices** | Caps Lock and Num Lock, typing language, energy saver, low batteries of mouse, keyboard, controller or headphones, and USB drives with **Eject** |
+| **Desktops** | Virtual desktops slide past when you switch |
+| **Scripts** | The progress of your own scripts |
+| **Privacy** | A green dot while an app uses the camera, an orange one for the microphone |
+| **Calls**, **Games**, **FPS** | Call time with a mute button, and the game strip. In every style but Classic |
+| **Claude** | Claude Code, see above. Off at first |
+
+**Messages stay** sets how long a card is there.
 
 ### Your own scripts
 
@@ -105,17 +132,15 @@ A script can show its progress in the notch:
 
 Up to three show at a time. One that says nothing for ten minutes goes away.
 
-When a notification brings a one-time code, the card has a **Copy** button. The code is not kept in the clipboard history.
-
 ## Good to know
 
 - While Windows notifications are on, G-Notch turns on Do not disturb so nothing pops up twice. Turning the app off turns it back.
 - Browsers don't share a download's full size, so the notch shows how much has arrived, not a percentage.
 
+## Right-click
+
+**At rest** and **Over full-screen apps** in **Settings > Notch** do the same as this menu. Right-click the notch to hide it, to keep it out of full-screen apps, or to make it a thin line over full-screen and maximized ones. A hidden notch comes back while the cursor rests at the top edge. Over an app, rest the cursor on the notch for a second first: until then clicks go through to the app.
+
 ---
 
 [← Setup](setup.md) &nbsp;|&nbsp; [All pages](README.md) &nbsp;|&nbsp; [The dock →](dock.md)
-
-## Right-click
-
-Right-click the notch to hide it, to keep it out of full-screen apps, or to make it a thin line over full-screen and maximized ones. A hidden notch comes back while the cursor rests at the top edge. Over an app, rest the cursor on the notch for a second first: until then clicks go through to the app.

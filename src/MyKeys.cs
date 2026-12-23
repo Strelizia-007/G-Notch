@@ -49,8 +49,8 @@ static class MyKeys
         var p = line.Split('\t'); int m, v; if (p.Length != 5 || !int.TryParse(p[0], out m) || !int.TryParse(p[1], out v) || Array.IndexOf(Kinds, p[2]) < 0 || Why(m, v) != null) return null;
         return new Item { Mods = m, Vk = v, Kind = p[2], Name = Unpack(p[3]), Arg = Unpack(p[4]) };
     }
-    static string Pack(string s) { return s.Replace("\\", "\\\\").Replace("\t", "\\t").Replace("\r", "\\r").Replace("\n", "\\n"); }
-    static string Unpack(string s) { var b = new StringBuilder(); for (int i = 0; i < s.Length; i++) { if (s[i] != '\\' || i + 1 == s.Length) { b.Append(s[i]); continue; } char c = s[++i]; b.Append(c == 't' ? '\t' : c == 'r' ? '\r' : c == 'n' ? '\n' : c); } return b.ToString(); }
+    internal static string Pack(string s) { return s.Replace("\\", "\\\\").Replace("\t", "\\t").Replace("\r", "\\r").Replace("\n", "\\n"); }
+    internal static string Unpack(string s) { var b = new StringBuilder(); for (int i = 0; i < s.Length; i++) { if (s[i] != '\\' || i + 1 == s.Length) { b.Append(s[i]); continue; } char c = s[++i]; b.Append(c == 't' ? '\t' : c == 'r' ? '\r' : c == 'n' ? '\n' : c); } return b.ToString(); }
 
     internal static int ModOf(int vk) { return vk == 0x11 || vk == 0xA2 || vk == 0xA3 ? Ctrl : vk == 0x12 || vk == 0xA4 || vk == 0xA5 ? Alt : vk == 0x10 || vk == 0xA0 || vk == 0xA1 ? Shift : vk == 0x5B || vk == 0x5C ? Win : 0; }
     internal static List<string> Names(int mods) { var l = new List<string>(); if ((mods & Win) != 0) l.Add("Win"); if ((mods & Ctrl) != 0) l.Add("Ctrl"); if ((mods & Alt) != 0) l.Add("Alt"); if ((mods & Shift) != 0) l.Add("Shift"); return l; }
@@ -94,14 +94,14 @@ static class MyKeys
     static Panel P(string id, string g, string name, Action a) { return new Panel { Id = id, Glyph = g, Name = name, Open = a }; }
     public static readonly Panel[] Panels =
     {
-        P("tools", "\uE90F", "Tools", () => App.Open(new ToolsPanel())), P("search", "\uE721", "Search", () => App.Open(new SearchPanel())), P("control", "\uE713", "Control Center", App.ShowControlCenter), P("notch", "\uE737", "Notch", App.ShowNotch), P("mirror", "\uE8B8", "Mirror", () => App.Open(new MirrorPanel())),
+        P("tools", "\uE90F", "Tools", () => App.Open(new ToolsPanel())), P("search", "\uE721", "Search", () => App.Open(new SearchPanel())), P("elements", "\uE9F5", "Periodic table", () => App.Open(new ElementsPanel(null))), P("bills", "\uE8C7", "Bills and subscriptions", () => App.Open(new BillsPanel())), P("walls", "\uE8B9", "Wallpapers", () => App.Open(new WallsPanel(false, ""))), P("show", "\uE8B9", "Wallpaper show", WallShow.Start), P("demo", "\uE768", "Play the demo", () => Tour.Start(false)), P("reel", "\uE714", "Record a reel", Recorder.Reel), P("lettercam", "\uE722", "Letters mirror", LetterCam.Start), P("holdup", "\uE790", "What colour is it?", HoldUp.Start), P("remap", "\uE765", "Change what keys do", () => App.Open(new RemapPanel())), P("cite", "\uE9B2", "References", () => App.Open(new CitePanel(""))), P("trim", "\uE8C6", "Trim a video", () => App.Open(new TrimPanel(Trim.Newest()))), P("reader", "\uE7BC", "Speed reader", () => App.Open(new ReaderPanel(Reader.Copied()))), P("expander", "\uE8D2", "Text expander", () => App.Open(new ExpanderPanel())), P("frame", "\uE91B", "Frame a picture", () => App.Open(new FramerPanel(Framer.Copied()))), P("pulse", "\uE9D2", "Your numbers", () => App.Open(new PulsePanel())), P("magazine", "\uE8A1", "Page of the day", () => App.Open(new MagazinePanel())), P("podcasts", "\uEC44", "Podcasts", () => App.Open(new PodcastPanel(null))), P("radio", "\uEC05", "Radio", () => App.Open(new RadioPanel(null))), P("piano", "\uE8D6", "Piano", () => App.Open(new PianoPanel())), P("symbols", "\uED59", "Symbols", () => App.Open(new SymbolsPanel())), P("daymap", "\uE909", "Day and night map", () => App.Open(new DayMapPanel())), P("board", "\uF0E2", "Board", () => App.Open(new KanbanPanel())), P("typesound", "\uE765", "Typing sounds", () => App.Open(new TypeSoundPanel())), P("moon", "\uE708", "The moon", () => App.Open(new MoonPanel())), P("plot", "\uE9D9", "Graphs", () => App.Open(new PlotPanel(null))), P("garden", "\uEC0A", "Focus garden", () => App.Open(new GardenPanel())), P("later", "\uE8A4", "Reading list", () => App.Open(new LaterPanel())), P("trivia", "\uE897", "Trivia", () => App.Open(new TriviaPanel())), P("evening", "\uE706", "Evening light", () => App.Open(new EveningPanel())), P("keys", "\uE765", "Shortcut guide", () => App.Open(new KeyGuide())), P("discover", "\uE82F", "Discover", () => App.Open(new DiscoverPanel())), P("tidy", "\uE8B7", "Tidy Downloads", () => App.Open(new TidyPanel(Native.Downloads))), P("duplicates", "\uE8C8", "Duplicate files", () => App.Open(new TwinsPanel())), P("sites", "\uE7B3", "Your sites", () => App.Open(new SitesPanel())), P("mood", "\uE76E", "Mood diary", () => App.Open(new MoodPanel())), P("ring", "\uE9A1", "Ring", Ring.Toggle), P("attendance", "\uE9D5", "Attendance", () => App.Open(new AttendancePanel())), P("money", "\uE8C7", "Spending", () => App.Open(new MoneyPanel())), P("run", "\uE7FC", "Germu runs", () => App.Open(new RunPanel())), P("sudoku", "\uE80A", "Sudoku", () => App.Open(new SudokuPanel())), P("fiveword", "\uE8D2", "Five letters", () => App.Open(new FiveWordPanel())), P("2048", "\uF0E2", "2048", () => App.Open(new MeltPanel())), P("typing", "\uE92E", "Typing test", () => App.Open(new TypingPanel())), P("metronome", "\uEC4F", "Metronome", () => App.Open(new MetronomePanel())), P("space", "\uEDA2", "Disk space", () => App.Open(new SpacePanel())), P("battery", "\uE83F", "Battery", () => App.Open(new BatteryPanel())), P("news", "\uE7C3", "News", () => App.Open(new NewsPanel())), P("morning", "\uE706", "Your morning", () => App.Open(new MorningPanel())), P("ruler", "\uECC6", "Ruler", () => Lens.Open(true)), P("lens", "\uE8A3", "Magnifier", () => Lens.Open(false)), P("breathe", "\uE95E", "Breathe", () => App.Open(new BreathPanel())), P("speed", "\uEC4A", "Speed test", () => App.Open(new SpeedPanel(true))), P("calendar", "\uE787", "Calendar", () => App.Open(new CalendarPanel())), P("habits", "\uE73E", "Habits", () => App.Open(new HabitPanel())), P("alarms", "\uEA8F", "Alarms", () => App.Open(new AlarmPanel())), P("emoji", "\uE76E", "Emoji", () => App.Open(new EmojiPanel())), P("control", "\uE713", "Control Center", App.ShowControlCenter), P("notch", "\uE737", "Notch", App.ShowNotch), P("mirror", "\uE8B8", "Mirror", () => App.Open(new MirrorPanel())),
         P("notes", "\uE70B", "Notes", App.ShowNotes), P("tasks", "\uE73E", "Tasks", () => App.Open(new TodayPanel())), P("focus", "\uE916", "Focus timer", () => App.Open(new FocusPanel())), P("clipboard", "\uE77F", "Clipboard", () => App.Open(new ClipboardPanel())), P("shelf", "\uE7B8", "Shelf", () => App.Open(new ShelfPanel())),
-        P("read", "\uE8D2", "Read text", ReadText.Pick), P("colour", "\uEF3C", "Color picker", () => App.Open(new ColourPanel(null))), P("convert", "\uE8EF", "Convert", () => App.Open(new ConvertPanel())), P("mixer", "\uE767", "App volume", () => App.Open(new MixerPanel())), P("workspaces", "\uE7C4", "Workspaces", () => App.Open(new WorkspacePanel())), P("widgets", "\uECA5", "Widgets", App.ShowWidgets),
+        P("read", "\uE8D2", "Read text", ReadText.Pick), P("aloud", "\uE767", "Read aloud", ReadAloud.Toggle), P("draw", "\uE70F", "Draw on the screen", Sketch.Toggle), P("voice", "\uE720", "Record a note", VoiceNote.Toggle), P("colour", "\uEF3C", "Color picker", () => App.Open(new ColourPanel(null))), P("convert", "\uE8EF", "Convert", () => App.Open(new ConvertPanel())), P("mixer", "\uE767", "App volume", () => App.Open(new MixerPanel())), P("workspaces", "\uE7C4", "Workspaces", () => App.Open(new WorkspacePanel())), P("widgets", "\uECA5", "Widgets", App.ShowWidgets), P("output", "\uE7F5", "Next sound output", Outputs.Next),
     };
     static Panel Of(Item i) { return Panels.FirstOrDefault(p => p.Id == i.Arg); }
     public static string Title(Item i) { var p = Of(i); return i.Kind == "panel" ? (p == null ? i.Arg : p.Name) : i.Kind == "text" ? "a saved text" : i.Name; }
-    public static string Verb(Item i) { return i.Kind == "text" ? "Paste \u201C" + Short(i.Arg) + "\u201D" : "Open " + Title(i); }
-    static string Short(string s) { s = string.Join(" ", s.Split(new[] { ' ', '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries)); return s.Length > 34 ? s.Substring(0, 33) + "\u2026" : s; }
+    public static string Verb(Item i) { return i.Kind == "text" ? "Paste \u201C" + Short(i.Arg) + "\u201D" : i.Kind == "panel" && (i.Arg == "output" || i.Arg == "aloud" || i.Arg == "draw" || i.Arg == "voice") ? Title(i) : "Open " + Title(i); }
+    internal static string Short(string s) { s = string.Join(" ", s.Split(new[] { ' ', '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries)); return s.Length > 34 ? s.Substring(0, 33) + "\u2026" : s; }
 
     // what was typed as a web address, or null: only pages, never files or programs
     internal static string Web(string s)
@@ -117,22 +117,30 @@ static class MyKeys
         try
         {
             if (i.Kind == "panel") { var p = Of(i); if (p == null) return; Tell(i, p.Name); p.Open(); }
-            else if (i.Kind == "text") Paste(i);
+            else if (i.Kind == "text") Paste(i, IntPtr.Zero);
             else if (i.Kind == "web") { Tell(i, i.Name); Task.Run(() => AppId.Launch(i.Arg)); }
             else Task.Run(() => { bool there = AppId.IsKey(i.Arg) || File.Exists(i.Arg) || Directory.Exists(i.Arg); App.UI.BeginInvoke(new Action(() => Tell(i, there ? i.Name : i.Name + " is gone"))); if (there) AppId.Launch(i.Arg); });   // a sleeping network drive may take its time to answer
         }
         catch (Exception e) { App.Log("own shortcut " + i.Says + ": " + e.Message); }
     }
-    static void Tell(Item i, string says) { if (Ran != null) Ran(i, says); }
+    static void Tell(Item i, string says) { if (i.Vk == 0) Osd.Show("\uE77F", says, -1); else if (Ran != null) Ran(i, says); }   // no keys: it was chosen in a panel
 
     // ---- paste ----
     public static bool Quiet; static DispatcherTimer wait; static DataObject back; static int puts;   // Quiet: what passes through the clipboard now is not for the clipboard history
     static bool Down(int k) { return (GetAsyncKeyState(k) & 0x8000) != 0; }
-    static void Paste(Item i)
+    // a text chosen in a panel: call it once the panel is closed, and it goes to the app that was in front before
+    public static void PasteText(string text) { var i = new Item { Kind = "text", Arg = text }; var to = DropPanel.Before; if (to == IntPtr.Zero) Tell(i, "Click where the text should go first"); else Paste(i, to); }
+    // into: the window that gets it, brought back to the front first; none: the one in front
+    static void Paste(Item i, IntPtr into)
     {
-        if (wait != null) return; uint pid; Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out pid); if (AltDrag.Above(pid)) { Tell(i, "This app runs as administrator"); return; }
-        int left = 150; wait = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(20) };   // only until you let go of the keys: Ctrl+V with Alt still down is another combination
-        wait.Tick += (s, e) => { bool busy = new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }.Any(Down); if (busy && --left > 0) return; wait.Stop(); wait = null; if (!busy) Put(i); }; wait.Start();
+        if (wait != null) return; uint pid; Native.GetWindowThreadProcessId(into == IntPtr.Zero ? Native.GetForegroundWindow() : into, out pid); if (AltDrag.Above(pid)) { Tell(i, "This app runs as administrator"); return; }
+        int left = 150, there = 0; wait = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(20) };   // only until you let go of the keys: Ctrl+V with Alt still down is another combination
+        wait.Tick += (s, e) =>
+        {
+            bool away = into != IntPtr.Zero && Native.GetForegroundWindow() != into; if (away && left % 10 == 0) Native.SetForegroundWindow(into); there = away ? 0 : there + 1;   // its text field needs a moment to get the keyboard back
+            bool busy = away || into != IntPtr.Zero && there < 3 || new[] { 0x0D, 0x10, 0x11, 0x12, 0x5B, 0x5C }.Any(Down); if (busy && --left > 0) return; wait.Stop(); wait = null; if (!busy) Put(i); else if (away) Tell(i, "Not pasted, your app didn't come back");
+        };
+        wait.Start();
     }
     static void Put(Item i)
     {
@@ -166,7 +174,7 @@ static class MyKeys
     // ---- the card on the settings page ----
     static Item editing, fresh;
     static readonly string[] kindNames = { "App or file", "Web page", App.Name + " panel", "Paste text" }; static readonly string[] kindGlyphs = { "\uE8E5", "\uE774", "\uE737", "\uE77F" };
-    static bool Still { get { return !SystemParameters.ClientAreaAnimation; } }
+    static bool Still { get { return !Motions.Full; } }
     public static void Card(StackPanel page, Action<string, string, Action<string>> pick, Action again)
     {
         page.Children.Add(Set.Head("Your own shortcuts")); var c = Set.Card(page);
@@ -181,12 +189,12 @@ static class MyKeys
     }
     static void Away(FrameworkElement e, Action then)
     {
-        if (Still) { then(); return; } e.IsHitTestVisible = false; var k = new ScaleTransform(1, 1); e.LayoutTransform = k; var ease = new CubicEase { EasingMode = EasingMode.EaseIn }; var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(190)) { EasingFunction = ease }; a.Completed += (s, x) => then();
+        if (Still) { Motions.FadeOut(e, then); return; } e.IsHitTestVisible = false; var k = new ScaleTransform(1, 1); e.LayoutTransform = k; var ease = new CubicEase { EasingMode = EasingMode.EaseIn }; var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(190)) { EasingFunction = ease }; a.Completed += (s, x) => then();
         e.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(120))); k.BeginAnimation(ScaleTransform.ScaleYProperty, a);
     }
-    static void Arrive(UIElement e, int after)
+    internal static void Arrive(UIElement e, int after)
     {
-        if (Still) return; var t = new TranslateTransform(0, 12); e.RenderTransform = t; e.Opacity = 0; var at = TimeSpan.FromMilliseconds(after);
+        Motions.FadeIn(e); if (Still) return; var t = new TranslateTransform(0, 12); e.RenderTransform = t; e.Opacity = 0; var at = TimeSpan.FromMilliseconds(after);
         t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(380)) { BeginTime = at, EasingFunction = new BackEase { Amplitude = .7, EasingMode = EasingMode.EaseOut } }); e.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(160)) { BeginTime = at });
     }
 

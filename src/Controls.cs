@@ -43,11 +43,14 @@ static class Audio
 
     static IAudioEndpointVolume Endpoint() { if (cached == null) WatchDefault(); return cached; }
 
+    // speakers just unplugged answer with an error until WatchDefault has seen it: that must not keep the notch from opening
+    static void Ask(Action<IAudioEndpointVolume> what) { var e = Endpoint(); if (e != null) try { what(e); } catch (COMException) { cached = null; } }
+
     // Call every few seconds: if the default output changed (headphones plugged in), move the change listener to it.
     public static void WatchDefault()
     {
         string id; var ep = Open(0, 1, out id);   // eRender, eMultimedia
-        if (id == cachedId && cached != null) return;
+        if (id == cachedId && (cached != null || ep == null)) return;   // still no speakers: telling the listeners would make them ask again, without end
         if (cached != null) try { cached.UnregisterControlChangeNotify(callback); } catch (Exception) { }
         cached = ep; cachedId = id;
         if (cached != null) try { cached.RegisterControlChangeNotify(callback); } catch (Exception e) { App.Log("volume listener: " + e.Message); }
@@ -55,10 +58,11 @@ static class Audio
     }
 
     // the default speakers as another audio interface (Beat's loopback capture), or null
-    internal static object Speakers(Guid iid)
+    internal static object Speakers(Guid iid) { return Point(0, iid); }
+    internal static object Point(int flow, Guid iid)   // 0: what is played, 1: the microphone
     {
         IMMDevice dev; object o;
-        return ((IMMDeviceEnumerator)new MMDeviceEnumerator()).GetDefaultAudioEndpoint(0, 1, out dev) == 0 && dev.Activate(ref iid, 23, IntPtr.Zero, out o) == 0 ? o : null;
+        return ((IMMDeviceEnumerator)new MMDeviceEnumerator()).GetDefaultAudioEndpoint(flow, 1, out dev) == 0 && dev.Activate(ref iid, 23, IntPtr.Zero, out o) == 0 ? o : null;
     }
 
     static IAudioEndpointVolume Open(int flow, int role) { string id; return Open(flow, role, out id); }
@@ -81,14 +85,14 @@ static class Audio
 
     public static double Volume
     {
-        get { var e = Endpoint(); float v = 0; if (e != null) e.GetMasterVolumeLevelScalar(out v); return v; }
-        set { var e = Endpoint(); var g = Guid.Empty; if (e != null) { e.SetMasterVolumeLevelScalar((float)Math.Max(0, Math.Min(1, value)), ref g); e.SetMute(false, ref g); } }
+        get { float v = 0; Ask(e => e.GetMasterVolumeLevelScalar(out v)); return v; }
+        set { var g = Guid.Empty; Ask(e => { e.SetMasterVolumeLevelScalar((float)Math.Max(0, Math.Min(1, value)), ref g); e.SetMute(false, ref g); }); }
     }
 
     public static bool Muted
     {
-        get { var e = Endpoint(); bool m = false; if (e != null) e.GetMute(out m); return m; }
-        set { var e = Endpoint(); var g = Guid.Empty; if (e != null) e.SetMute(value, ref g); }
+        get { bool m = false; Ask(e => e.GetMute(out m)); return m; }
+        set { var g = Guid.Empty; Ask(e => e.SetMute(value, ref g)); }
     }
 }
 

@@ -37,6 +37,7 @@ class NoteCard : System.Windows.Window
         if (it.Acts.Length > 0) { var row = new System.Windows.Controls.WrapPanel { Margin = new System.Windows.Thickness(0, 10, 0, -6) }; foreach (var a in it.Acts) { var act = a.Item2; row.Children.Add(Kit.Pill(a.Item1, () => { Close(); act(); })); } body.Children.Add(row); acts = row; }
         card = new System.Windows.Controls.Border { Background = UI.Black, CornerRadius = new System.Windows.CornerRadius(12), Padding = new System.Windows.Thickness(16, 12, 10, 16), Child = body, Cursor = System.Windows.Input.Cursors.Hand };
         card.MouseLeftButtonUp += (s, e) => { if (e.OriginalSource is System.Windows.DependencyObject && (IsInside(x, (System.Windows.DependencyObject)e.OriginalSource) || acts != null && IsInside(acts, (System.Windows.DependencyObject)e.OriginalSource))) return; Close(); Notify.Open(it); };
+        if (it.Art != null) { var art = it.Art(); art.Margin = new System.Windows.Thickness(0, 0, 14, 0); art.VerticalAlignment = System.Windows.VerticalAlignment.Top; System.Windows.Controls.DockPanel.SetDock(art, System.Windows.Controls.Dock.Left); card.Child = null; card.ClipToBounds = true; card.Child = new System.Windows.Controls.DockPanel { Children = { art, body } }; }
         Content = card;
         var until = DateTime.Now.AddSeconds(Math.Min(15, 5 + (it.Title.Length + it.Body.Length) / 60));
         var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
@@ -61,12 +62,12 @@ class NoteCard : System.Windows.Window
     // newest at the bottom, older ones pushed up; above Germu's dock when it's at the bottom
     static void Restack()
     {
-        var area = System.Windows.SystemParameters.WorkArea;
-        double bottom = Math.Min(area.Bottom, System.Windows.SystemParameters.PrimaryScreenHeight - 96) - Margin;
+        var free = Scr.Area; double right = free.Right / Scr.K;
+        double bottom = Math.Min(free.Bottom / Scr.K, Scr.B - 96) - Margin;
         for (int i = open.Count - 1; i >= 0; i--)
         {
             var c = open[i];
-            c.Left = area.Right - W - Margin;
+            c.Left = right - W - Margin;
             c.Top = bottom - c.ActualHeight;
             bottom = c.Top - Gap;
         }
@@ -75,7 +76,7 @@ class NoteCard : System.Windows.Window
 
 static class Notify
 {
-    public class Item { public uint Id; public string App, AppId, Title, Body; public Tuple<string, Action>[] Acts = new Tuple<string, Action>[0]; }   // Acts: buttons on the card
+    public class Item { public uint Id; public string App, AppId, Title, Body; public Tuple<string, Action>[] Acts = new Tuple<string, Action>[0]; public Func<System.Windows.FrameworkElement> Art; }   // Acts: buttons on the card
     public static event Action<Item> Arrived;
     // Came since G-Notch started and still in Windows' list, for the numbers in the dock. UI thread only.
     public class Waiting { public uint Id; public string App, AppId; }
@@ -88,6 +89,9 @@ static class Notify
 
     // a card from G-Notch itself (a file from your phone, a meeting, a download)
     public static void Own(string id, string title, string body, params Tuple<string, Action>[] acts) { if (Arrived != null) Arrived(new Item { App = "G-Notch", AppId = id, Title = title, Body = body ?? "", Acts = acts }); }
+
+    // the same with a small living picture instead of a sign
+    public static void Show(Func<System.Windows.FrameworkElement> art, string id, string title, string body) { if (Arrived != null) Arrived(new Item { App = "G-Notch", AppId = id, Title = title, Body = body ?? "", Art = art }); }
 
     // The one-time code in a message ("482913 is your code"), or null. Only near a word that says so, and never prices, times, dates or phone numbers.
     static readonly System.Text.RegularExpressions.Regex Word = new System.Text.RegularExpressions.Regex(@"\b(code|otp|passcode|verification|verify|pin|password|kode|código|codigo|codice)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase),
@@ -126,14 +130,12 @@ static class Notify
             watcher.Enabled = true;
         }
         catch (Exception e) { App.Log("notifications: no delivery events, polling every 1.5 s: " + e.Message); watcher = null; }
-        var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
-        t.Tick += (s, e) =>
+        Notch.Second += () =>
         {
             // shortcut: 60 s safety check in case Windows ever stores notifications elsewhere; switch to NotificationChanged if Germu gets a Store package
-            if (busy || (watcher != null && !changed && DateTime.Now - lastPoll < TimeSpan.FromSeconds(60))) return;   // a change during a read is kept for the next tick
+            if (busy || DateTime.Now - lastPoll < TimeSpan.FromSeconds(watcher == null ? 1.5 : changed ? 0 : 60)) return;   // a change during a read is kept for the next tick
             changed = false; lastPoll = DateTime.Now; Poll();
         };
-        t.Start();
         SyncDnd(); Settings.Changed += SyncDnd;
     }
 
@@ -147,7 +149,7 @@ static class Notify
             // every call on a notification crosses into Windows' notification service (~20 ms a poll with a full
             // notification centre), so the whole read runs on a worker thread; only new ones come back to the UI
             var items = await System.Threading.Tasks.Task.Run(() => ReadNew());
-            if (items != null && Arrived != null) foreach (var it in items) { WithCode(it); Arrived(it); } Count(items);
+            if (items != null && Arrived != null) foreach (var it in items) { WithCode(it); Arrived(it); } Count(items); SyncDnd();
         }
         catch (Exception e) { App.Log("notifications: " + (e is AggregateException ? e.InnerException.Message : e.Message)); }
         finally { busy = false; }
@@ -159,7 +161,8 @@ static class Notify
         if (listener == null)
         {
             listener = UserNotificationListener.Current;
-            if (listener.GetAccessStatus() != UserNotificationListenerAccessStatus.Allowed) { App.Log("notifications: access " + listener.GetAccessStatus()); listener = null; return null; }
+            if (listener.GetAccessStatus() != UserNotificationListenerAccessStatus.Allowed) { App.Log("notifications: access " + listener.GetAccessStatus()); listener = null; access = -1; return null; }
+            access = 1;
         }
         var list = WinRt.Run(listener.GetNotificationsAsync(NotificationKinds.Toast)).Result;
         var ids = new HashSet<uint>();
@@ -193,10 +196,10 @@ static class Notify
     // through Windows' accessibility interface, the same way a screen reader would. The panel flickers open for ~0.6 s.
     // shortcut: if you turn Do not disturb off by hand while Germu is on, you get both pop-ups until Germu next switches it.
     static readonly object dndLock = new object();
-    static bool? dndWanted;
+    static bool? dndWanted; static volatile int access;   // may G-Notch read the notifications? 0: not known yet, 1 yes, -1 no: then Windows has to go on showing them
     public static void SyncDnd()
     {
-        bool want = Settings.Enabled && Settings.NotifyOn;
+        bool want = Settings.Enabled && Settings.NotifyOn; if (want && access == 0) return; want = want && access > 0;
         if (dndWanted == want) return;
         dndWanted = want;
         if (!want && !Settings.Bool("dnd.ours", false)) return;   // you had it on yourself: leave it

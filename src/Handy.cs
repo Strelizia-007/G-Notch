@@ -25,12 +25,13 @@ static class ShelfWork
 
     public static void Menu(string path, Action gone)
     {
-        var at = System.Windows.Forms.Control.MousePosition; double k = SystemParameters.PrimaryScreenWidth / System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width;
+        var at = System.Windows.Forms.Control.MousePosition; double k = 1 / Scr.K;
         var m = new PopMenu(at.X * k + 90, at.Y * k + 4) { Down = true }; m.Header(Path.GetFileName(path));
-        m.Item("\uE8E5", "Open", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true })); m.Item("\uE838", "Show in folder", () => System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + path + "\"")); m.Line();
+        m.Item("\uE8E5", "Open", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true })); m.Item("\uE838", "Show in folder", () => System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + path + "\"")); if (File.Exists(path)) m.Item("\uE716", "Who is using it?", () => App.Open(new WhoPanel(path))); m.Item("\uE8AC", "New name\u2026", () => App.Open(new RenamePanel(new List<string> { path }))); m.Item("\uE8C8", "Copy its path", () => Quick.Copy(path, false)); m.Line();
         if (Pictures.Contains(Ext(path))) { m.Item("\uE73F", "Make smaller", () => Do("Making it smaller", () => Picture(path, "jpg", 1920, 80))); if (Ext(path) != ".png") m.Item("\uE91B", "Convert to PNG", () => Do("Converting", () => Picture(path, "png", 0, 0))); if (Ext(path) != ".jpg" && Ext(path) != ".jpeg") m.Item("\uE91B", "Convert to JPG", () => Do("Converting", () => Picture(path, "jpg", 0, 92))); }
+        if (IsPicture(path)) { m.Item("\uE7B3", "Copy without hidden info", () => Do("Taking out place, camera and time", () => Picture(path, Ext(path) == ".png" ? "png" : "jpg", 0, 95, " clean", true))); m.Item("\uEA90", "To PDF", () => Do("Making a PDF", () => FileTools.Pdf(new[] { path }))); }
         if (Videos.Contains(Ext(path))) m.Item("\uE73F", "Make smaller (720p MP4)", () => Do("Making the video smaller", () => Video(path)));
-        m.Item("\uE7B8", "Zip", () => Do("Zipping", () => Zip(new[] { path }))); if (Shelf.Items.Count > 1) m.Item("\uE7B8", "Zip everything on the shelf", () => Do("Zipping", () => Zip(Shelf.Items.ToArray())));
+        m.Item("\uE7B8", "Zip", () => Do("Zipping", () => Zip(new[] { path }))); 
         m.Line(); m.Item("\uE711", "Take off the shelf", () => { Shelf.Remove(path); if (gone != null) gone(); }); m.Show();
     }
     public static async void Do(string says, Func<string> work)
@@ -43,7 +44,7 @@ static class ShelfWork
     // a free name beside the file, or in Downloads when that folder can't be written to
     internal static string Free(string beside, string name, string ext)
     {
-        string dir = Path.GetDirectoryName(beside); try { using (File.Create(Path.Combine(dir, Path.GetRandomFileName()), 1, FileOptions.DeleteOnClose)) { } } catch (Exception) { dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"); }
+        string dir = Path.GetDirectoryName(beside); try { using (File.Create(Path.Combine(dir, Path.GetRandomFileName()), 1, FileOptions.DeleteOnClose)) { } } catch (Exception) { dir = Native.Downloads; }
         string p = Path.Combine(dir, name + "." + ext); for (int i = 2; File.Exists(p) || Directory.Exists(p); i++) p = Path.Combine(dir, name + " (" + i + ")." + ext); return p;
     }
     internal static string Zip(string[] paths)
@@ -60,27 +61,40 @@ static class ShelfWork
         catch (Exception) { File.Delete(to); throw; }   // half a zip is worse than none; "to" is a name we just made
         return to;
     }
-    internal static string Picture(string path, string ext, int max, int quality)
+    internal static bool IsPicture(string path) { return Pictures.Contains(Ext(path)); }
+    static BitmapSource Load(string path, int max)
     {
-        BitmapSource b; using (var f = File.OpenRead(path)) { var frame = BitmapDecoder.Create(f, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0]; b = frame; double turn = 0, s = max == 0 ? 1 : Math.Min(1, (double)max / Math.Max(b.PixelWidth, b.PixelHeight)); try { var o = ((BitmapMetadata)frame.Metadata).GetQuery("/app1/ifd/{ushort=274}"); int v = o == null ? 1 : Convert.ToInt32(o); turn = v == 3 ? 180 : v == 6 ? 90 : v == 8 ? 270 : 0; } catch (Exception) { }   // phones store a photo lying down and say how to turn it
-            if (s < 1 || turn != 0) b = new CachedBitmap(new TransformedBitmap(b, new TransformGroup { Children = { new ScaleTransform(s, s), new RotateTransform(turn) } }), BitmapCreateOptions.None, BitmapCacheOption.OnLoad); }
-        BitmapEncoder enc; if (ext == "png") enc = new PngBitmapEncoder(); else { enc = new JpegBitmapEncoder { QualityLevel = quality }; if (b.Format != PixelFormats.Bgr24) { var v = new DrawingVisual(); using (var c = v.RenderOpen()) { var all = new Rect(0, 0, b.PixelWidth, b.PixelHeight); c.DrawRectangle(Brushes.White, null, all); c.DrawImage(b, all); } var r = new RenderTargetBitmap(b.PixelWidth, b.PixelHeight, 96, 96, PixelFormats.Pbgra32); r.Render(v); b = r; } }   // JPG has no see-through: white behind it
-        enc.Frames.Add(BitmapFrame.Create(b)); string to = Free(path, Path.GetFileNameWithoutExtension(path) + (max > 0 ? " small" : ""), ext); using (var f = File.Create(to)) enc.Save(f); return to;
+        BitmapSource b; using (var f = File.OpenRead(path)) { var frame = BitmapDecoder.Create(f, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0]; b = frame; bool mirror = false; double turn = 0, s = max == 0 ? 1 : Math.Min(1, (double)max / Math.Max(b.PixelWidth, b.PixelHeight)); try { var o = ((BitmapMetadata)frame.Metadata).GetQuery("/app1/ifd/{ushort=274}"); int v = o == null ? 1 : Convert.ToInt32(o); turn = v == 3 || v == 4 ? 180 : v == 6 || v == 5 ? 90 : v == 8 || v == 7 ? 270 : 0; mirror = v == 2 || v == 4 || v == 5 || v == 7; } catch (Exception) { }   // phones store a photo lying down and say how to turn it
+            if (s < 1 || turn != 0 || mirror) b = new CachedBitmap(new TransformedBitmap(b, new TransformGroup { Children = { new ScaleTransform(s, s), new RotateTransform(turn), new ScaleTransform(mirror ? -1 : 1, 1) } }), BitmapCreateOptions.None, BitmapCacheOption.OnLoad); }
+        return b;
     }
+    internal static BitmapSource Small(string path, int max) { if ((File.GetAttributes(path) & (FileAttributes)0x400000) != 0) return null; var b = Load(path, max); if (b.CanFreeze) b.Freeze(); return b; }   // not one that would first have to be downloaded
+    static BitmapEncoder Encoder(BitmapSource b, string ext, int quality, bool clean)
+    {
+        BitmapEncoder enc; if (ext == "png") enc = new PngBitmapEncoder(); else { enc = new JpegBitmapEncoder { QualityLevel = quality }; if (b.Format != PixelFormats.Bgr24) { var v = new DrawingVisual(); using (var c = v.RenderOpen()) { var all = new Rect(0, 0, b.PixelWidth, b.PixelHeight); c.DrawRectangle(Brushes.White, null, all); c.DrawImage(b, all); } var r = new RenderTargetBitmap(b.PixelWidth, b.PixelHeight, 96, 96, PixelFormats.Pbgra32); r.Render(v); b = r; } }   // JPG has no see-through: white behind it
+        var of = b as BitmapFrame; enc.Frames.Add(clean ? BitmapFrame.Create(b, null, null, of == null ? null : of.ColorContexts) : BitmapFrame.Create(b)); return enc;   // Create(b) alone takes place, camera and time along
+    }
+    internal static string Picture(string path, string ext, int max, int quality, string more = null, bool clean = false)
+    {
+        var enc = Encoder(Load(path, max), ext, quality, clean); string to = Free(path, Path.GetFileNameWithoutExtension(path) + (more ?? (max > 0 ? " small" : "")), ext); using (var f = File.Create(to)) enc.Save(f); return to;
+    }
+    internal static byte[] Jpeg(string path, int max, int quality, out int w, out int h) { var b = Load(path, max); w = b.PixelWidth; h = b.PixelHeight; using (var m = new MemoryStream()) { Encoder(b, "jpg", quality, true).Save(m); return m.ToArray(); } }
     internal static string Video(string path)
     {
-        string to = Free(path, Path.GetFileNameWithoutExtension(path) + " small", "mp4");
-        try
-        {
-            File.Create(to).Dispose(); using (var ra = WinRt.Open(path, false).Result) using (var o = WinRt.Open(to, true).Result)
-            {
-                var was = WinRt.Run(MediaEncodingProfile.CreateFromStreamAsync(ra)).Result; ra.Seek(0); var p = MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD720p);
-                if (was.Video != null && was.Video.Width > 0) { double s = Math.Min(1, 1280.0 / Math.Max(was.Video.Width, was.Video.Height)); p.Video.Width = (uint)(was.Video.Width * s) & ~1u; p.Video.Height = (uint)(was.Video.Height * s) & ~1u; } p.Video.Bitrate = 2500000; if (was.Audio == null) p.Audio = null;
-                Recorder.Encode(new MediaTranscoder { HardwareAccelerationEnabled = true }.PrepareStreamTranscodeAsync(ra, o, p)).Wait();
-            }
-        }
+        string to = Free(path, Path.GetFileNameWithoutExtension(path) + " small", "mp4"); File.Create(to).Dispose();   // the name is taken at once
+        try { VideoOut.Shrink(path, to); }
         catch (Exception) { File.Delete(to); throw; }
         return to;
+    }
+    // in VideoOut's second process
+    internal static void Shrink(string path, string to)
+    {
+        File.Create(to).Dispose(); using (var ra = WinRt.Open(path, false).Result) using (var o = WinRt.Open(to, true).Result)
+        {
+            var was = WinRt.Run(MediaEncodingProfile.CreateFromStreamAsync(ra)).Result; ra.Seek(0); var p = MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD720p);
+            if (was.Video != null && was.Video.Width > 0) { double s = Math.Min(1, 1280.0 / Math.Max(was.Video.Width, was.Video.Height)); p.Video.Width = (uint)(was.Video.Width * s) & ~1u; p.Video.Height = (uint)(was.Video.Height * s) & ~1u; } p.Video.Bitrate = 2500000; if (was.Audio == null) p.Audio = null;
+            Recorder.Encode(new MediaTranscoder { HardwareAccelerationEnabled = Recorder.Hard }.PrepareStreamTranscodeAsync(ra, o, p)).Wait();
+        }
     }
 }
 
@@ -107,7 +121,7 @@ static class Gear
     internal static void Low(Earbuds.Device d)
     {
         int was; low.TryGetValue(d.Name, out was); int now = Step(was, d.Battery); if (now == was) return; low[d.Name] = now;
-        if (now > 0 && Settings.Enabled && Settings.Bool("gear.on", true)) Notify.Own("germu.gear", d.Name + " battery low", d.Battery + "% left");
+        if (now > 0 && Settings.Enabled && Settings.Bool("gear.on", true)) Notify.Show(() => new LowCell(d.Battery), "germu.gear", d.Name + " battery low", d.Battery + "% left");
     }
     internal static List<Earbuds.Device> Read()
     {
@@ -155,7 +169,7 @@ class TextPanel : DropPanel
     public TextPanel(string text) : base(460)
     {
         var box = Kit.Input("The text"); box.Text = text; box.AcceptsReturn = true; box.TextWrapping = TextWrapping.Wrap; box.MaxHeight = 300; box.VerticalScrollBarVisibility = ScrollBarVisibility.Auto; string first = text;
-        var head = new DockPanel(); var copy = Kit.Pill("Copy", () => { try { Clipboard.SetText(box.Text); Osd.Show("\uE8C8", "Copied", -1); Close(); } catch (Exception) { Osd.Show("\uE783", "The clipboard is busy", -1); } }); DockPanel.SetDock(copy, System.Windows.Controls.Dock.Right); head.Children.Add(copy); head.Children.Add(Kit.Title("Text")); Body.Children.Add(head); Body.Children.Add(box);
+        var head = new DockPanel(); var copy = Kit.Pill("Copy", () => { try { Clipboard.SetText(box.Text); Osd.Show("\uE8C8", "Copied", -1); Close(); } catch (Exception) { Osd.Show("\uE783", "The clipboard is busy", -1); } }); DockPanel.SetDock(copy, System.Windows.Controls.Dock.Right); head.Children.Add(copy); var aloud = Kit.Pill("Read aloud", () => ReadAloud.Start(box.SelectionLength > 0 ? box.SelectedText : box.Text)); DockPanel.SetDock(aloud, System.Windows.Controls.Dock.Right); head.Children.Add(aloud); head.Children.Add(Kit.Title("Text")); Body.Children.Add(head); Body.Children.Add(box);
         var says = UI.Text("Translate to (sends this text to mymemory.translated.net)", 12, UI.Grey, FontWeights.Normal); says.Margin = new Thickness(2, 12, 0, 8); Body.Children.Add(says); var row = new WrapPanel(); Body.Children.Add(row); int turn = 0;
         box.TextChanged += (s, e) => { if (box.IsKeyboardFocused) first = box.Text; };
         for (int i = 0; i < ReadText.Codes.Length; i++) { string code = ReadText.Codes[i], name = ReadText.Names[i]; row.Children.Add(Kit.Pill(name, async () => { int mine = ++turn; says.Text = "Translating..."; try { string t = await ReadText.Translate(first, code); if (mine == turn) { box.Text = t; says.Text = "In " + name; } } catch (Exception e) { App.Log("translate: " + e.Message); if (mine == turn) says.Text = "Could not translate. Check your connection, or try again later."; } })); }
@@ -198,7 +212,7 @@ static class Units
             return N(r) + " " + Name[ub];
         }
         string ca = Coin(a); if (ca == null) return null; string cb; if (b != null) cb = Coin(b); else { try { cb = RegionInfo.CurrentRegion.ISOCurrencySymbol; } catch (Exception) { cb = "EUR"; } if (cb == ca) cb = ca == "USD" ? "EUR" : "USD"; } if (cb == null) return null;
-        DateTime day; wantsRates = !DateTime.TryParse(Day, out day) || (DateTime.Now - asked).TotalHours > 12 && day.Date < DateTime.Today; double x, y; if (!Rates.TryGetValue(ca, out x) || !Rates.TryGetValue(cb, out y)) return wantsRates ? "" : null; return (v / x * y).ToString("#,0.00", CultureInfo.InvariantCulture) + " " + cb;
+        DateTime day; wantsRates = !DateTime.TryParse(Day, CultureInfo.InvariantCulture, DateTimeStyles.None, out day) || (DateTime.Now - asked).TotalHours > 12 && day.Date < DateTime.Today; double x, y; if (!Rates.TryGetValue(ca, out x) || !Rates.TryGetValue(cb, out y)) return wantsRates ? "" : null; return (v / x * y).ToString("#,0.00", CultureInfo.InvariantCulture) + " " + cb;
     }
     static readonly Dictionary<string, string> Other = new Dictionary<string, string> { { "m", "ft" }, { "km", "mi" }, { "cm", "in" }, { "mm", "in" }, { "mi", "km" }, { "yd", "m" }, { "ft", "m" }, { "in", "cm" }, { "kg", "lb" }, { "g", "oz" }, { "mg", "g" }, { "t", "kg" }, { "lb", "kg" }, { "oz", "g" }, { "l", "gal" }, { "ml", "floz" }, { "gal", "l" }, { "cup", "ml" }, { "floz", "ml" }, { "km/h", "mph" }, { "mph", "km/h" }, { "m/s", "km/h" }, { "kn", "km/h" }, { "MB", "GB" }, { "GB", "MB" }, { "TB", "GB" }, { "KB", "MB" }, { "s", "min" }, { "min", "h" }, { "h", "min" }, { "days", "h" }, { "weeks", "days" }, { "m2", "ft2" }, { "ft2", "m2" }, { "acres", "m2" }, { "ha", "acres" }, { "cents", "ft2" } };
     internal static bool Whole() { return Name.Values.Distinct().Where(n => All[n].Item1 != "temp").All(Other.ContainsKey); }

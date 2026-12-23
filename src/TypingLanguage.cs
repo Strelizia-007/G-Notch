@@ -30,9 +30,10 @@ static class TypingLanguage
     {
         if (!hears || GetKeyboardLayoutList(0, null) < 2) return; IntPtr w = Native.GetForegroundWindow(); if (w == IntPtr.Zero) return;
         var g = new GUITHREAD(); g.size = Marshal.SizeOf(typeof(GUITHREAD)); if (GetGUIThreadInfo(0, ref g) && g.focus != IntPtr.Zero) w = g.focus;   // a Store app types in a window inside its frame
-        uint pid; long now = GetKeyboardLayout(Native.GetWindowThreadProcessId(w, out pid)).ToInt64(); if (now == 0 || now == last) return; bool first = last == 0; last = now; if (!first) Show(now);
+        uint pid; long now = GetKeyboardLayout(Native.GetWindowThreadProcessId(w, out pid)).ToInt64(); if (now == 0 || now == last) return; bool first = last == 0; last = now; if (!first) Show(now); else { string s = Says((int)(now & 0xFFFF)); if (s != null) shown = s.Substring(0, s.IndexOf(' ')); }
     }
-    internal static void Show(long layout) { string s = Says((int)(layout & 0xFFFF)); if (s != null) Osd.Show("\uE765", s, -1); }
+    internal static void Show(long layout) { string s = Says((int)(layout & 0xFFFF)); if (s == null) return; int cut = s.IndexOf(" \u00B7 "); string code = s.Substring(0, cut); Osd.Play(new LanguageKey(shown, code, s.Substring(cut + 3)), 2400); shown = code; }
+    static string shown;   // the letters the key shows now
     internal static string Says(int language)
     {
         try { var c = CultureInfo.GetCultureInfo(language); return c.ThreeLetterISOLanguageName.ToUpperInvariant() + " \u00B7 " + c.DisplayName; } catch (ArgumentException) { return null; }   // a language Windows has no number for

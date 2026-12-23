@@ -9,9 +9,12 @@ using System.Windows.Shapes;
 // Small code-built WPF helpers (no XAML: the built-in compiler can't compile it).
 static class UI
 {
-    public static readonly SolidColorBrush Accent = new SolidColorBrush(Theme.Accent);
-    public static readonly SolidColorBrush OnAccent = new SolidColorBrush(Ink(Theme.Accent));   // text on the accent: dark on a pale one
+    public static readonly SolidColorBrush Accent = new SolidColorBrush(Skin.Readable(Theme.Accent, true, 150));   // on dark glass: a black or navy one is lifted until it can be seen
+    // behind marks in your exact colour: dark glass, or light glass when the colour itself is dark, each with an edge that stands out
+    public static readonly SolidColorBrush Badge = new SolidColorBrush(), BadgeEdge = new SolidColorBrush(), Exact = new SolidColorBrush();
+    public static readonly SolidColorBrush OnAccent = new SolidColorBrush(Ink(Skin.Readable(Theme.Accent, true, 150)));   // text on the accent: dark on a pale one
     static Color Ink(Color c) { return Skin.Light(c) > 140 ? Color.FromRgb(17, 17, 17) : Colors.White; }
+    public static readonly SolidColorBrush AccentInk = new SolidColorBrush(Skin.Readable(Theme.Accent, false, 100));   // on a light surface: a white or yellow one is dimmed until it can be read
     public static readonly SolidColorBrush AccentSoft = new SolidColorBrush(Theme.Shade(Theme.Accent, 0, 0x55));
     public static readonly SolidColorBrush Glass = new SolidColorBrush(Theme.Shade(Theme.Accent, 0.6, 0x8C));      // dock: light tinted glass
     public static readonly SolidColorBrush Panel = new SolidColorBrush(Theme.Shade(Theme.Accent, -0.82, 0xEE));    // CC / widgets: dark tinted glass
@@ -21,16 +24,18 @@ static class UI
 
     static UI()
     {
+        Badges();
         Theme.Changed += Retint;
         Settings.Changed += Retint;
     }
 
     // Dock and panels follow the accent; a coloured notch surface (Rosé, Lavender, Peach, Sakura, Candy glass) tints them instead.
+    static void Badges() { bool dark = Skin.Light(Theme.Accent) < 90; Exact.Color = Theme.Accent; Badge.Color = dark ? Color.FromArgb(0xF2, 0xF6, 0xF6, 0xF9) : Color.FromArgb(0xE6, 0x10, 0x10, 0x14); BadgeEdge.Color = dark ? Color.FromArgb(0x8C, 0x10, 0x10, 0x14) : Color.FromArgb(0x73, 0xFF, 0xFF, 0xFF); }
     internal static void Retint()
     {
-        Accent.Color = Theme.Accent; OnAccent.Color = Ink(Theme.Accent);
+        Badges(); Accent.Color = Skin.Readable(Theme.Accent, true, 150); OnAccent.Color = Ink(Accent.Color); AccentInk.Color = Skin.Readable(Theme.Accent, false, 100);
         AccentSoft.Color = Theme.Shade(Theme.Accent, 0, 0x55);
-        int i = Array.IndexOf(Notch.SurfaceNames, Settings.Get("notch.surface", "Black"));
+        int i = Notch.Surface();
         Color tint = Theme.Accent;
         if (i >= 6) { uint c = Notch.Fill(i); tint = Color.FromRgb((byte)(c >> 16), (byte)(c >> 8), (byte)c); }
         Glass.Color = Theme.Shade(tint, 0.6, 0x8C);
@@ -55,7 +60,7 @@ static class UI
     // A clickable area with a soft hover highlight; a Border is lighter than restyling WPF's Button.
     public static Border Clickable(UIElement content, double radius, Action click, string tip)
     {
-        var b = new Border { Child = content, CornerRadius = new CornerRadius(radius), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = tip };
+        var b = new Tap { Child = content, CornerRadius = new CornerRadius(radius), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = tip }; b.Hands.Press = click; b.Hands.Give(b, radius, Accent);
         Brush rest = Brushes.Transparent;
         b.MouseEnter += (s, e) => { rest = b.Background; if (rest == Brushes.Transparent) b.Background = Hover; };
         b.MouseLeave += (s, e) => { if (b.Background == Hover) b.Background = Brushes.Transparent; };
@@ -144,6 +149,8 @@ class BarSlider : Grid
     double value;
     public event Action<double> Changed;
     public Action IconClick;
+    readonly Hands hands = new Hands();
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() { return new HandsPeer(this, hands); }
 
     public BarSlider(string glyph)
     {
@@ -154,6 +161,8 @@ class BarSlider : Grid
         icon.HorizontalAlignment = HorizontalAlignment.Left; icon.Margin = new Thickness(11, 0, 0, 0);
         Children.Add(icon);
         Background = Brushes.Transparent; Cursor = Cursors.Hand;
+        hands.Value = () => value; hands.To = v => { Value = v; if (Changed != null) Changed(value); }; hands.Give(this, 17, UI.Accent);
+        System.Windows.Automation.AutomationProperties.SetName(this, glyph == "\uE706" ? "Brightness" : glyph == "\uE790" ? "Transparency" : "Volume");
         SizeChanged += (s, e) => Layout();
         MouseLeftButtonDown += (s, e) =>
         {

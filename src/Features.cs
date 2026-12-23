@@ -27,17 +27,20 @@ static class FocusTimer
     public static bool Active { get { return Running || Left > TimeSpan.Zero || Elapsed > TimeSpan.Zero; } }
 
     public static void StartTimer(double minutes) { Mode = Kind.Timer; Left = Total = TimeSpan.FromMinutes(minutes); Go(); }
-    public static void StartPomodoro() { Mode = Kind.Pomodoro; OnBreak = false; Left = Total = TimeSpan.FromMinutes(Settings.PomodoroWork); Go(); }
+    public static void StartPomodoro() { Mode = Kind.Pomodoro; OnBreak = false; Subjects.Round(); Left = Total = TimeSpan.FromMinutes(Settings.PomodoroWork); Go(); }
     // Pomodoro: jump to the break (or back to focus) now; a plain timer just ends
     public static void Skip() { if (Mode == Kind.Stopwatch) return; Left = TimeSpan.FromMilliseconds(1); Go(); }
     // 0..1 of the countdown still to go (the stopwatch fills once a minute)
     public static double Fraction { get { return Mode == Kind.Stopwatch ? Elapsed.Seconds / 60.0 : Total > TimeSpan.Zero ? Math.Max(0, Math.Min(1, Left.TotalSeconds / Total.TotalSeconds)) : 0; } }
     public static string Phase { get { return Mode == Kind.Stopwatch ? "Stopwatch" : Mode == Kind.Timer ? "Timer" : OnBreak ? "Break" : "Focus"; } }
-    public static void StartStopwatch() { Mode = Kind.Stopwatch; Elapsed = TimeSpan.Zero; Go(); }
+    public static readonly List<TimeSpan> Laps = new List<TimeSpan>();   // when each was taken, oldest first
+    public static void Lap() { if (Mode != Kind.Stopwatch || !Running || Laps.Count >= 200) return; Laps.Add(Elapsed); Fire(); }
+    public static void StartStopwatch() { Mode = Kind.Stopwatch; Elapsed = TimeSpan.Zero; Laps.Clear(); Go(); }
     public static void Pause() { Running = false; tick.Stop(); Fire(); }
     public static void Resume() { if (Active) Go(); }
-    public static void Reset() { Running = false; tick.Stop(); Left = Elapsed = TimeSpan.Zero; OnBreak = false; Rounds = 0; Fire(); }
+    public static void Reset() { Running = false; Laps.Clear(); tick.Stop(); Left = Elapsed = TimeSpan.Zero; OnBreak = false; Rounds = 0; Subjects.Clear(); Fire(); }
 
+    public static bool InRound { get { return Running && Mode == Kind.Pomodoro && !OnBreak; } }
     static void Go() { Running = true; last = DateTime.Now; tick.Start(); Fire(); }
 
     static void Tick()
@@ -49,8 +52,8 @@ static class FocusTimer
         System.Media.SystemSounds.Asterisk.Play();
         if (Mode == Kind.Pomodoro)
         {
-            if (!OnBreak) { Rounds++; if (!skipped) { Treats.Give("focus " + now.Ticks); Diary.Add((int)Math.Round(Total.TotalMinutes), 1, 0, 0); } Cards.Offer(); }
-            OnBreak = !OnBreak;
+            if (!OnBreak) { Rounds++; if (!skipped) { Treats.Give("focus " + now.Ticks); Diary.Add((int)Math.Round(Total.TotalMinutes), 1, 0, 0, Subjects.Now); } Cards.Offer(); }
+            OnBreak = !OnBreak; if (!OnBreak) Subjects.Round();
             Left = Total = TimeSpan.FromMinutes(OnBreak ? Settings.PomodoroBreak : Settings.PomodoroWork);
             Osd.Show("\uE916", OnBreak ? "Break time · " + Settings.PomodoroBreak + " min" : "Focus · round " + (Rounds + 1), -1);
         }
@@ -64,36 +67,36 @@ static class FocusTimer
         return (t.TotalHours >= 1 ? ((int)t.TotalHours) + ":" + t.Minutes.ToString("00") : ((int)t.TotalMinutes).ToString()) + ":" + t.Seconds.ToString("00");
     }
 
+    internal static string Exact(TimeSpan t) { return (t.TotalHours >= 1 ? (int)t.TotalHours + ":" + t.Minutes.ToString("00") : t.Minutes.ToString()) + ":" + t.Seconds.ToString("00") + "." + (t.Milliseconds / 10).ToString("00"); }
     static void Fire() { if (Changed != null) Changed(); }
 }
 
 // Tasks (with optional reminder time), notes and today's water count, saved in germu-notch\data.
 static class Today
 {
-    public class TaskItem { public string Text; public bool Done; public DateTime? At; public bool Reminded, Treated; }
+    public class TaskItem { public string Text; public bool Done; public DateTime? At; public string For; public bool Reminded, Treated; }
     public static readonly List<TaskItem> Tasks = new List<TaskItem>();
     static readonly string TasksFile = Path.Combine(Settings.DataDir, "tasks.txt");
-    static readonly string NotesFile = Path.Combine(Settings.DataDir, "notes.txt");
     static readonly string WaterFile = Path.Combine(Settings.DataDir, "water.txt");
     static readonly DispatcherTimer check = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
 
     public static void Start()
     {
-        if (File.Exists(TasksFile))
-            foreach (var l in File.ReadAllLines(TasksFile))
-            {
-                var p = l.Split(new[] { '\t' }, 3);
-                if (p.Length < 3) continue;
-                DateTime at; bool hasAt = DateTime.TryParse(p[1], CultureInfo.InvariantCulture, DateTimeStyles.None, out at);
-                Tasks.Add(new TaskItem { Done = p[0] == "1", Treated = p[0] == "1", At = hasAt ? at : (DateTime?)null, Text = p[2], Reminded = hasAt && at < DateTime.Now });
-            }
+        Settings.Load(TasksFile, (l, late) => { Tasks.InsertRange(0, l.Select(Read).Where(t => t != null)); if (late) Save(); });
         check.Tick += (s, e) => Remind(); check.Start();
     }
 
     public static void Save()
     {
         foreach (var t in Tasks.Where(t => t.Done && !t.Treated)) { t.Treated = true; Treats.Give("task " + t.Text); }
-        File.WriteAllLines(TasksFile, Tasks.Select(t => (t.Done ? "1" : "0") + "\t" + (t.At.HasValue ? t.At.Value.ToString("s", CultureInfo.InvariantCulture) : "") + "\t" + t.Text.Replace("\t", " ").Replace("\n", " ")));
+        Settings.Write(TasksFile, Tasks.Select(Line));
+    }
+    // done, time, text, and for a topic the big day it belongs to (see Planner)
+    internal static string Line(TaskItem t) { return (t.Done ? "1" : "0") + "\t" + (t.At.HasValue ? t.At.Value.ToString("s", CultureInfo.InvariantCulture) : "") + "\t" + t.Text.Replace("\t", " ").Replace("\n", " ") + (t.For != null ? "\t" + t.For : ""); }
+    internal static TaskItem Read(string line)
+    {
+        var p = line.Split('\t'); if (p.Length < 3) return null; DateTime at; bool hasAt = DateTime.TryParse(p[1], CultureInfo.InvariantCulture, DateTimeStyles.None, out at);
+        return new TaskItem { Done = p[0] == "1", Treated = p[0] == "1", At = hasAt ? at : (DateTime?)null, Text = p[2], For = p.Length > 3 && p[3].Length > 0 ? p[3] : null, Reminded = hasAt && at < DateTime.Now };
     }
 
     // "Call mom 18:30" -> reminder at 18:30 today (or tomorrow if that time has passed).
@@ -114,18 +117,12 @@ static class Today
 
     static void Remind()
     {
-        foreach (var t in Tasks.Where(t => !t.Done && !t.Reminded && t.At.HasValue && t.At.Value <= DateTime.Now).ToList())
+        foreach (var t in Tasks.Where(t => t.For == null && !t.Done && !t.Reminded && t.At.HasValue && t.At.Value <= DateTime.Now).ToList())
         {
             t.Reminded = true;
             System.Media.SystemSounds.Asterisk.Play();
             Osd.Show("\uE7ED", t.Text, -1);
         }
-    }
-
-    public static string Notes
-    {
-        get { return File.Exists(NotesFile) ? File.ReadAllText(NotesFile) : ""; }
-        set { File.WriteAllText(NotesFile, value); }
     }
 
     public static int Water
@@ -180,7 +177,10 @@ static class RecentApps
 static class Shelf
 {
     static readonly string File_ = Path.Combine(Settings.DataDir, "shelf.txt");
-    public static List<string> Items = File.Exists(File_) ? File.ReadAllLines(File_).Where(p => File.Exists(p) || Directory.Exists(p)).ToList() : new List<string>();
+    static readonly string[] saved = Settings.Lines(File_);
+    public static List<string> Items = saved.Where(p => File.Exists(p) || Directory.Exists(p)).ToList();
+    static List<string> away = saved.Where(Away).ToList();   // on a drive that isn't plugged in now: back at the next start with it
+    internal static bool Away(string p) { return p.Length > 3 && !Directory.Exists(p.Substring(0, 3)); }
     public static event Action Changed;
 
     public static void Add(IEnumerable<string> paths)
@@ -188,92 +188,8 @@ static class Shelf
         foreach (var p in paths) if (!Items.Contains(p, StringComparer.OrdinalIgnoreCase)) Items.Add(p);
         Save(); Osd.Show("\uE7B8", "Shelf · " + Items.Count + (Items.Count == 1 ? " item" : " items"), -1);
     }
+    public static void Put(string p) { Items.Remove(p); Items.Add(p); Save(); }   // without the words in the notch
     public static void Remove(string p) { Items.Remove(p); Save(); }
-    public static void Clear() { Items.Clear(); Save(); }
-    static void Save() { File.WriteAllLines(File_, Items); if (Changed != null) Changed(); }
-}
-
-// Synced lyrics from lrclib.net (free, no account). Only asked when lyrics are on in Settings.
-static class Lyrics
-{
-    static List<Tuple<TimeSpan, string>> lines = new List<Tuple<TimeSpan, string>>();
-    static string key = "";
-
-    public static void Track()
-    {
-        if (!Settings.Lyrics || !Media.HasSession) { lines = new List<Tuple<TimeSpan, string>>(); key = ""; return; }
-        string k = Media.Artist + "|" + Media.Title;
-        if (k == key) return;
-        key = k; lines = new List<Tuple<TimeSpan, string>>();
-        Fetch(Media.Title, Media.Artist, Media.Duration, k);
-    }
-
-    // the site is slow at times: once more after a while, if the song still plays
-    static async void Fetch(string title, string artist, TimeSpan dur, string k, bool again = false)
-    {
-        bool late = false;
-        try
-        {
-            var q = Clean(title, artist);
-            using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })
-            {
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("G-Notch/1.8");
-                var json = new JavaScriptSerializer();
-                string lrc = null;
-                // exact match first; then a search, since browsers and YouTube give titles like "Song (Official Video)"
-                var r = await http.GetAsync("https://lrclib.net/api/get?track_name=" + Uri.EscapeDataString(q.Item1) + "&artist_name=" + Uri.EscapeDataString(q.Item2)
-                    + (dur > TimeSpan.Zero ? "&duration=" + (int)dur.TotalSeconds : ""));
-                if (r.IsSuccessStatusCode)
-                {
-                    var d = json.Deserialize<Dictionary<string, object>>(await r.Content.ReadAsStringAsync());
-                    lrc = d.ContainsKey("syncedLyrics") ? d["syncedLyrics"] as string : null;
-                }
-                if (lrc == null)
-                {
-                    r = await http.GetAsync("https://lrclib.net/api/search?q=" + Uri.EscapeDataString((q.Item2 + " " + q.Item1).Trim()));
-                    if (r.IsSuccessStatusCode)
-                        foreach (Dictionary<string, object> d in json.Deserialize<object[]>(await r.Content.ReadAsStringAsync()))
-                        {
-                            var s = d.ContainsKey("syncedLyrics") ? d["syncedLyrics"] as string : null;
-                            double len = d.ContainsKey("duration") && d["duration"] != null ? Convert.ToDouble(d["duration"], CultureInfo.InvariantCulture) : 0;
-                            if (s == null) continue;
-                            if (dur > TimeSpan.Zero && len > 0 && Math.Abs(len - dur.TotalSeconds) > 8) continue;   // another version of the song
-                            lrc = s; break;
-                        }
-                }
-                if (lrc == null || k != key) return;
-                lines = Parse(lrc);
-            }
-        }
-        catch (Exception e) { late = !again && (e is TaskCanceledException || e is HttpRequestException); if (!late) App.Log("lyrics: " + (e is TaskCanceledException ? "lrclib.net didn't answer in time" : e.Message)); }
-        if (late) { await Task.Delay(4000); if (k == key) Fetch(title, artist, dur, k, true); }
-    }
-
-    // "Artist - Song (Official Video) [4K]" by "Artist - Topic" -> ("Song", "Artist")
-    public static Tuple<string, string> Clean(string title, string artist)
-    {
-        string t = Regex.Replace(title ?? "", @"\s*[\(\[][^\)\]]*[\)\]]", "");
-        t = Regex.Replace(t, @"\s+(ft\.?|feat\.?)\s.*$", "", RegexOptions.IgnoreCase).Trim();
-        string a = Regex.Replace(artist ?? "", @"\s*-\s*Topic$|VEVO$", "", RegexOptions.IgnoreCase).Trim();
-        int dash = t.IndexOf(" - ");
-        if (dash > 0) { a = t.Substring(0, dash).Trim(); t = t.Substring(dash + 3).Trim(); }   // video titles name the artist first
-        return Tuple.Create(t, a);
-    }
-
-    public static List<Tuple<TimeSpan, string>> Parse(string lrc)
-    {
-        var list = new List<Tuple<TimeSpan, string>>();
-        foreach (Match m in Regex.Matches(lrc, @"^\[(\d+):(\d+(?:\.\d+)?)\](.*)$", RegexOptions.Multiline))
-            list.Add(Tuple.Create(TimeSpan.FromMinutes(int.Parse(m.Groups[1].Value)) + TimeSpan.FromSeconds(double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture)), m.Groups[3].Value.Trim()));
-        return list;
-    }
-
-    public static List<Tuple<TimeSpan, string>> Lines { get { return lines; } }
-
-    public static string Line(TimeSpan pos)
-    {
-        string cur = "";
-        foreach (var l in lines) { if (l.Item1 > pos) break; cur = l.Item2; }
-        return cur;
-    }
+    public static void Clear() { Items.Clear(); away.Clear(); Save(); }
+    static void Save() { Settings.Write(File_, Items.Concat(away.Except(Items))); if (Changed != null) Changed(); }
 }

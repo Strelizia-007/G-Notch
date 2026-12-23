@@ -18,18 +18,18 @@ class LayoutEditor : Window
     public static void Toggle() { if (open != null) open.Close(); else { open = new LayoutEditor(); open.Closed += (s, e) => { open = null; DeskLayout.Write(); }; open.Show(); open.Activate(); DeskLayout.Write(); } }   // the page follows the mouse closely while this is open
 
     readonly Canvas canvas = new Canvas();
-    readonly double k = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth;   // pixels per DIP
-    readonly double W = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width, H = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Height;
+    readonly double k = Scr.K;   // pixels per DIP
+    readonly double W = Scr.Px.Width, H = Scr.Px.Height;
     static readonly Dictionary<string, string> Label = new Dictionary<string, string> { { "clock", "Clock and date" }, { "music", "Music template" }, { "lyric", "Word-by-word lyrics" },
         { "st.clock", "Clock and date" }, { "st.words", "Words" }, { "st.list", "Played recently" }, { "st.cover", "Covers" }, { "st.bar", "Player" } };
 
     public LayoutEditor()
     {
         UI.Overlay(this, false);   // takes focus, so Esc closes it
-        Left = 0; Top = 0; Width = SystemParameters.PrimaryScreenWidth; Height = SystemParameters.PrimaryScreenHeight;
+        Left = Scr.L; Top = Scr.T; Width = Scr.W; Height = Scr.H;
         Background = UI.B(0x40000000);
         Topmost = true; ShowActivated = true; Focusable = true;
-        var root = new Grid { Height = SystemParameters.PrimaryScreenHeight }; root.Children.Add(canvas);
+        var root = new Grid { Height = Scr.H }; root.Children.Add(canvas);
 
         var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 70, 0, 0) };
         var card = new Border { Background = UI.Panel, CornerRadius = new CornerRadius(14), Padding = new Thickness(18, 10, 10, 10), Child = bar, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 90) };
@@ -63,7 +63,7 @@ class LayoutEditor : Window
         var handle = new Thumb { Width = 22, Height = 22, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -11, -11), Cursor = Cursors.SizeNWSE };
         var dot = new FrameworkElementFactory(typeof(Ellipse));   // set up before it goes in the template: it is sealed once used
         dot.SetValue(Shape.FillProperty, Brushes.White);
-        dot.SetValue(Shape.StrokeProperty, UI.Accent);
+        dot.SetValue(Shape.StrokeProperty, new TemplateBindingExtension(Control.ForegroundProperty)); handle.Foreground = UI.Accent;   // a template freezes the brush it is given, and the next change of a setting would break on that
         dot.SetValue(Shape.StrokeThicknessProperty, 3.0);
         handle.Template = new ControlTemplate(typeof(Thumb)) { VisualTree = dot };
         g.Children.Add(handle);

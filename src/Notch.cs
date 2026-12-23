@@ -29,17 +29,18 @@ partial class Notch : Window
 
     readonly Border miniArt = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 6, 0) };
     // Germu the dog, battery, and the collapsed lyric line
-    readonly Image mascot = new Image { Width = 36, Height = 30, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+    readonly Pup mascot = new Pup { Width = 36, Height = 30, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock batGlyph = UI.Glyph("", 14, UI.White), batPct = UI.Text("", 12, UI.White, FontWeights.SemiBold);
     readonly TextBlock lyricLine = UI.Text("", 13, UI.White, FontWeights.SemiBold), lyricNote = UI.Glyph("\uE8D6", 13, UI.Accent);
     readonly StackPanel leftBox = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+    readonly StackPanel midBox = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };   // the time stands here, in the middle
     readonly StackPanel rightBox = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
     readonly StackPanel lyricBox = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly BarSlider volume = new BarSlider("\uE767") { Width = 130, Height = 26, HorizontalAlignment = HorizontalAlignment.Right };
     readonly ScaleTransform zoom = new ScaleTransform(1, 1);
     string shownLyric = "", mascotKey = "";
     DateTime helloUntil = DateTime.Now.AddSeconds(5), nextBlink = DateTime.Now.AddSeconds(3), actUntil;
-    Tuple<string, Mood> act = Tuple.Create("A", Mood.Idle); bool actNight;
+    Mood act = Mood.Idle; bool actNight;
     static readonly Random rnd = new Random();
     readonly StackPanel bars = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 14, 0), Height = 16 };
     readonly TextBlock timerText = UI.Text("", 13, UI.Accent, FontWeights.SemiBold);
@@ -60,7 +61,7 @@ partial class Notch : Window
     readonly TextBlock budsGlyph = UI.Glyph("\uE7F6", 12, UI.White), budsText = UI.Text("", 12.5, UI.White, FontWeights.SemiBold);
     readonly StackPanel meetBox = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
     readonly StackPanel dlBox = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-    readonly TextBlock dateText = UI.Text("", 13, UI.Grey, FontWeights.SemiBold), netGlyph = UI.Glyph("\uE701", 13, UI.White), volGlyph = UI.Glyph("\uE995", 13, UI.White), volText = UI.Text("", 12, UI.White, FontWeights.SemiBold), bellGlyph = UI.Glyph("\uEA8F", 13, UI.White), bellText = UI.Text("", 12, UI.Accent, FontWeights.SemiBold);
+    readonly TextBlock zoneText = UI.Text("", 13, UI.Grey, FontWeights.SemiBold), dateText = UI.Text("", 13, UI.Grey, FontWeights.SemiBold), netGlyph = UI.Glyph("\uE701", 13, UI.White), volGlyph = UI.Glyph("\uE995", 13, UI.White), volText = UI.Text("", 12, UI.White, FontWeights.SemiBold), bellGlyph = UI.Glyph("\uEA8F", 13, UI.White), bellText = UI.Text("", 12, UI.Accent, FontWeights.SemiBold);
     readonly StackPanel awakeBox = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center }, claudeBox = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock awakeGlyph = UI.Glyph("\uEC32", 13, UI.Accent), awakeText = UI.Text("", 13, UI.White, FontWeights.SemiBold), claudeGlyph = UI.Glyph("\uE756", 13, UI.Accent), claudeText = UI.Text("", 13, UI.White, FontWeights.SemiBold);
     readonly StackPanel budsBox = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -75,7 +76,7 @@ partial class Notch : Window
     DateTime osdUntil;
     bool osdHasBar;
     // Windows notification moment: app icon, title and message; click opens the app
-    readonly Grid note = new Grid();
+    readonly Grid note = new Grid(); readonly ContentControl noteArt = new ContentControl { Focusable = false }; readonly Border noteTile = new Border { Background = UI.Tile, CornerRadius = new CornerRadius(8), Width = 30, Height = 30 };
     readonly Image noteIcon = new Image { Width = 30, Height = 30 };
     readonly TextBlock noteGlyph = UI.Glyph("\uEA8F", 18, UI.White), noteTitle = UI.Text("", 13.5, UI.White, FontWeights.SemiBold), noteBody = UI.Text("", 12, UI.Grey, FontWeights.Normal);
     readonly Queue<Notify.Item> notes = new Queue<Notify.Item>();
@@ -101,12 +102,12 @@ partial class Notch : Window
     public Notch()
     {
         UI.Overlay(this, true);
-        Width = WinW; Height = WinH; Left = (SystemParameters.PrimaryScreenWidth - WinW) / 2;
+        Width = WinW; Height = WinH; Left = Scr.Mid - WinW / 2;
         pill.Background = UI.Black; App.Stamp("  notch: window");
-        var root = new Grid(); root.Children.Add(pill); Content = root; BuildLooks(root); HearTreats(); HearKeys(); App.Stamp("  notch: looks");
+        var root = new Grid(); root.Children.Add(pill); Content = root; BuildLooks(root); HearTreats(); HearKeys(); HearScreens(); App.Stamp("  notch: looks");
         var host = new Grid(); host.Children.Add(new Sky(() => Settings.Enabled && !expanded && !hidden && !thin && !game && !dragOver && !NoteShowing && DateTime.Now >= osdUntil && !Settings.NotchMinimal && !Native.ForegroundIsFullscreen())); host.Children.Add(collapsed); host.Children.Add(osd); host.Children.Add(note); host.Children.Add(expandedMedia); host.Children.Add(expandedIdle); pill.Child = host;
 
-        BuildCollapsed(); App.Stamp("  notch: pill"); BuildOsd(); HearDesktops(); BuildNote(); BuildMedia(); App.Stamp("  notch: media"); BuildIdle(); BuildMini(host); BuildScripts(); BuildCare(host); App.Stamp("  notch: mini");
+        BuildCollapsed(); App.Stamp("  notch: pill"); BuildOsd(); HearDesktops(); HearOutputs(); HearActs(); HearLyrics(); BuildNote(); BuildMedia(); App.Stamp("  notch: media"); BuildIdle(); BuildMini(host); BuildScripts(); BuildPark(); BuildCare(host); App.Stamp("  notch: mini");
         RenderOptions.SetBitmapScalingMode(dot, BitmapScalingMode.HighQuality);
         Theme.Changed += () => { Mascot.ClearCache(); mascotKey = ""; };
         // Windows tells us the moment the charger is plugged in or pulled out; the next tick redraws
@@ -114,25 +115,25 @@ partial class Notch : Window
         Microsoft.Win32.SystemEvents.PowerModeChanged += power;
         Closed += (s, e) => Microsoft.Win32.SystemEvents.PowerModeChanged -= power;   // static event: unhook so the window can go
         pill.LayoutTransform = zoom;
-        RenderOptions.SetBitmapScalingMode(mascot, BitmapScalingMode.HighQuality);
         pill.MouseEnter += (s, e) => { collapseTimer.Stop(); if (expanded) return; openTimer.Interval = TimeSpan.FromSeconds(Settings.RevealDelay); openTimer.Start(); };
         pill.MouseLeave += (s, e) => { openTimer.Stop(); if (expanded) collapseTimer.Start(); };
         pill.MouseLeftButtonUp += (s, e) => { openTimer.Stop(); if (NoteShowing) { var it = noteShown; NextNote(true); Notify.Open(it); return; } if (!expanded) Expand(true); };
         shrink.Tick += (s, e) => { shrink.Stop(); if (!expanded && !Caring) Height = SmallH; };
         pill.MouseRightButtonUp += (s, e) =>
         {
-            e.Handled = true; openTimer.Stop(); var at = pill.PointToScreen(new Point(pill.ActualWidth / 2, pill.ActualHeight)); double k = WF.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth; bool off = Settings.Bool("notch.hide", false);
+            e.Handled = true; openTimer.Stop(); var at = pill.PointToScreen(new Point(pill.ActualWidth / 2, pill.ActualHeight)); double k = Scr.K; bool off = Settings.Bool("notch.hide", false);
             Func<string, bool, string> on = (key, def) => Settings.Bool(key, def) ? "\uE73E" : ""; Action<string, bool> flip = (key, def) => Settings.Set(key, !Settings.Bool(key, def)); if (expanded) Expand(false);
-            App.Open(new PopMenu(at.X / k, 52) { Down = true }.Header("Notch").Item(on("notch.thin", false), "Thin over full apps", () => flip("notch.thin", false)).Item(on("notch.fshide", true), "Hide in full screen", () => flip("notch.fshide", true))
-                .Item(off ? "\uE7B3" : "\uED1A", off ? "Show the notch" : "Hide the notch", () => { flip("notch.hide", false); if (!off) Say("germu.hide", "The notch is hidden", "Rest the cursor at the top edge to see it. Right-click it to bring it back."); }).Line().Item("\uE721", "Search", () => App.Open(new SearchPanel())).Item("\uE713", "Settings", App.ShowConfig));
+            App.Open(new PopMenu(at.X / k, Scr.T + 52) { Down = true }.Header("Notch").Item(on("notch.thin", false), "Thin over full apps", () => flip("notch.thin", false)).Item(on("notch.fshide", true), "Hide in full screen", () => flip("notch.fshide", true))
+                .Item(off ? "\uE7B3" : "\uED1A", off ? "Show the notch" : "Hide the notch", () => { flip("notch.hide", false); if (!off) Say("germu.hide", "The notch is hidden", "Rest the cursor at the top edge to see it. Right-click it to bring it back."); }).Line().Item("\uE721", "Search", () => App.Open(new SearchPanel())).Item("\uE73F", "Parked windows", () => App.Open(new ParkPanel())).Item("\uE713", "Settings", App.ShowConfig));
         };
-        openTimer.Tick += (s, e) => { openTimer.Stop(); if (CursorOnPill() && !NoteShowing) Expand(true); };
-        Notify.Arrived += it => { notes.Enqueue(it); while (notes.Count > 5) notes.Dequeue(); if (!NoteShowing) NextNote(false); };
-        collapseTimer.Tick += (s, e) => { if (CursorOnPill() || DateTime.Now < keepOpenUntil) return; collapseTimer.Stop(); Expand(false); };
+        openTimer.Tick += (s, e) => { openTimer.Stop(); if (CursorOnPill() && !NoteShowing && !Reading && !TapeHeld) Expand(true); };
+        Notify.Arrived += it => { if (Quiet.Holds(it)) return; notes.Enqueue(it); while (notes.Count > 5) notes.Dequeue(); if (!NoteShowing) NextNote(false); };
+        Action listTurned = () => { if (expanded && !BgApps.IsOpen) { collapseTimer.Stop(); collapseTimer.Start(); } }; Loaded += (s, e) => { BgApps.Turned += listTurned; here = this; }; Closed += (s, e) => { BgApps.Turned -= listTurned; if (here == this) here = null; };
+        collapseTimer.Tick += (s, e) => { if (CursorOnPill() || BgApps.IsOpen && !Mini || DateTime.Now < keepOpenUntil) return; collapseTimer.Stop(); Expand(false); };
         // text in the collapsed pill changes at most once a second, so the width check runs once a second, not every 250 ms tick
         int fitSecond = -1;
         barTimer.Tick += (s, e) => MoveBars();
-        clock.Tick += (s, e) => { Tick(); int sec = DateTime.Now.Second; if (sec != fitSecond) { fitSecond = sec; Refit(); } }; clock.Start();
+        clock.Tick += (s, e) => { Tick(); int sec = DateTime.Now.Second; if (sec != fitSecond) { fitSecond = sec; Refit(); if (Second != null) Second(); } }; clock.Start();
 
         AllowDrop = true;
         pill.DragEnter += (s, e) => { if (Is("nook") && e.Data.GetDataPresent(DataFormats.FileDrop)) { if (!expanded) Expand(true); Glow_(true); return; } dragOver = e.Data.GetDataPresent(DataFormats.FileDrop); Layout(); };
@@ -140,7 +141,7 @@ partial class Notch : Window
         pill.Drop += (s, e) => { Glow_(false); if (expanded) collapseTimer.Start(); dragOver = false; if (e.Data.GetDataPresent(DataFormats.FileDrop)) Shelf.Add((string[])e.Data.GetData(DataFormats.FileDrop)); Layout(); };
 
         Media.Changed += () => { Lyrics.Track(); Refresh(); };
-        FocusTimer.Changed += Layout;
+        FocusTimer.Changed += Layout; HearSleep();
         Downloads.Finished += name => { if (Settings.Bool("downloads.on", true)) Say("germu.download", "Downloaded", name); };
         Osd.Shown += ShowOsd;
         Settings.Changed += () => { batDirty = true; ApplyStyle(); Lyrics.Track(); };
@@ -155,6 +156,14 @@ partial class Notch : Window
         return m.X >= tl.X && m.X <= br.X && m.Y >= tl.Y - 2 && m.Y <= br.Y;
     }
 
+    // where the open notch ends, for the list that hangs below it and leaves the arrow in sight; 0 when it is closed
+    static Notch here; internal static double Below { get { var n = here; if (n == null || !n.expanded || Mini || !n.IsVisible) return 0; return n.pill.PointToScreen(new Point(0, n.pill.ActualHeight)).Y / Scr.K; } }
+    // where the notch is now, for the light around it; false while it isn't there
+    internal static bool Shape(out Rect r, out double round, out bool floats)
+    {
+        r = Rect.Empty; round = 0; floats = Floats; var n = here; if (n == null || !n.IsVisible || !n.pill.IsVisible || n.pill.Opacity < .3 || n.pill.ActualHeight < 14) return false;
+        var a = n.pill.PointToScreen(new Point(0, 0)); var b = n.pill.PointToScreen(new Point(n.pill.ActualWidth, n.pill.ActualHeight)); r = new Rect(new Point(a.X / Scr.K, a.Y / Scr.K), new Point(b.X / Scr.K, b.Y / Scr.K)); round = n.pill.CornerRadius.BottomLeft; return true;
+    }
     DateTime keepOpenUntil;
 
     // While an app is in front the notch never blocks it: clicks go straight through to the app underneath
@@ -166,7 +175,7 @@ partial class Notch : Window
         bool on = CursorOnPill() || OnSat();
         if (!on) overSince = DateTime.MaxValue; else if (overSince == DateTime.MaxValue) overSince = now;
         bool armed = on && now - overSince >= TimeSpan.FromSeconds(1);
-        bool want = !expanded && !armed && Native.ForegroundIsApp() && DateTime.Now >= keepOpenUntil;
+        bool want = !expanded && !armed && !Reading && Native.ForegroundIsApp() && DateTime.Now >= keepOpenUntil;
         if (want != clickThrough)
         {
             clickThrough = want;
@@ -175,14 +184,18 @@ partial class Notch : Window
         double op = clickThrough && on ? 0.3 : 1;
         if (Math.Abs(pill.Opacity - op) > 0.01) pill.BeginAnimation(OpacityProperty, new DoubleAnimation(op, TimeSpan.FromMilliseconds(150)));
     }
+    public static event Action Second;   // for all that looks once a second: one wake-up instead of one each
     double fitWidth;
+    // The row of the closed notch: what is on the left, the time, what is on the right. When both sides are about as wide, the time stands exactly in the middle; else the gaps are the same.
+    internal static double Row(double l, double m, double r, out bool centre) { centre = m > 0 && Math.Abs(l - r) <= 46; return m <= 0 ? l + r + 12 : centre ? 2 * Math.Max(l, r) + m + 16 : l + m + r + 20; }
+    double Widths(out double l, out double m, out double r) { var inf = new Size(double.PositiveInfinity, double.PositiveInfinity); leftBox.Measure(inf); midBox.Measure(inf); rightBox.Measure(inf); l = leftBox.DesiredSize.Width; m = midBox.DesiredSize.Width; r = rightBox.DesiredSize.Width; return l + m + r; }
+    // the small styles keep the time beside the battery
+    void Clock(bool middle) { Panel to = middle ? midBox : rightBox; if (time.Parent != to) { ((Panel)time.Parent).Children.Remove(time); if (middle) midBox.Children.Add(time); else rightBox.Children.Insert(rightBox.Children.IndexOf(batPct), time); time.Margin = new Thickness(middle ? 0 : 8, 0, 0, 0); } }
     // battery %, time or the dog's image change size after the pill was sized: refit when the content width changes
     void Refit()
     {
-        if (expanded || leftBox.Visibility != Visibility.Visible) return;
-        var inf = new Size(double.PositiveInfinity, double.PositiveInfinity);
-        leftBox.Measure(inf); rightBox.Measure(inf);
-        if (Math.Abs(leftBox.DesiredSize.Width + rightBox.DesiredSize.Width - fitWidth) > 0.5) Layout();
+        if (expanded || rightBox.Visibility != Visibility.Visible) return;
+        double l, m, r; if (Math.Abs(Widths(out l, out m, out r) - fitWidth) > 0.5) Layout();
     }
 
     // Opened from outside (Germu's dock icon, pin or Start menu entry): open now, even over fullscreen apps,
@@ -212,7 +225,8 @@ partial class Notch : Window
         return (c & 0xFF000000) | ch(16) | ch(8) | ch(0);
     }
 
-    public static int Surface() { return Math.Max(0, Array.IndexOf(SurfaceNames, Settings.Get("notch.surface", "Black"))); }
+    public static int Surface() { return Face >= 0 ? Face : Math.Max(0, Array.IndexOf(SurfaceNames, Settings.Get("notch.surface", "Black"))); }
+    static Mascot.On Ground { get { int i = Surface(); return SurfaceLight[i] ? Mascot.On.Pale : i < 2 ? Mascot.On.Black : Mascot.On.Any; } }
     Brush fg = UI.White, fg2 = UI.Grey, rim;
 
     void ApplySurface()
@@ -222,18 +236,18 @@ partial class Notch : Window
         bool glassy = (SurfaceFill[i] >> 24) < 0xFF;
         rim = Is("horizon") ? null : glassy ? UI.B(0x40FFFFFF) : SurfaceLight[i] ? UI.B(0x22000000) : null;   // see-through surfaces get a thin light edge
         Brush nf = SurfaceLight[i] ? UI.B(0xFF1E1A22) : UI.White, nf2 = SurfaceLight[i] ? UI.B(0xFF5A5560) : Is("horizon") ? UI.B(0xFFD2D4DC) : UI.Grey;   // brighter on clear glass
-        Wear(nf, nf2, UI.Accent, UI.Tile);
+        Wear(nf, nf2, SurfaceLight[i] ? UI.AccentInk : UI.Accent, SurfaceLight[i] ? PaleTile : UI.Tile);
     }
 
     // every white or grey text in the notch takes the surface's text colours; accent and tiles only change on Horizon's glass (see Frost)
     // shortcut: text whose colour code sets later (e.g. a note title) stays white on light surfaces until the next settings change; route those through fg if it shows
-    Brush fgA = UI.Accent, tileB = UI.Tile;
-    void Wear(Brush nf, Brush nf2, Brush na, Brush nt) { Recolor(pill, nf, nf2, na, nt); fg = nf; fg2 = nf2; fgA = na; tileB = nt; waveAll.Stroke = nt == UI.Tile ? UI.B(0x40FFFFFF) : UI.B(0x30000000); }
+    static readonly Brush PaleTile = UI.B(0x17000000); Brush fgA = UI.Accent, tileB = UI.Tile;
+    void Wear(Brush nf, Brush nf2, Brush na, Brush nt) { Recolor(pill, nf, nf2, na, nt); fg = nf; fg2 = nf2; fgA = na; tileB = nt; osdFill.Background = progressFill.Background = na; waveAll.Stroke = nt == UI.Tile ? UI.B(0x40FFFFFF) : UI.B(0x30000000); }
     void Recolor(DependencyObject d, Brush nf, Brush nf2, Brush na, Brush nt)
     {
         var t = d as TextBlock;
         if (t != null) { if (t.Foreground == fg || t.Foreground == UI.White) t.Foreground = nf; else if (t.Foreground == fg2 || t.Foreground == UI.Grey) t.Foreground = nf2; else if (t.Foreground == fgA || t.Foreground == UI.Accent) t.Foreground = na; }
-        var b = d as Border; if (b != null) { if ("own".Equals(b.Tag)) return; if (b.Background == tileB || b.Background == UI.Tile) b.Background = nt; }
+        var b = d as Border; if (b != null) { if ("own".Equals(b.Tag)) return; if (b.Background == tileB || b.Background == UI.Tile) b.Background = nt; if (b.BorderBrush != null && (b.BorderBrush == fgA || b.BorderBrush == UI.Accent)) b.BorderBrush = na; }
         var l = d as Shape; if (l != null) { if (l.Stroke == fgA || l.Stroke == UI.Accent) l.Stroke = na; if (l.Fill == fgA || l.Fill == UI.Accent) l.Fill = na; }
         foreach (var c in LogicalTreeHelper.GetChildren(d)) { var o = c as DependencyObject; if (o != null) Recolor(o, nf, nf2, na, nt); }
     }
@@ -241,7 +255,7 @@ partial class Notch : Window
     void ApplyStyle()
     {
         ApplySurface(); batDirty = true;   // battery text and charging colour follow the surface
-        Top = Floats ? 8 : 0;
+        Top = Scr.T + (Floats ? 8 : 0);
         zoom.ScaleX = zoom.ScaleY = Math.Max(0.7, Math.Min(1.4, Settings.NotchSize));
         Dress();
         if (!Settings.Enabled) { Visibility = Visibility.Hidden; return; }   // Germu switched off in settings
@@ -265,11 +279,12 @@ partial class Notch : Window
         }
         camDot.Visibility = micDot.Visibility = Visibility.Collapsed;
         rightBox.Children.Add(camDot); rightBox.Children.Add(micDot);
-        rightBox.Children.Add(ringTrack); rightBox.Children.Add(ring); rightBox.Children.Add(timerText); rightBox.Children.Add(scripts); rightBox.Children.Add(claudeBox); rightBox.Children.Add(awakeBox); rightBox.Children.Add(meetBox); rightBox.Children.Add(dlBox); rightBox.Children.Add(bars); rightBox.Children.Add(budsBox); rightBox.Children.Add(bellGlyph); rightBox.Children.Add(bellText); rightBox.Children.Add(netGlyph); rightBox.Children.Add(volGlyph); rightBox.Children.Add(volText); rightBox.Children.Add(batPct); rightBox.Children.Add(batGlyph); rightBox.Children.Add(dateText); rightBox.Children.Add(time);
-        foreach (var x in new[] { netGlyph, volGlyph, bellGlyph, bellText, volText, dateText }) { x.VerticalAlignment = VerticalAlignment.Center; x.Margin = new Thickness(x == volText || x == bellText ? 4 : 8, x == volText || x == bellText || x == dateText ? 0 : 1, 0, 0); x.Visibility = Visibility.Collapsed; }
+        rightBox.Children.Add(ringTrack); rightBox.Children.Add(ring); rightBox.Children.Add(timerText); rightBox.Children.Add(scripts); rightBox.Children.Add(claudeBox); rightBox.Children.Add(awakeBox); rightBox.Children.Add(meetBox); rightBox.Children.Add(dlBox); rightBox.Children.Add(bars); rightBox.Children.Add(budsBox); rightBox.Children.Add(bellGlyph); rightBox.Children.Add(bellText); rightBox.Children.Add(netGlyph); rightBox.Children.Add(volGlyph); rightBox.Children.Add(volText); rightBox.Children.Add(batPct); rightBox.Children.Add(batGlyph); rightBox.Children.Add(dateText); rightBox.Children.Add(zoneText); rightBox.Children.Add(time);
+        foreach (var x in new[] { netGlyph, volGlyph, bellGlyph, bellText, volText, dateText, zoneText }) { x.VerticalAlignment = VerticalAlignment.Center; x.Margin = new Thickness(x == volText || x == bellText ? 4 : 8, x == volText || x == bellText || x == dateText || x == zoneText ? 0 : 1, 0, 0); x.Visibility = Visibility.Collapsed; }
         lyricNote.Margin = new Thickness(0, 0, 8, 0); lyricLine.TextTrimming = TextTrimming.CharacterEllipsis; lyricLine.MaxWidth = 440;
         lyricBox.Children.Add(lyricNote); lyricBox.Children.Add(lyricLine);
-        collapsed.Children.Add(leftBox); collapsed.Children.Add(rightBox); collapsed.Children.Add(lyricBox);
+        rightBox.Children.Remove(batPct); rightBox.Children.Remove(batGlyph); rightBox.Children.Add(batPct); rightBox.Children.Add(batGlyph);   // the battery ends the row
+        collapsed.Children.Add(midBox); collapsed.Children.Add(leftBox); collapsed.Children.Add(rightBox); collapsed.Children.Add(lyricBox);
         for (int i = 0; i < 4; i++)
         {
             var r = new Rectangle { Width = 3, Height = 16, RadiusX = 1.5, RadiusY = 1.5, Fill = UI.Accent, Margin = new Thickness(1.5, 0, 1.5, 0), RenderTransformOrigin = new Point(0.5, 0.5) };
@@ -308,8 +323,8 @@ partial class Notch : Window
     void BuildNote()
     {
         var d = new DockPanel { Margin = new Thickness(12, 0, 10, 0) };
-        var iconBox = new Grid { Width = 30, Height = 30, VerticalAlignment = VerticalAlignment.Center };
-        iconBox.Children.Add(new Border { Background = UI.Tile, CornerRadius = new CornerRadius(8) }); iconBox.Children.Add(noteGlyph); iconBox.Children.Add(noteIcon);
+        var iconBox = new Grid { MinWidth = 30, MinHeight = 30, VerticalAlignment = VerticalAlignment.Center };
+        iconBox.Children.Add(noteArt); iconBox.Children.Add(noteTile); iconBox.Children.Add(noteGlyph); iconBox.Children.Add(noteIcon);
         DockPanel.SetDock(iconBox, Dock.Left); d.Children.Add(iconBox);
         var close = UI.IconButton("\uE711", 10, () => NextNote(true), "Dismiss");
         close.VerticalAlignment = VerticalAlignment.Center;
@@ -342,13 +357,14 @@ partial class Notch : Window
         noteTitle.Text = it.Title; noteBody.Text = it.Body;
         noteBody.Visibility = it.Body.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         bool own = it.AppId != null && it.AppId.StartsWith("germu.");   // Germu's own cards: a glyph, no app icon
-        ImageSource icon = own && it.AppId.StartsWith("germu.phone") && Settings.MascotOn ? (ImageSource)Mascot.Get("A", it.AppId == "germu.phone" ? Mood.Treat : Mood.Happy, 0) : string.IsNullOrEmpty(it.AppId) || own ? null : ShellIcon.Get(AppId.Key(it.AppId), 60);   // Germu brings what your phone sends
-        noteIcon.Source = icon; noteGlyph.Visibility = icon == null ? Visibility.Visible : Visibility.Collapsed;
+        ImageSource icon = own && it.AppId.StartsWith("germu.phone") && Settings.MascotOn ? (ImageSource)Mascot.Get(it.AppId == "germu.phone" ? Mood.Treat : Mood.Happy, 0) : string.IsNullOrEmpty(it.AppId) || own ? null : ShellIcon.Get(AppId.Key(it.AppId), 60);   // Germu brings what your phone sends
+        noteIcon.Source = icon; noteGlyph.Visibility = icon == null && it.Art == null ? Visibility.Visible : Visibility.Collapsed;
         bool nudge = it.AppId == WaterNudge, mine = it.AppId == "germu.task"; taskButtons.Visibility = mine ? Visibility.Visible : Visibility.Collapsed;
         actButtons.Children.Clear(); foreach (var a in it.Acts) { var act = a.Item2; var b = Kit.Pill(a.Item1, () => { NextNote(true); act(); }); b.Margin = new Thickness(0, 0, 6, 0); actButtons.Children.Add(b); }
         noteGlyph.Text = OwnGlyph(it.AppId); nudgeButtons.Visibility = nudge ? Visibility.Visible : Visibility.Collapsed;
         // one line fits the notch; anything longer shows in full in a card at the bottom right, where Windows puts its own
         if (TextWidth(noteTitle) > (mine ? 260 : 420 - ActsWidth(it)) || (it.Body.Length > 0 && TextWidth(noteBody) > 420 - ActsWidth(it))) { NoteCard.Show(it, icon); NextNote(true); return; }
+        noteArt.Content = it.Art == null ? null : it.Art(); Show(noteTile, it.Art == null);
         noteUntil = DateTime.Now.AddSeconds(nudge || mine || it.Acts.Length > 1 ? 20 : (it.Acts.Length > 0 ? 9 : 5) * Settings.Num("note.stay", 1));   // a nudge or reminder waits longer: it asks for a tap
         if (hidden) { hidden = false; Visibility = Visibility.Visible; }
         Layout();
@@ -410,7 +426,7 @@ partial class Notch : Window
         Page(t, "\uE77F", "Clipboard history", () => new ClipboardPanel());
         Page(t, "\uE7B8", "Shelf", () => new ShelfPanel());
         Page(t, "\uE90F", "Tools", () => new ToolsPanel());
-        Page(t, "\uE70E", "Background apps", () => new BgApps());
+        Arrow(Page(t, "\uE70E", "Background apps", () => new BgApps()));
         Page(t, "\uE713", "Control Center", () => new ControlCenter());
     }
 
@@ -437,22 +453,7 @@ partial class Notch : Window
         lay |= Show(camDot, priv && Privacy.Camera);
         lay |= Show(micDot, priv && Privacy.Mic);
 
-        // the next meeting: a countdown from 30 minutes before, a card one minute before
-        string mt = "";
-        if (Settings.Bool("meet.on", true))
-        {
-            var refresh = Meetings.RefreshIfOld();
-            var m = Meetings.Next;
-            if (m != null)
-            {
-                double mins = (m.Start - now).TotalMinutes;
-                if (mins <= 30 && mins > -5) mt = mins <= 0 ? "Now" : Math.Ceiling(mins) + " min";
-                string key = m.Title + m.Start.Ticks;
-                if (mins <= 1 && mins > -2 && meetNoted != key) { meetNoted = key; Say("germu.meet", m.Title, mins > 0 ? "Starts in a minute" : "Starting now"); }
-            }
-        }
-        if (meetText.Text != mt) meetText.Text = mt;
-        lay |= Show(meetBox, mt.Length > 0);
+        if (Settings.Bool("meet.on", true)) { var refresh = Meetings.RefreshIfOld(); } lay |= Meet(now);
 
         // a download in progress: size so far
         string dt = "";
@@ -480,10 +481,12 @@ partial class Notch : Window
     }
 
     // date, Wi-Fi, volume, notifications and weather, where you want them in the closed notch; true when something changed its width
+    string zoneOf;
     bool Chosen(DateTime now)
     {
         bool lay = false, on; Action<TextBlock, string> say = (t, s) => { if (t.Text == s) return; lay |= t.Text.Length != s.Length; t.Text = s; };
         on = Shown.Top("date"); if (on) say(dateText, now.ToString("d MMM")); lay |= Show(dateText, on);
+        on = Shown.Top("zone"); if (on && (now.Second == 0 || zoneText.Text.Length == 0 || zoneOf != Zones.Saved)) { zoneOf = Zones.Saved; var z = Zones.Mine.FirstOrDefault(); say(zoneText, z == null ? "" : (z.Name.Length > 9 ? z.Name.Substring(0, 8) + "\u2026" : z.Name) + " " + z.At(DateTime.UtcNow).ToString("t").Replace(" AM", "").Replace(" PM", "")); } lay |= Show(zoneText, on && zoneText.Text.Length > 0);
         on = Shown.Top("wifi"); if (on) say(netGlyph, Shown.NetGlyph); lay |= Show(netGlyph, on);
         on = Shown.Top("sound"); if (on) try { double v = Audio.Volume; bool m = Audio.Muted; say(volGlyph, Shown.SoundGlyph(v, m)); say(volText, Math.Round(v * 100) + "%"); } catch (Exception) { on = false; } lay |= Show(volGlyph, on); Show(volText, on);
         on = Shown.Top("notes"); if (on) say(bellText, history.Count > 0 ? history.Count.ToString() : ""); lay |= Show(bellGlyph, on); Show(bellText, on && history.Count > 0);
@@ -528,14 +531,21 @@ partial class Notch : Window
     }
 
     // Click opens (or closes) a page; resting on an icon for a moment opens it too, so you can sweep across them.
-    static void Page(Panel bar, string glyph, string tip, Func<Window> make)
+    // down while the list is closed, up while it is open: the swing of Horizon's dock
+    static void Arrow(Border b)
+    {
+        var turn = new RotateTransform(BgApps.IsOpen ? 0 : -180); var g = (FrameworkElement)b.Child; g.RenderTransformOrigin = new Point(.5, .5); g.RenderTransform = turn;
+        Action look = () => turn.BeginAnimation(RotateTransform.AngleProperty, new System.Windows.Media.Animation.DoubleAnimation(BgApps.IsOpen ? 0 : -180, TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 320 : 0)) { EasingFunction = Motions.Ease(new System.Windows.Media.Animation.BackEase { Amplitude = .5, EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }) });
+        b.Loaded += (s, e) => { BgApps.Turned -= look; BgApps.Turned += look; look(); }; b.Unloaded += (s, e) => BgApps.Turned -= look;
+    }
+    static Border Page(Panel bar, string glyph, string tip, Func<Window> make)
     {
         var b = UI.IconButton(glyph, 18, () => App.Open(make()), tip);
         var dwell = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
         dwell.Tick += (s, e) => { dwell.Stop(); if (b.IsMouseOver) App.Open(make(), false); };
         b.MouseEnter += (s, e) => dwell.Start();
         b.MouseLeave += (s, e) => dwell.Stop();
-        bar.Children.Add(b);
+        bar.Children.Add(b); return b;
     }
 
     void BuildMedia()
@@ -592,7 +602,7 @@ partial class Notch : Window
     void Refresh()
     {
         PassCovers();
-        var artBrush = Media.Art != null ? (Brush)new ImageBrush(Media.Art) { Stretch = Stretch.UniformToFill } : UI.AccentSoft;
+        var artBrush = Media.Art != null ? (Brush)new ImageBrush(Media.Art) { Stretch = Stretch.UniformToFill } : new SolidColorBrush(((SolidColorBrush)fgA).Color) { Opacity = .33 };
         miniArt.Background = artBrush; art.Background = artBrush;
         PaintMusic(); PaintLiked(); if (Mini && expanded && tab == Tab.Music) Wave();
         PaintLiked(); title.Text = Media.Title; artist.Text = Media.Artist.Length > 0 ? Media.Artist : AppName(Media.App);
@@ -612,7 +622,7 @@ partial class Notch : Window
 
     void ShowOsd(string glyph, string label, double level)
     {
-        NoKeys(); osdGlyph.Text = glyph; osdLabel.Text = label; deskOn = false;
+        NoKeys(); NoAct(); osdGlyph.Text = glyph; osdLabel.Text = label; deskOn = ballsOn = false;
         osdHasBar = level >= 0;
         osdBar.Visibility = osdPct.Visibility = osdHasBar ? Visibility.Visible : Visibility.Collapsed;
         if (osdHasBar) { osdPct.Text = (int)Math.Round(level * 100) + "%"; osdFill.Width = Math.Max(0, Math.Min(1, level)) * osdBar.Width; }
@@ -650,7 +660,7 @@ partial class Notch : Window
         bool was = batPct.Visibility == Visibility.Visible, wasCharging = charging; string wasText = batPct.Text;
         UpdateBattery();
         if (was != (batPct.Visibility == Visibility.Visible) || wasText.Length != batPct.Text.Length) Layout();
-        if (wasCharging != charging) mascotKey = "";   // swap the charging face at once
+        if (wasCharging != charging) { mascotKey = ""; if (charging && batRead != DateTime.MinValue && Settings.MascotOn) Halo.Charge(); }   // swap the charging face at once
     }
 
     // Germu's mood: happy when you hover or just signed in, asleep late at night or after 5 idle minutes,
@@ -663,28 +673,27 @@ partial class Notch : Window
         if (now >= actUntil || night != actNight)
         {
             var pool = night ? Mascot.NightActs : Mascot.DayActs;
-            Tuple<string, Mood> next; do next = pool[rnd.Next(pool.Length)]; while (pool.Length > 1 && next.Equals(act));
+            Mood next; do next = pool[rnd.Next(pool.Length)]; while (next == act && next != Mood.Idle);
             act = next; actNight = night; actUntil = now.AddSeconds(25 + rnd.Next(36));
         }
         Mood mood;
         if (hop) mood = hopMood; else if (CursorOnPill() || now < helloUntil) mood = Mood.Happy;
         else if (now.Hour >= 23 || now.Hour < 6 || Native.IdleSeconds() > 300) mood = Mood.Sleep;
         else if (charging) mood = Mood.Charge;
-        else if (act.Item2 != Mood.Idle) mood = act.Item2;   // acting: no blinking over it
+        else if (act != Mood.Idle) mood = act;   // acting: no blinking over it
         else if (now >= nextBlink) { mood = Mood.Blink; if (now >= nextBlink.AddMilliseconds(200)) nextBlink = now.AddMilliseconds(2500 + rnd.Next(3000)); }
         else mood = Mood.Idle;
-        string style = mood == Mood.Sleep ? (night ? "C" : act.Item1) : act.Item1;   // asleep at night: the dark puppy
         int look = 0;
         if (mood == Mood.Idle || mood == Mood.Charge || mood == Mood.Tilt || mood == Mood.Treat)
         {
-            double k = WF.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth;
+            double k = Scr.K;
             double dx = WF.Control.MousePosition.X / k - (Left + WinW / 2);
             look = (int)Math.Max(-2, Math.Min(2, Math.Round(dx / 300)));
         }
-        string key = style + (int)mood + look + Bond.Wear;
+        string key = (int)mood + "." + look + Bond.Wear + (int)Ground;
         if (key == mascotKey) return;
         mascotKey = key;
-        mascot.Source = Mascot.Get(style, mood, look);
+        mascot.Show(mood, look, Ground);
     }
 
     void Tick()
@@ -698,9 +707,9 @@ partial class Notch : Window
         string line = Settings.Lyrics && Media.Playing && !expanded && !deskLyrics ? Lyrics.Line(Media.LivePosition()) ?? "" : "";
         if (line != shownLyric) { shownLyric = line; lyricLine.Text = line; Layout(); }
         if (FocusTimer.Active) { timerText.Text = FocusTimer.Label(); ring.Data = Arc(FocusTimer.Fraction); ring.Stroke = FocusTimer.OnBreak && FocusTimer.Mode == FocusTimer.Kind.Pomodoro ? UI.B(0xFF5AC8FA) : UI.Accent; }
-        if (expanded) UpdateTiles();
-        if (now.Second != extrasSecond) { extrasSecond = now.Second; if (satOn) PaintSat(); CheckWater(now); CheckCare(); Extras(now); }
-        if (osdUntil != DateTime.MinValue && now >= osdUntil) { osdUntil = DateTime.MinValue; Layout(); }
+        Moon(); if (expanded) UpdateTiles();
+        if (now.Second != extrasSecond) { extrasSecond = now.Second; if (satOn) PaintSat(); CheckWater(now); CheckCare(); Park.Look(); Extras(now); }
+        Voice(now); Tape(now); if (osdUntil != DateTime.MinValue && now >= osdUntil) { osdUntil = DateTime.MinValue; Layout(); }
         PassThrough(now);
         // battery: at once on plug/unplug (event below), and re-read every 10 s by elapsed time (not by clock second, which a drifting tick can skip for minutes)
         if (batDirty || now - batRead >= TimeSpan.FromSeconds(10)) RefreshBattery(now);
@@ -728,8 +737,8 @@ partial class Notch : Window
         }
         if (now.Millisecond < 250 || hidden)
         {
-            var m = WF.Control.MousePosition; double k = WF.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth;
-            bool atTop = m.Y <= 2 && m.X >= (Left + (WinW - 240) / 2) * k && m.X <= (Left + (WinW + 240) / 2) * k;
+            var m = WF.Control.MousePosition; double k = Scr.K;
+            bool atTop = m.Y >= Scr.Px.Top && m.Y <= Scr.Px.Top + 2 && m.X >= (Left + (WinW - 240) / 2) * k && m.X <= (Left + (WinW + 240) / 2) * k;
             // over fullscreen apps: hidden, except status moments, notifications, the cursor resting at the top edge, or while open
             if (!atTop) topSince = DateTime.MaxValue; else if (topSince == DateTime.MaxValue) topSince = now;
             bool dwelt = atTop && now - topSince >= TimeSpan.FromSeconds(Settings.RevealDelay);
@@ -743,6 +752,16 @@ partial class Notch : Window
             }
             if (!Settings.Enabled && Visibility == Visibility.Visible) Visibility = Visibility.Hidden;
         }
+    }
+
+    internal static void Bench(Action<string, int, Action> time, Action<string> note)
+    {
+        var n = new Notch(); n.clock.Stop(); n.Left = -4000; n.Show(); CalmTest.Live(1.5); n.clock.Start(); CalmTest.Live(3); n.clock.Stop();   // the first round loads what it needs
+        time("notch tick", 4000, () => { n.extrasSecond = DateTime.Now.Second; n.Tick(); }); time("notch second", 500, () => n.Extras(DateTime.Now)); time("notch width", 2000, n.Refit);
+        // the middle one of three rounds: what else the PC does moves these by a quarter
+        var said = new[] { "still", "with its clock", "sun", "stars", "clouds", "fog", "rain", "snow" }; int[] code = { -1, -1, 0, 1000, 3, 45, 61, 73 }; var got = said.Select(x => new List<double>()).ToArray(); n.collapseTimer.Stop();
+        for (int round = 0; round < 3; round++) for (int i = 0; i < code.Length; i++) { Sky.Try = code[i]; Sky.Bench = code[i] >= 0; n.clock.IsEnabled = i == 1; CalmTest.Live(1.2); got[i].Add(CalmTest.Live(3)); }
+        for (int i = 0; i < said.Length; i++) note("bench notch, " + said[i] + ": " + got[i].OrderBy(x => x).ElementAt(1).ToString("0.0") + " ms a second"); Sky.Try = -1; Sky.Bench = false; n.Close();
     }
 
     // Fits the pill to its content: side padding 14+14, glyph 22, gap 8, label, then bar (10+90+8) and percentage.
@@ -783,14 +802,34 @@ partial class Notch : Window
         idleStale = true; Layout(); Tick(); idleStale = false;   // fill date/time/weather right away, not at the next full second
     }
 
+    // More at once than the window is wide: the least important steps back, at last the class or meeting is cut short. Its Visibility stays as it is, that belongs to Tick.
+    readonly Dictionary<FrameworkElement, Tuple<double, Thickness>> tight = new Dictionary<FrameworkElement, Tuple<double, Thickness>>();
+    void Squeeze(double most)
+    {
+        Loose(); Func<double> over = () => { double l, m, r; double all = Widths(out l, out m, out r); return all + (m > 0 ? 20 : 12) - most; }; if (over() <= 0) return;
+        var rest = new List<FrameworkElement> { weatherBox, zoneText, dateText, volText, volGlyph, netGlyph, bellText, bellGlyph, budsBox }; rest.AddRange(scripts.Children.OfType<FrameworkElement>().Skip(2).Reverse()); rest.AddRange(new FrameworkElement[] { batPct, batGlyph, miniTitle, dlBox, awakeBox, claudeBox });
+        foreach (var e in rest) { if (e.Visibility != Visibility.Visible) continue; Tight(e, 0, e.Margin); if (over() <= 0) return; }
+        double last = meetText.DesiredSize.Width; Tight(meetText, Math.Max(40, last - over()), meetText.Margin);
+    }
+    static void Wide(FrameworkElement e, double w, Thickness m) { e.MaxWidth = w; e.Margin = m; for (var x = e; x != null; x = x.Parent as FrameworkElement) x.InvalidateMeasure(); }   // the boxes round it don't hear about it by themselves
+    void Tight(FrameworkElement e, double w, Thickness m) { tight[e] = Tuple.Create(e.MaxWidth, e.Margin); Wide(e, w, m); }
+    void Loose() { foreach (var p in tight) Wide(p.Key, p.Value.Item1, p.Value.Item2); tight.Clear(); }
+    // beside a lyric line: what still runs, as signs without words. Returns how wide they are
+    double Signs()
+    {
+        Loose(); var keep = new FrameworkElement[] { sleeve, camDot, micDot, ringTrack, ring, scripts, meetBox };
+        foreach (var e in rightBox.Children.OfType<FrameworkElement>().Except(keep).Concat(scripts.Children.OfType<FrameworkElement>().Skip(1)).Concat(new[] { meetText }).ToList()) Tight(e, 0, new Thickness());
+        rightBox.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); fitWidth = rightBox.DesiredSize.Width; return fitWidth > rightBox.Margin.Right + 1 ? fitWidth : 0;
+    }
+
     void Layout()
     {
-        bool showOsd = !expanded && DateTime.Now < osdUntil;
+        bool showOsd = !expanded && DateTime.Now < osdUntil && !(Reading && NoteShowing);
         bool showNote = !expanded && !showOsd && !dragOver && NoteShowing;
         bool caring = showNote && Caring;
-        bool timer = FocusTimer.Active;   // the countdown stays in sight while music plays (the bars step aside)
+        bool timer = FocusTimer.Active || SleepTimer.On;   // the countdown stays in sight while music plays (the bars step aside)
         bool lyricMode = !expanded && !showOsd && !showNote && shownLyric.Length > 0;
-        bool minimal = (Settings.NotchMinimal || thin) && !expanded && !showOsd && !showNote && !lyricMode && !timer && ScriptShow.Now.Count == 0 && !dragOver;
+        bool minimal = (Settings.NotchMinimal || thin) && !expanded && !showOsd && !showNote && !lyricMode && !timer && ScriptShow.Now.Count == 0 && Park.Now.Count == 0 && !dragOver;
         // what the collapsed pill shows
         bool m = Media.HasSession;
         miniArt.Visibility = m ? Visibility.Visible : Visibility.Collapsed;
@@ -801,27 +840,25 @@ partial class Notch : Window
         colorDot.Visibility = !music && Settings.LogoOn && Settings.MascotOn ? Visibility.Visible : Visibility.Collapsed;
         mascot.Visibility = Settings.MascotOn && (hop || !(m && Media.Playing)) ? Visibility.Visible : Visibility.Collapsed;
         bars.Visibility = m && Media.Playing && !timer ? Visibility.Visible : Visibility.Collapsed;
-        timerText.Visibility = ring.Visibility = ringTrack.Visibility = timer ? Visibility.Visible : Visibility.Collapsed;
-        leftBox.Visibility = rightBox.Visibility = lyricMode ? Visibility.Collapsed : Visibility.Visible;
+        timerText.Visibility = ring.Visibility = timer ? Visibility.Visible : Visibility.Collapsed; Show(ringTrack, FocusTimer.Active);
+        leftBox.Visibility = midBox.Visibility = lyricMode ? Visibility.Collapsed : Visibility.Visible;
         lyricBox.Visibility = lyricMode ? Visibility.Visible : Visibility.Collapsed;
         bool mini = Mini, play = game && mini && !expanded && !showOsd && !showNote && !dragOver;
         if (mini) MiniPill(music); else { Show(weatherBox, !music && Shown.Top("weather") && weatherText.Text.Length > 0); Show(miniTitle, false); Show(callBox, false); Show(time, Shown.Top("clock")); }
-        double w, h;
+        double w, h, most = Math.Min(580, WinW / zoom.ScaleX - (Is("droplet") ? 104 : 64));
         if (dragOver) { w = 300; h = 54; }
         else if (expanded && mini) { MiniSize(out w, out h); if (tab == Tab.Music) Wave(); }
         else if (expanded) { w = Media.HasSession ? 440 : 400; h = (Media.HasSession ? 286 : 196) + 44 * Math.Min(MostPhones, Phone.Devices.Length); UpdateTiles(); }
-        else if (showOsd) { w = deskOn ? desks.Wide : OsdWidth(); h = deskOn ? 54 : 38; }
+        else if (showOsd) { w = live != null ? live.Wide : deskOn ? desks.Wide : ballsOn ? balls.Wide : OsdWidth(); h = live != null ? live.Tall : deskOn || ballsOn ? 54 : 38; }
         else if (caring) { w = careW; h = CareH; }
-        else if (showNote) { w = Math.Max(300, Math.Min(520, Math.Max(TextWidth(noteTitle), noteBody.Visibility == Visibility.Visible ? TextWidth(noteBody) : 0) + 100 + (noteShown.AppId == WaterNudge ? 150 : noteShown.AppId == "germu.task" ? 160 : ActsWidth(noteShown)))); h = 54; }
+        else if (showNote) { w = Math.Max(300, Math.Min(520, Math.Max(TextWidth(noteTitle), noteBody.Visibility == Visibility.Visible ? TextWidth(noteBody) : 0) + (noteShown.Art != null ? 114 : 100) + (noteShown.AppId == WaterNudge ? 150 : noteShown.AppId == "germu.task" ? 160 : ActsWidth(noteShown)))); h = 54; }
         else if (play) { w = Math.Min(470, 600 / zoom.ScaleX); h = 30; }
         else if (minimal) { w = 120; h = 10; }
-        else if (lyricMode) { w = Math.Min(500, TextWidth(lyricLine) + 64); h = 34; }
+        else if (lyricMode) { double signs = Signs(); w = Math.Min(Math.Min(500 + signs, most), TextWidth(lyricLine) + 64 + signs); h = 34; lyricLine.MaxWidth = w - 60 - signs; lyricBox.Margin = new Thickness(0, 0, signs, 0); }
         else
         {
-            var inf = new Size(double.PositiveInfinity, double.PositiveInfinity);
-            leftBox.Measure(inf); rightBox.Measure(inf);
-            w = Math.Max(mini ? 172 : 120, leftBox.DesiredSize.Width + rightBox.DesiredSize.Width + 12); h = !mini ? 34 : music ? 38 : 36;   // DesiredSize already includes the side margins; 12 = gap between Germu and the battery
-            fitWidth = leftBox.DesiredSize.Width + rightBox.DesiredSize.Width;   // side margins plus a small gap, so Germu and the battery sit together
+            Clock(!mini); Squeeze(most); double wl, wm, wr; fitWidth = Widths(out wl, out wm, out wr); bool centre; w = Math.Max(mini ? 172 : 120, Row(wl, wm, wr, out centre)); h = !mini ? 34 : music ? 38 : 36;   // the widths already include the side margins
+            if (wm > 0) { midBox.HorizontalAlignment = centre ? HorizontalAlignment.Center : HorizontalAlignment.Left; midBox.Margin = new Thickness(centre ? 0 : wl + (w - wl - wm - wr) / 2, 0, 0, 0); }   
         }
         // Every redraw copies the whole transparent window, so it is only tall while the notch is open or closing
         shrink.Stop();
@@ -831,13 +868,13 @@ partial class Notch : Window
         double r = expanded || caring ? 30 : h / 2;
         if (!mini) pill.CornerRadius = Floats ? new CornerRadius(r) : new CornerRadius(0, 0, r, r); else if (!springing) Round(h);
         pill.BorderBrush = dragOver ? UI.Accent : rim; pill.BorderThickness = new Thickness(dragOver ? 2 : rim != null ? 1 : 0);
-        Split((music || timer) && !expanded && !showOsd && !showNote && !dragOver && !play && !lyricMode && !hidden);
+        Split((music || FocusTimer.Active || SleepTimer.On && m) && !expanded && !showOsd && !showNote && !dragOver && !play && !lyricMode && !hidden);
         bool beats = Is("pulse") && music; if (!beats && !barTimer.IsEnabled) shape.Level = 0;
         SetBars((bars.Visibility == Visibility.Visible || beats) && (!expanded || beats) && !showOsd && !hidden && !minimal && !lyricMode && !play);
         bool cover = mini && Media.Art != null && !showOsd && !showNote && !dragOver && !play && !minimal && (expanded ? tab == Tab.Music : music);
         UI.Animate(tint, OpacityProperty, cover ? 0.5 : 0, 300);
         if (minimal) showOsd = false;
-        if (dragOver) { NoKeys(); showOsd = true; osdGlyph.Text = "\uE7B8"; osdLabel.Text = "Drop to add to the shelf"; osdBar.Visibility = osdPct.Visibility = Visibility.Collapsed; }
+        if (dragOver) { NoKeys(); NoAct(); showOsd = true; osdGlyph.Text = "\uE7B8"; osdLabel.Text = "Drop to add to the shelf"; osdBar.Visibility = osdPct.Visibility = Visibility.Collapsed; }
         Fade(collapsed, !expanded && !showOsd && !showNote && !minimal && !play);
         Fade(strip, play); strip.IsHitTestVisible = false; Fade(open, expanded && mini && !dragOver);
         Fade(note, showNote && !caring); Fade(careBox, caring);

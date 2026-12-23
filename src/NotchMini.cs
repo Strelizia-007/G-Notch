@@ -19,7 +19,7 @@ using Windows.Devices.Radios;
 partial class Notch
 {
     public static bool Mini { get { return Style != "classic"; } }   // every style but Classic uses these pages (see NotchLooks.cs)
-    static bool Floats { get { return Settings.NotchFloating || Style == "droplet"; } }   // a drop never touches the edge
+    internal static bool Floats { get { return Settings.NotchFloating || Style == "droplet"; } }   // a drop never touches the edge
     enum Tab { Music, Timer, Quick, Notes, Call, Phone, More, Home }
     static readonly string[] TabGlyphs = { "\uE8D6", "\uE916", "\uE706", "\uEA8F", "\uE717", "\uE8EA", "\uE712", "\uE80F" }, TabTips = { "Music", "Timer", "Quick controls", "Notifications", "Call", "Phone sharing", "Everything else", "Dashboard" };
     const double Drawer = 232;
@@ -35,6 +35,7 @@ partial class Notch
     readonly Grid open = new Grid { Opacity = 0, IsHitTestVisible = false }; readonly Grid pages = new Grid();
     readonly FrameworkElement[] page = new FrameworkElement[TabGlyphs.Length]; readonly TextBlock[] tabGlyph = new TextBlock[TabGlyphs.Length];
     Tab tab = Tab.Quick; bool tabChosen, drawer;
+    readonly TextBlock bigLine = new TextBlock { FontFamily = UI.Font, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = UI.Accent, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(20, 0, 20, 13), Visibility = Visibility.Collapsed };   // the next big day, under the quick controls (Classic and Horizon have a place of their own)
     // game strip
     readonly Grid strip = new Grid { Opacity = 0, IsHitTestVisible = false, Margin = new Thickness(18, 0, 18, 0) }; readonly TextBlock[] stat = new TextBlock[5]; readonly StackPanel fpsBox = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Visibility = Visibility.Collapsed }; bool game;
 
@@ -59,6 +60,8 @@ partial class Notch
         bar.Children.Add(more); Grid.SetRowSpan(tray, 2); open.Children.Add(tray); open.Children.Add(bar); open.Children.Add(tabDot); Grid.SetRow(pages, 1); open.Children.Add(pages);
         page[0] = MusicPage(); page[1] = TimerPage(); page[2] = QuickPage(); page[3] = NotesPage(); page[4] = CallPage(); page[5] = PhonePage(); page[6] = MorePage(); page[7] = HomePage();
         foreach (var p in page) { p.VerticalAlignment = VerticalAlignment.Top; p.Opacity = 0; p.Visibility = Visibility.Collapsed; p.RenderTransformOrigin = new Point(.5, .5); p.RenderTransform = new TransformGroup { Children = { new ScaleTransform(1, 1), new TranslateTransform() } }; pages.Children.Add(p); }
+
+        pages.Children.Add(bigLine);
 
         string[] names = { "CPU", "GPU", "RAM", "" };
         var row = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, VerticalAlignment = VerticalAlignment.Center };
@@ -99,7 +102,7 @@ partial class Notch
         PaintTabs();
         switch (tab)
         {
-            case Tab.Quick: SyncQuick(); break;
+            case Tab.Quick: SyncQuick(); bigLine.Text = BigDays.Line; break;
             case Tab.Notes: PaintNotes(); break;
             case Tab.Phone: PaintPhone(); break;
             case Tab.Call: PaintCall(); break;
@@ -129,7 +132,7 @@ partial class Notch
         for (int i = 0; i < tabGlyph.Length; i++)
         {
             bool on = i == (int)tab; tabGlyph[i].Foreground = on || Is("horizon") ? fg : fg2; tabGlyph[i].Opacity = !on && Is("horizon") ? .72 : 1;
-            var a = new DoubleAnimation(on ? drop ? 1.4 : Is("horizon") ? 1.08 : 1.2 : 1, TimeSpan.FromMilliseconds(drop ? 800 : 260)) { EasingFunction = drop ? (IEasingFunction)new ElasticEase { Oscillations = 2, Springiness = 4, EasingMode = EasingMode.EaseOut } : new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = .8 } };
+            var a = new DoubleAnimation(on ? drop ? 1.4 : Is("horizon") ? 1.08 : 1.2 : 1, TimeSpan.FromMilliseconds(drop ? 800 : 260)) { EasingFunction = Motions.Ease(drop ? (IEasingFunction)new ElasticEase { Oscillations = 2, Springiness = 4, EasingMode = EasingMode.EaseOut } : new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = .8 }) };
             tabGlyph[i].RenderTransform.BeginAnimation(ScaleTransform.ScaleXProperty, a); tabGlyph[i].RenderTransform.BeginAnimation(ScaleTransform.ScaleYProperty, a);
         }
     }
@@ -147,7 +150,7 @@ partial class Notch
             case Tab.Home: w = 540; h = 214; break;
             default: w = 420; h = 92; break;
         }
-        StyleSize(ref w, ref h);
+        StyleSize(ref w, ref h); bool day = tab == Tab.Quick && !Is("horizon") && bigLine.Text.Length > 0; Show(bigLine, day); if (day) h += 20;
     }
 
     // What the closed pill shows in this style; called from Layout after the Classic choices.
@@ -183,7 +186,7 @@ partial class Notch
     }
     internal static void Step(ref double x, ref double v, double goal, double dt, double k = 210, double c = 21)
     {
-        for (double left = dt; left > 0; left -= .004) { double d = Math.Min(.004, left); v += (k * (goal - x) - c * v) * d; x += v * d; }
+        c = Motions.Brake(k, c); for (double left = dt; left > 0; left -= .004) { double d = Math.Min(.004, left); v += (k * (goal - x) - c * v) * d; x += v * d; }
     }
     void Round(double h) { double r = Math.Min(h / 2, Is("droplet") ? 44 : Is("pulse") ? 20 : Is("horizon") ? 26 : 34); pill.CornerRadius = tint.CornerRadius = Floats ? new CornerRadius(r) : new CornerRadius(0, 0, r, r); }
     void Still() { if (!expanded && !Caring && Height > SmallH) Height = SmallH; }
@@ -219,10 +222,10 @@ partial class Notch
         line.MouseLeftButtonUp += (s, e) => { if (Media.Duration > TimeSpan.Zero) Media.Seek(TimeSpan.FromTicks((long)(Media.Duration.Ticks * Math.Max(0, Math.Min(1, e.GetPosition(line).X / WaveW))))); };
         all.Children.Add(line); all.Children.Add(wideVol);
 
-        lyricLines.RenderTransform = lyricMove; lyricLines.Width = 360;
+        lyricLines.Width = 360;
         var canvas = new Canvas { Height = Drawer - 14, Width = 372, ClipToBounds = true, Margin = new Thickness(0, 8, 0, 0) }; Canvas.SetLeft(lyricLines, 4); canvas.Children.Add(lyricLines);   // a canvas: the list keeps its full height above the clip
         canvas.OpacityMask = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Colors.Transparent, 0), new GradientStop(Colors.Black, .16), new GradientStop(Colors.Black, .8), new GradientStop(Colors.Transparent, 1) }, 90);
-        all.Children.Add(canvas); return all;
+        LyricKick(canvas); all.Children.Add(canvas); return all;
     }
 
     void PaintMusic()
@@ -282,12 +285,12 @@ partial class Notch
     void FollowLyrics(TimeSpan pos)
     {
         var lines = Lyrics.Lines;
-        if (lyricsShown != lines)
+        if (lyricsShown != Lyrics.Raw)
         {
-            lyricsShown = lines; lyricAt = -2; lyricLines.Children.Clear(); lyricMove.BeginAnimation(TranslateTransform.YProperty, null); lyricMove.Y = 50;
+            lyricsShown = Lyrics.Raw; lyricAt = -2; lyricLines.Children.Clear(); lyricMove.BeginAnimation(TranslateTransform.YProperty, null); lyricMove.Y = 50;
             if (lines.Count == 0)
             {
-                var say = UI.Text(Settings.Lyrics ? "No lyrics found for this song" : "Lyrics are off. To find them, the song's title and artist are sent to lrclib.net.", 13, fg2, FontWeights.Normal);
+                var say = UI.Text(Settings.Lyrics ? "No lyrics for this song" : "Lyrics are off. To find them, the song's title and artist are sent to lrclib.net.", 13, fg2, FontWeights.Normal);
                 say.TextWrapping = TextWrapping.Wrap; say.TextAlignment = TextAlignment.Center; lyricLines.Children.Add(say);
                 if (!Settings.Lyrics) { var b = Kit.Pill("Turn on lyrics", () => { Settings.Set("music.lyrics", true); lyricsShown = null; }); b.HorizontalAlignment = HorizontalAlignment.Center; b.Margin = new Thickness(0, 12, 0, 0); lyricLines.Children.Add(b); }
                 return;
@@ -397,7 +400,7 @@ partial class Notch
     internal static string Ago(TimeSpan t) { return t.TotalMinutes < 1 ? "now" : t.TotalHours < 1 ? (int)t.TotalMinutes + "m" : t.TotalDays < 1 ? (int)t.TotalHours + "h" : (int)t.TotalDays + "d"; }
     static string OwnGlyph(string id)
     {
-        return id == WaterNudge ? "\uEB42" : id == "germu.meet" ? "\uE787" : id == "germu.download" ? "\uE896" : id == "germu.gear" ? "\uEBA1" : id == "germu.buds" ? "\uE7F6" : id == "germu.phone" || id == "germu.phone.on" ? "\uE8EA" : id == "germu.day" ? "\uE787" : id == "germu.air" ? "\uE706" : id == "germu.cards" ? "\uE7BE" : "\uEA8F";
+        return id == WaterNudge ? "\uEB42" : id == "germu.meet" ? "\uE787" : id == "germu.download" ? "\uE896" : id == "germu.gear" ? "\uEBA1" : id == "germu.buds" ? "\uE7F6" : id == "germu.phone" || id == "germu.phone.on" ? "\uE8EA" : id == "germu.day" ? "\uE787" : id == "germu.air" ? "\uE706" : id == "germu.site" ? "\uE7B3" : id == "germu.class" ? "\uE7BE" : id == "germu.event" ? "\uE787" : id == "germu.habit" ? "\uE73E" : id == "germu.morning" ? "\uE706" : id == "germu.battery" ? "\uE83F" : id == "germu.rename" ? "\uE8AC" : id == "germu.cards" ? "\uE7BE" : "\uEA8F";
     }
     void PaintNotes()
     {
@@ -456,8 +459,8 @@ partial class Notch
     {
         if (!Show(pDog, Settings.MascotOn) && !Settings.MascotOn) return; var now = DateTime.Now; bool here = Phone.Connected;
         var m = now - patted < TimeSpan.FromSeconds(3) ? Mood.Love : now - PhoneFx.Landed < TimeSpan.FromSeconds(12) ? Mood.Treat : !Phone.On ? Mood.Sleep : now.Second % 5 == 0 ? Mood.Blink : here ? now.Second % 20 < 12 ? Mood.Happy : Mood.Love : now.Second % 16 < 6 ? Mood.Tilt : Mood.Idle;
-        pDog.Source = Mascot.Get("L", m, m == Mood.Idle ? -2 : 0); bool glad = m != pMood && (m == Mood.Treat || m == Mood.Love || m == Mood.Happy && pMood == Mood.Tilt); pMood = m;   // looking at the code
-        if (glad && SystemParameters.ClientAreaAnimation) pHop.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimationUsingKeyFrames { KeyFrames = { new SplineDoubleKeyFrame(-13, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(130))), new SplineDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(270))), new SplineDoubleKeyFrame(-7, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(380))), new SplineDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(500))) } });
+        pDog.Source = Mascot.Get(m, m == Mood.Idle ? -2 : 0); bool glad = m != pMood && (m == Mood.Treat || m == Mood.Love || m == Mood.Happy && pMood == Mood.Tilt); pMood = m;   // looking at the code
+        if (glad && Motions.Full) pHop.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimationUsingKeyFrames { KeyFrames = { new SplineDoubleKeyFrame(-13, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(130))), new SplineDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(270))), new SplineDoubleKeyFrame(-7, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(380))), new SplineDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(500))) } });
     }
     void PaintPhone()
     {

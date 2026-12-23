@@ -45,7 +45,7 @@ static class Switcher
             IntPtr fg = Native.GetForegroundWindow(); wins = DockBar.OpenWindows().Keys.Take(18).ToList(); at = wins.Remove(fg) ? 0 : -1; if (at == 0) wins.Insert(0, fg);
             if (show == null)
             {
-                show = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(110) }; show.Tick += (s, e) => { show.Stop(); if (wins == null || wins.Count == 0) return; if (view == null) view = new SwitchView(); view.Open(wins, at); };
+                show = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(110) }; show.Tick += (s, e) => { show.Stop(); if (wins == null || wins.Count == 0) return; if (view == null) { view = new SwitchView(); view.Closed += (a, b) => view = null; } view.Open(wins, at); };
                 held = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) }; held.Tick += (s, e) => { if (Down(0x12)) return; held.Stop(); if (wins != null) { active = false; End(true); } };   // the release can be missed, over an administrator window
             }
             show.Start(); held.Start();
@@ -80,13 +80,13 @@ class SwitchView : Window
         Title = "G-Notch windows"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; Topmost = true; ShowInTaskbar = false; ShowActivated = false; Background = UI.Panel; Content = canvas;   // not layered: live pictures don't show in those
         SourceInitialized += (s, e) => { me = new WindowInteropHelper(this).Handle; Native.MakeToolWindow(me, true); int round = 2; DwmSetWindowAttribute(me, 33, ref round, 4); };
     }
-    static double Px { get { return System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth; } }
+    static double Px { get { return Scr.K; } }
 
     public void Open(List<IntPtr> wins, int at)
     {
-        Clear(); double sw = SystemParameters.PrimaryScreenWidth, sh = SystemParameters.PrimaryScreenHeight; int n = wins.Count;
+        Clear(); double sw = Scr.W, sh = Scr.H; int n = wins.Count;
         Columns = n <= 5 ? n : n <= 8 ? 4 : n <= 10 ? 5 : 6; int rows = (n + Columns - 1) / Columns; tw = Math.Min(rows > 2 ? 200 : 236, (sw - 80 - 2 * Pad) / Columns - 2 * In - Gap); th = tw * .6;
-        double cw = tw + 2 * In, ch = th + Label + 2 * In; Width = Columns * (cw + Gap) - Gap + 2 * Pad; Height = rows * (ch + Gap) - Gap + 2 * Pad; Left = (sw - Width) / 2; Top = Math.Max(56, Math.Min(72, sh - Height - 40)); if (!IsVisible) Show();
+        double cw = tw + 2 * In, ch = th + Label + 2 * In; Width = Columns * (cw + Gap) - Gap + 2 * Pad; Height = rows * (ch + Gap) - Gap + 2 * Pad; Left = Scr.Mid - Width / 2; Top = Scr.T + Math.Max(56, Math.Min(72, sh - Height - 40)); if (!IsVisible) Show();
         mark.Width = cw + 4; mark.Height = ch + 4; canvas.Children.Add(mark);
         for (int i = 0; i < n; i++)
         {
@@ -101,7 +101,7 @@ class SwitchView : Window
             if (Native.IsIconic(w) || DwmRegisterThumbnail(me, w, out t) != 0) { var big = new Image { Source = exe == null ? null : ShellIcon.Get(exe, 96), Width = 48, Height = 48, IsHitTestVisible = false, Opacity = .85 }; Canvas.SetLeft(big, area.X + (tw - 48) / 2); Canvas.SetTop(big, area.Y + (th - 48) / 2); canvas.Children.Add(big); continue; }   // minimized: Windows has no picture of it
             DwmQueryThumbnailSourceSize(t, out src); double f = Math.Min(tw / Math.Max(1, src.x), th / Math.Max(1, src.y)); pics.Add(Tuple.Create(t, new Rect(area.X + (tw - src.x * f) / 2, area.Y + (th - src.y * f) / 2, src.x * f, src.y * f)));
         }
-        Mark(at, false); from = DateTime.UtcNow; if (SystemParameters.ClientAreaAnimation) { canvas.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140))); if (!moving) { moving = true; CompositionTarget.Rendering += Frame; } } else Pictures(1);
+        Mark(at, false); from = DateTime.UtcNow; if (SystemParameters.ClientAreaAnimation) { canvas.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140))); if (Motions.Calm) Pictures(1); else if (!moving) { moving = true; CompositionTarget.Rendering += Frame; } } else Pictures(1);
     }
     // the pictures come down out of the notch
     void Frame(object s, EventArgs e) { double t = Math.Min(1, (DateTime.UtcNow - from).TotalMilliseconds / 230); Pictures(1 - Math.Pow(1 - t, 3)); if (t >= 1) Still(); }
@@ -118,7 +118,7 @@ class SwitchView : Window
     {
         var card = canvas.Children.OfType<Border>().Where(b => b.Tag is Point).ElementAtOrDefault(at); if (card == null) return; var p = (Point)card.Tag; var t = TimeSpan.FromMilliseconds(glide && SystemParameters.ClientAreaAnimation ? 190 : 0);
         if (!glide) { mark.BeginAnimation(Canvas.LeftProperty, null); mark.BeginAnimation(Canvas.TopProperty, null); Canvas.SetLeft(mark, p.X - 2); Canvas.SetTop(mark, p.Y - 2); return; }
-        var ease = new BackEase { Amplitude = .25, EasingMode = EasingMode.EaseOut }; mark.BeginAnimation(Canvas.LeftProperty, new DoubleAnimation(p.X - 2, t) { EasingFunction = ease }); mark.BeginAnimation(Canvas.TopProperty, new DoubleAnimation(p.Y - 2, t) { EasingFunction = ease });
+        var ease = Motions.Ease(new BackEase { Amplitude = .25, EasingMode = EasingMode.EaseOut }); mark.BeginAnimation(Canvas.LeftProperty, new DoubleAnimation(p.X - 2, t) { EasingFunction = ease }); mark.BeginAnimation(Canvas.TopProperty, new DoubleAnimation(p.Y - 2, t) { EasingFunction = ease });
     }
     public void Away() { if (IsVisible) Hide(); Clear(); }
     void Clear() { Still(); foreach (var p in pics) DwmUnregisterThumbnail(p.Item1); pics.Clear(); canvas.Children.Clear(); }
@@ -132,7 +132,7 @@ static class Workspaces
     public class Win { public string Exe, Folder = ""; public int State; public Native.RECT At; }   // State: 0 as it is, 1 maximized, 2 minimized
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
     static readonly string File_ = Path.Combine(Settings.DataDir, "workspaces.txt"); static List<Tuple<string, List<Win>>> all;
-    static List<Tuple<string, List<Win>>> Read() { if (all == null) all = Parse(File.Exists(File_) ? File.ReadAllLines(File_) : new string[0]); return all; }
+    static List<Tuple<string, List<Win>>> Read() { if (all == null) all = Parse(Settings.Lines(File_)); return all; }
     internal static List<Tuple<string, List<Win>>> Parse(string[] lines)
     {
         var r = new List<Tuple<string, List<Win>>>(); foreach (var l in lines)
@@ -143,7 +143,7 @@ static class Workspaces
         return r;
     }
     internal static List<string> Format(List<Tuple<string, List<Win>>> a) { return a.SelectMany(w => new[] { "# " + w.Item1 }.Concat(w.Item2.Select(x => string.Join("\t", x.Exe, x.Folder, x.State, x.At.Left, x.At.Top, x.At.Right, x.At.Bottom)))).ToList(); }
-    static void Keep() { File.WriteAllLines(File_, Format(Read())); }
+    static void Keep() { Settings.Write(File_, Format(Read())); }
     public static List<string> All() { return Read().Select(w => w.Item1).ToList(); }
     public static List<Win> Of(string name) { var w = Read().FirstOrDefault(x => x.Item1 == name); return w == null ? new List<Win>() : w.Item2; }
     public static void Delete(string name) { Read().RemoveAll(w => w.Item1 == name); Keep(); }
@@ -196,9 +196,9 @@ class WorkspacePanel : DropPanel
     public WorkspacePanel() : base(400)
     {
         Body.Children.Add(Kit.Title("Workspaces")); Body.Children.Add(list); Fill();
-        var name = Kit.Input("Name, for example Study"); var save = Kit.Pill("Save", null); save.Margin = new Thickness(8, 0, 0, 0); DockPanel.SetDock(save, Dock.Right); var hint = UI.Text("Name for what is open now", 13, UI.Grey, FontWeights.Normal); hint.Margin = new Thickness(13, 0, 0, 0); hint.VerticalAlignment = VerticalAlignment.Center; hint.IsHitTestVisible = false;
-        Action go = () => { if (name.Text.Trim().Length == 0) { name.Focus(); return; } string n = name.Text.Trim(); int c = Workspaces.Save(n); Osd.Show("\uE7C4", c == 0 ? "No windows are open" : n + " saved, " + c + (c == 1 ? " window" : " windows"), -1); name.Text = ""; Fill(); };
-        name.TextChanged += (s, e) => hint.Visibility = name.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; name.KeyDown += (s, e) => { if (e.Key == Key.Enter) go(); }; save.MouseLeftButtonUp += (s, e) => go();
+        Action go = null; var name = Kit.Input("Name, for example Study"); var save = Kit.Pill("Save", () => go()); save.Margin = new Thickness(8, 0, 0, 0); DockPanel.SetDock(save, Dock.Right); var hint = UI.Text("Name for what is open now", 13, UI.Grey, FontWeights.Normal); hint.Margin = new Thickness(13, 0, 0, 0); hint.VerticalAlignment = VerticalAlignment.Center; hint.IsHitTestVisible = false;
+        go = () => { if (name.Text.Trim().Length == 0) { name.Focus(); return; } string n = name.Text.Trim(); int c = Workspaces.Save(n); Osd.Show("\uE7C4", c == 0 ? "No windows are open" : n + " saved, " + c + (c == 1 ? " window" : " windows"), -1); name.Text = ""; Fill(); };
+        name.TextChanged += (s, e) => hint.Visibility = name.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; name.KeyDown += (s, e) => { if (e.Key == Key.Enter) go(); };
         var row = new DockPanel { Margin = new Thickness(0, 6, 0, 0) }; row.Children.Add(save); name.Background = Brushes.Transparent; row.Children.Add(new Border { Background = UI.Tile, CornerRadius = new CornerRadius(14), Child = new Grid { Children = { name, hint } } }); Body.Children.Add(row);
     }
     void Fill()

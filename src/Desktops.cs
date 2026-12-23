@@ -148,7 +148,7 @@ partial class Notch
     void HearDesktops() { osd.Children.Add(desks); Desktops.Moved += ShowDesks; Closed += (s, e) => Desktops.Moved -= ShowDesks; }
     void ShowDesks(Desktops.Card c)
     {
-        if (expanded || !Settings.Enabled) return; bool fresh = !deskOn || DateTime.Now >= osdUntil; deskOn = true; osdUntil = DateTime.Now.AddMilliseconds(1700); desks.Go(c, fresh); Layout();
+        if (expanded || !Settings.Enabled) return; bool fresh = !deskOn || DateTime.Now >= osdUntil; NoAct(); deskOn = true; ballsOn = false; osdUntil = DateTime.Now.AddMilliseconds(1700); desks.Go(c, fresh); Recolor(desks, fg, fg2, fgA, tileB); Layout();
     }
     internal static void DeskPicture(string dir, Action<Window, double, string> snap)
     {
@@ -163,6 +163,6 @@ partial class Notch
     // the small pill shows either its usual line or the desktops
     void DeskOrLine(bool shown)
     {
-        bool on = deskOn && !dragOver; Show(desks, on); Show(osd.Children[0], !on); if (!shown) desks.Gather();
+        bool on = deskOn && !dragOver, roll = ballsOn && !dragOver; Show(desks, on); Show(balls, roll); Show(osd.Children[0], !on && !roll && live == null); if (!shown) { if (live != null) { live.Gather(); osdUntil = DateTime.MinValue; } desks.Gather(); balls.Gather(); }
     }
 }

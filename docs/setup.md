@@ -15,16 +15,27 @@
 
 ## 1. Install
 
-1. Open the [latest release](https://github.com/Strelizia-007/G-Notch/releases/latest) and download **G-Notch-v….zip**.
+1. Open the [latest release](https://github.com/xJoyal/G-Notch/releases/latest) and download **G-Notch-v….zip**.
 2. Right-click the file, choose **Extract All**, and pick a folder of your own, for example `Documents\G-Notch`. Not Program Files: G-Notch keeps its settings beside itself.
 3. Open the folder and run `GermuNotch.exe`.
+4. Pick a notch style, say what may change in Windows, and press **Start**. See [Getting started](getting-started.md#install).
 
 > [!NOTE]
-> The program is not code-signed, so Windows may say **Windows protected your PC**. Click **More info**, then **Run anyway**. The release is built on GitHub from the public source, and you can [build it yourself](building.md).
+> The program is not code-signed, so Windows may say **Windows protected your PC**. Click **More info**, then **Run anyway**. That warning means Windows does not know who made the file, not that it found something bad. The release is built on GitHub from the public source, and you can [build it yourself](building.md).
+
+### Check the file
+
+GitHub shows a **sha256** beside the zip on the release page. Compare it with your download in PowerShell, before you unpack it:
+
+```powershell
+Get-FileHash .\G-Notch-v1.23.zip
+```
+
+The two must be the same, letter for letter (big or small letters don't matter). You can also right-click the zip and scan it with Microsoft Defender.
 
 ## 2. Start with Windows
 
-**General > Start when I sign in**.
+Say yes in the welcome window, or turn on **General > Start when I sign in**.
 
 ## 3. Chrome helper
 
@@ -45,19 +56,17 @@ More in [Phone sharing](phone-sharing.md).
 
 ## 5. Frame rate in games
 
-1. In **Notch**, choose the **Minimal** style.
-2. Start a game in full screen. The notch asks **Count this game's frames per second?** Click **Allow**, or turn on **Notch > Alerts > Frame rate in games**.
+1. In **Notch**, choose any style but **Classic**.
+2. Start a game in full screen. The notch asks **Count this game's frames per second?** Click **Allow**, or tap **FPS** in **Notch > Alerts**.
 3. Windows asks you to confirm. Then sign out of Windows and in again, once.
 
 ## 6. Calendar
 
-Outlook and other calendars that Windows knows work by themselves. For an online calendar, copy its secret **.ics** address and paste it in **Notch > Alerts**.
+Outlook and other calendars that Windows knows work by themselves. For an online calendar, copy its secret **.ics** address and paste it in **Notch > Alerts > Online calendar**, then press **Save**.
 
 ## Update
 
 **General > Check for updates**, then **Download new version**. G-Notch checks the file, swaps it in and restarts. Your settings stay.
-
-<p align="center"><img src="images/update.png" alt="The update window: what changed, the version, and the button" width="300"></p>
 
 ---
 

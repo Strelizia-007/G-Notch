@@ -10,7 +10,7 @@ class Sky : FrameworkElement
 {
     public enum Kind { Sun, Stars, Clouds, Fog, Rain, Snow, Storm }
     readonly DispatcherTimer t = new DispatcherTimer(DispatcherPriority.Background); readonly Func<bool> wanted; readonly Random rnd = new Random(7); double[][] bits; Kind kind = (Kind)(-1); double time, flash; DateTime last, look; bool pale;
-    internal static int Try = -1;   // a weather code to show instead, for tests
+    internal static bool Bench; internal static int Try = -1;   // a weather code to show instead, for tests
 
     public Sky(Func<bool> wanted)
     {
@@ -22,15 +22,15 @@ class Sky : FrameworkElement
     void Tick()
     {
         var now = DateTime.UtcNow; if ((now - look).TotalSeconds >= 1) { look = now; Look(); } if (Visibility != Visibility.Visible) return;
-        if (!wanted()) { Visibility = Visibility.Collapsed; return; }
-        double dt = Math.Min(.2, (now - last).TotalSeconds); last = now; time += dt; Move(dt); InvalidateVisual();
+        if (!Bench && !wanted()) { Visibility = Visibility.Collapsed; return; }
+        double dt = Math.Min(.4, (now - last).TotalSeconds); last = now; time += dt; Move(dt); InvalidateVisual();
     }
     void Look()
     {
-        bool on = Settings.Bool("sky.on", true) && (Try >= 0 || !double.IsNaN(Weather.Temp)) && SystemParameters.ClientAreaAnimation && wanted() && (Try >= 0 || System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus != System.Windows.Forms.PowerLineStatus.Offline) && Native.IdleSeconds() < 60;
+        bool on = Settings.Bool("sky.on", true) && (Try >= 0 || !double.IsNaN(Weather.Temp)) && SystemParameters.ClientAreaAnimation && (Bench || wanted()) && (Try >= 0 || System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus != System.Windows.Forms.PowerLineStatus.Offline) && (Bench || Native.IdleSeconds() < 60);
         if (on != (Visibility == Visibility.Visible)) { Visibility = on ? Visibility.Visible : Visibility.Collapsed; last = DateTime.UtcNow; }
         int h = DateTime.Now.Hour; var k = Of(Try >= 0 ? Try % 1000 : Weather.Code, Try >= 1000 || Try < 0 && (h < 6 || h >= 19)); if (k != kind) { kind = k; Fill(); } pale = Notch.SurfaceLight[Notch.Surface()];
-        t.Interval = TimeSpan.FromMilliseconds(!on ? 1000 : kind == Kind.Rain || kind == Kind.Storm ? 50 : kind == Kind.Snow ? 66 : 100);   // drops need more pictures a second than clouds
+        t.Interval = TimeSpan.FromMilliseconds(!on ? 1000 : kind == Kind.Rain || kind == Kind.Storm ? 50 : kind == Kind.Snow ? 66 : kind == Kind.Clouds || kind == Kind.Fog ? 200 : 100);   // drops need more pictures a second than clouds, which are soft and move one pixel in 200 ms
     }
     // each bit: across (0-1), down (0-1), size, speed
     void Fill() { int n = kind == Kind.Rain ? 26 : kind == Kind.Storm ? 30 : kind == Kind.Snow ? 22 : kind == Kind.Stars ? 16 : kind == Kind.Sun ? 9 : kind == Kind.Fog ? 4 : 5; bits = Enumerable.Range(0, n).Select(i => new[] { (i + rnd.NextDouble()) / n, rnd.NextDouble(), .5 + rnd.NextDouble() * .5, .6 + rnd.NextDouble() * .8 }).ToArray(); }
@@ -44,8 +44,20 @@ class Sky : FrameworkElement
             if (b[1] > 1.15) { b[1] = -.15; b[0] = rnd.NextDouble() * 1.05; } if (b[1] < -.15) { b[1] = 1.15; b[0] = rnd.NextDouble(); } if (b[0] > 1.25) b[0] = -.25; if (b[0] < -.25) b[0] = 1.05;
         }
     }
+    // the most any point of a 170 x 34 notch changes from one picture to the next, of 255
+    internal static int Jump(Kind what, double seconds)
+    {
+        var s = new Sky(() => false) { kind = what }; s.t.Stop(); s.Visibility = Visibility.Visible; s.Fill(); s.Measure(new Size(170, 34)); s.Arrange(new Rect(0, 0, 170, 34)); byte[] was = null; int most = 0;
+        for (int i = 0; i < 12; i++)
+        {
+            s.InvalidateVisual(); s.UpdateLayout(); var r = new System.Windows.Media.Imaging.RenderTargetBitmap(212, 42, 120, 120, PixelFormats.Pbgra32); r.Render(s); var px = new byte[212 * 42 * 4]; r.CopyPixels(px, 212 * 4, 0);
+            if (was != null) for (int k = 0; k < px.Length; k++) most = Math.Max(most, Math.Abs(px[k] - was[k])); was = px; s.time += seconds; s.Move(seconds);
+        }
+        return most;
+    }
     static SolidColorBrush B(Color c, double a) { var b = new SolidColorBrush(Color.FromArgb((byte)(255 * Math.Max(0, Math.Min(1, a))), c.R, c.G, c.B)); b.Freeze(); return b; }
-    static Brush Soft(Color c, double a) { var b = new RadialGradientBrush(Color.FromArgb((byte)(255 * a), c.R, c.G, c.B), Color.FromArgb(0, c.R, c.G, c.B)); b.Freeze(); return b; }
+    static readonly System.Collections.Generic.Dictionary<Color, Brush> soft = new System.Collections.Generic.Dictionary<Color, Brush>();   // five colours at most
+    static Brush Soft(Color c, double a) { c.A = (byte)(255 * a); Brush b; if (!soft.TryGetValue(c, out b)) { b = new RadialGradientBrush(c, Color.FromArgb(0, c.R, c.G, c.B)); b.Freeze(); soft[c] = b; } return b; }
     static readonly Color Water = Color.FromRgb(0x8F, 0xC7, 0xFF), Gold = Color.FromRgb(0xFF, 0xC8, 0x57), Mist = Color.FromRgb(0xC9, 0xD6, 0xE8);
 
     protected override void OnRender(DrawingContext c)

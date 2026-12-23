@@ -57,8 +57,8 @@ partial class Notch
     void Frost()
     {
         if (!Is("horizon") || Force != null) return;
-        shape.Frosted(null, 0, 0, 0, SurfaceLight[Surface()]); int no = ++frostNo; double k = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth, wide = WinW, tall = 420; var tint = ((SolidColorBrush)UI.B(Fill(Surface()))).Color;
-        var at = new System.Drawing.Rectangle((int)(Left * k), 0, (int)(wide * k), (int)(tall * k)); double pw = pill.ActualWidth * zoom.ScaleX * k + 40, ph = (Top + pill.ActualHeight * zoom.ScaleY) * k;
+        shape.Frosted(null, 0, 0, 0, SurfaceLight[Surface()]); int no = ++frostNo; double k = Scr.K, wide = WinW, tall = 420; var tint = ((SolidColorBrush)UI.B(Fill(Surface()))).Color;
+        var at = new System.Drawing.Rectangle((int)(Left * k), Scr.Px.Top, (int)(wide * k), (int)(tall * k)); double pw = pill.ActualWidth * zoom.ScaleX * k + 40, ph = (Top - Scr.T + pill.ActualHeight * zoom.ScaleY) * k;
         System.Threading.Tasks.Task.Run(() =>
         {
             int nx = at.Width / Glass.Cell, ny = at.Height / Glass.Cell; var px = new Color[nx, ny];
@@ -74,9 +74,9 @@ partial class Notch
         }).ContinueWith(t => App.UI.BeginInvoke(new Action(() =>
         {
             if (t.Exception != null) { App.Log("glass: " + t.Exception.InnerException.Message); return; }   // locked screen: the plain glass stays
-            if (no != frostNo || !Is("horizon")) return;
-            bool light = t.Result.Item2; shape.Frosted(t.Result.Item1, wide / zoom.ScaleX, tall / zoom.ScaleY, Top / zoom.ScaleY, light);
-            if (light) { var a = Theme.Accent; double f = Math.Min(1, 70 / Math.Max(1, Skin.Light(a))); var ink = new SolidColorBrush(Color.FromRgb((byte)(a.R * f), (byte)(a.G * f), (byte)(a.B * f))); ink.Freeze(); Wear(UI.B(0xFF121015), UI.B(0xFF3B3742), ink, UI.B(0x17000000)); }
+            if (no != frostNo || !Is("horizon")) return; double high = (Top - Scr.T) / zoom.ScaleY;
+            bool light = t.Result.Item2; shape.Frosted(t.Result.Item1, wide / zoom.ScaleX, tall / zoom.ScaleY, high, light);
+            if (light) { var a = Theme.Accent; double f = Math.Min(1, 70 / Math.Max(1, Skin.Light(a))); var ink = new SolidColorBrush(Color.FromRgb((byte)(a.R * f), (byte)(a.G * f), (byte)(a.B * f))); ink.Freeze(); Wear(UI.B(0xFF121015), UI.B(0xFF3B3742), ink, PaleTile); }
             else Wear(UI.White, UI.B(0xFFD2D4DC), UI.Accent, UI.Tile);
             ShowTab();
         })));
@@ -89,11 +89,11 @@ partial class Notch
     {
         string s = Style; bool hz = s == "horizon", nk = s == "nook";
         double width = Math.Max(640, ((nk ? 660 : hz ? 580 : 500) + 60) * zoom.ScaleX);
-        if (Math.Abs(width - WinW) > .5 || Math.Abs(Width - WinW) > .5) { WinW = width; Width = WinW; Left = (SystemParameters.PrimaryScreenWidth - WinW) / 2; }
+        if (Math.Abs(width - WinW) > .5 || Math.Abs(Width - WinW) > .5) { WinW = width; Width = WinW; Left = Scr.Mid - WinW / 2; }
         frostNo++; shape.Frosted(null, 0, 0, 0, SurfaceLight[Surface()]); shape.Look(s, UI.B(Solid(Fill(Surface()), hz ? 0xA6u : 0xFFu)), SurfaceLight[Surface()], Settings.NotchFloating);
         if (hz) pill.Background = Brushes.Transparent; else if (s == "droplet") pill.Background = UI.B(Solid(Fill(Surface()), 0xFF));
         if (hz || s == "pulse" || s == "droplet") rim = null;
-        sat.Background = pill.Background; satLine.Stroke = UI.Accent;
+        sat.Background = pill.Background; satLine.Stroke = fgA;
         if (s == dressed) return; dressed = s;
         open.Margin = new Thickness(0, hz ? 17 : 0, 0, 0);
         tabBar.HorizontalAlignment = nk ? HorizontalAlignment.Left : HorizontalAlignment.Center; tabBar.Margin = new Thickness(nk ? 14 : 0, nk ? 7 : 5, 0, 0);
@@ -130,8 +130,8 @@ partial class Notch
     void PageIn(FrameworkElement p, int way)
     {
         var g = (TransformGroup)p.RenderTransform; var size = (ScaleTransform)g.Children[0]; var move = (TranslateTransform)g.Children[1];
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut }; string s = Style; Func<int, TimeSpan> ms = n => TimeSpan.FromMilliseconds(n);
-        p.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, ms(s == "horizon" ? 320 : s == "pulse" ? 150 : 260)) { BeginTime = ms(s == "pulse" ? 40 : 90) });
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut }; string s = Motions.Calm ? "" : Style; Func<int, TimeSpan> ms = n => TimeSpan.FromMilliseconds(n);
+        p.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, ms(s == "horizon" ? 320 : s == "pulse" ? 150 : 260)) { BeginTime = ms(s == "pulse" ? 40 : 90) }); if (Motions.Calm) return;
         if (s == "droplet")
         {
             var pop = new DoubleAnimation(.82, 1, ms(760)) { EasingFunction = new ElasticEase { Oscillations = 2, Springiness = 6, EasingMode = EasingMode.EaseOut } };
@@ -255,14 +255,14 @@ partial class Notch
     {
         var now = DateTime.Now; hDay.Text = now.ToString("dddd").ToUpper(); hDate.Text = now.ToString("d MMMM").ToUpper(); hTime.Text = now.ToString("h:mm"); hBellCount.Text = history.Count > 0 ? history.Count.ToString() : "";
         bool known = !double.IsNaN(Weather.Temp); hTemp.Text = known ? Math.Round(Weather.Temp) + "\u00B0" : "\u2013"; hSky.Text = known ? Weather.Describe(Weather.Code) + (Weather.City.Length > 0 ? ", " + Weather.City : "") : "No weather yet"; hSkyGlyph.Text = Weather.Icon(Weather.Code);
-        hTasks.Children.Clear(); string big = BigDays.Line; var left = Today.Tasks.Where(t => !t.Done).Take(big.Length > 0 ? 2 : 3).ToList();
+        hTasks.Children.Clear(); string big = BigDays.Line; var left = Planner.Now.Where(t => !t.Done).Take(big.Length > 0 ? 2 : 3).ToList();
         if (left.Count == 0) hTasks.Children.Add(UI.Text("Nothing to do", 12, fg2, FontWeights.Normal));
         foreach (var t in left)
         {
-            var task = t; var row = new StackPanel { Orientation = Orientation.Horizontal }; row.Children.Add(new Ellipse { Width = 11, Height = 11, Stroke = UI.Accent, StrokeThickness = 1.4, Margin = new Thickness(0, 0, 7, 0) }); var n = UI.Text(t.Text, 11.5, fg, FontWeights.Normal); n.MaxWidth = 130; row.Children.Add(n);
+            var task = t; var row = new StackPanel { Orientation = Orientation.Horizontal }; row.Children.Add(new Ellipse { Width = 11, Height = 11, Stroke = fgA, StrokeThickness = 1.4, Margin = new Thickness(0, 0, 7, 0) }); var n = UI.Text(t.Text, 11.5, fg, FontWeights.Normal); n.MaxWidth = 130; row.Children.Add(n);
             var b = UI.Clickable(row, 6, () => { task.Done = true; Today.Save(); PaintHome(); }, "Done"); b.Padding = new Thickness(0, 2, 0, 2); hTasks.Children.Add(b);
         }
-        if (big.Length > 0) { var b = UI.Text(big, 11.5, UI.Accent, FontWeights.SemiBold); b.MaxWidth = 150; b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 3, 0, 0); hTasks.Children.Add(b); }
+        if (big.Length > 0) { var b = UI.Text(big, 11.5, fgA, FontWeights.SemiBold); b.MaxWidth = 150; b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 3, 0, 0); hTasks.Children.Add(b); }
         if (!home.IsEnabled) { netAt = DateTime.MinValue; Feed(); home.Start(); }
     }
     void Feed()
@@ -390,8 +390,8 @@ class NotchShape : FrameworkElement
         var lamp = new RadialGradientBrush(A(Theme.Accent, .22 * wide), A(Theme.Accent, 0)) { MappingMode = BrushMappingMode.Absolute, Center = new Point(M + w * .8, h), GradientOrigin = new Point(M + w * .8, h), RadiusX = w * .5, RadiusY = h * .8 }; c.DrawRectangle(lamp, null, new Rect(0, 0, w + 2 * M, h));
         c.Pop();
         c.DrawGeometry(null, new Pen(new LinearGradientBrush(A(ink, .14), A(ink, .5), 90), 1), g);
-        if (wide <= 0) return;
-        c.PushOpacity(wide); c.DrawRoundedRectangle(Brushes.Black, null, new Rect(M + w / 2 - 37, 4, 74, 14), 7, 7); c.DrawEllipse(UI.B(0xFF1D2433), null, new Point(M + w / 2 + 26, 11), 3.4, 3.4); c.DrawEllipse(UI.B(0xFF5B78B8), null, new Point(M + w / 2 + 25, 10), 1.1, 1.1); c.Pop();
+        double cam = Math.Min(1, (h - 92) / 20); if (cam <= 0) return;   // not on the small cards: it would lie behind their words
+        c.PushOpacity(cam); c.DrawRoundedRectangle(Brushes.Black, null, new Rect(M + w / 2 - 37, 4, 74, 14), 7, 7); c.DrawEllipse(UI.B(0xFF1D2433), null, new Point(M + w / 2 + 26, 11), 3.4, 3.4); c.DrawEllipse(UI.B(0xFF5B78B8), null, new Point(M + w / 2 + 25, 10), 1.1, 1.1); c.Pop();
     }
     // liquid between the drop and the one leaving it: thins as they part, then lets go
     void Drop(DrawingContext c)

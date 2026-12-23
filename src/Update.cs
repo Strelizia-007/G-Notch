@@ -18,7 +18,7 @@ using System.Windows.Media;
 // Nothing is downloaded until you press the button, and only this one project's releases ever are.
 static class Update
 {
-    const string Repo = "https://api.github.com/repos/Strelizia-007/G-Notch/releases/latest", Files = "https://github.com/Strelizia-007/G-Notch/releases/download/";
+    const string Repo = "https://api.github.com/repos/xJoyal/G-Notch/releases/latest", Files = "https://github.com/xJoyal/G-Notch/releases/download/";
     static readonly string Dir = Path.Combine(Settings.DataDir, "update");
 
     public class Info { public string Version = "", Date = "", Url = "", Sha = ""; public long Size; public List<string[]> News = new List<string[]>(); }
@@ -98,7 +98,11 @@ static class Update
         {
             r.EnsureSuccessStatusCode(); long got = 0; var buf = new byte[1 << 16];
             using (var from = await r.Content.ReadAsStreamAsync()) using (var to = File.Create(zip))
-                for (int n; (n = await from.ReadAsync(buf, 0, buf.Length)) > 0; ) { got += n; if (got > i.Size) throw new InvalidDataException("The download is larger than it should be."); await to.WriteAsync(buf, 0, n); progress(got / (double)i.Size); }
+                while (true)
+                {
+                    var next = from.ReadAsync(buf, 0, buf.Length); if (await Task.WhenAny(next, Task.Delay(30000)) != next) throw new IOException("The download stood still. Try again.");   // the time limit of the client ends at the first byte
+                    int n = next.Result; if (n == 0) break; got += n; if (got > i.Size) throw new InvalidDataException("The download is larger than it should be."); await to.WriteAsync(buf, 0, n); progress(got / (double)i.Size);
+                }
         }
         await Task.Run(() =>
         {
@@ -126,16 +130,16 @@ static class Update
         string old = Path.Combine(Path.GetDirectoryName(from.TrimEnd('\\')), "old"); var done = new List<string>(); string problem = null;
         try
         {
-            foreach (var f in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+            foreach (var f in Directory.GetFiles(from, "*", SearchOption.AllDirectories).OrderBy(f => f.EndsWith("\\GermuNotch.exe", StringComparison.OrdinalIgnoreCase)))   // the app last: cut off half way, the old one still starts and offers the update again
             {
                 string name = f.Substring(from.TrimEnd('\\').Length + 1), to = Path.Combine(root, name), keep = Path.Combine(old, name); if (name.StartsWith("data\\", StringComparison.OrdinalIgnoreCase)) continue;   // your settings are never in an update
                 Directory.CreateDirectory(Path.GetDirectoryName(to)); Directory.CreateDirectory(Path.GetDirectoryName(keep));
-                for (int n = 0; ; n++) try { if (File.Exists(to)) File.Copy(to, keep, true); done.Add(name); File.Copy(f, to, true); break; } catch (IOException) { if (n == 20) throw; System.Threading.Thread.Sleep(500); }
+                for (int n = 0; ; n++) try { if (File.Exists(to)) File.Copy(to, keep, true); done.Add(name); File.Copy(f, to + ".new", true); if (File.Exists(to)) File.Replace(to + ".new", to, null); else File.Move(to + ".new", to); break; } catch (Exception e) { if (n == 20 || !(e is IOException || e is UnauthorizedAccessException)) throw; System.Threading.Thread.Sleep(500); }
             }
         }
-        catch (Exception e)
+        catch (Exception x)
         {
-            problem = e.Message; foreach (var name in done.Distinct()) try { string keep = Path.Combine(old, name), to = Path.Combine(root, name); if (File.Exists(keep)) File.Copy(keep, to, true); else File.Delete(to); } catch (Exception) { }
+            problem = x.Message; foreach (var name in done.Distinct()) try { string keep = Path.Combine(old, name), to = Path.Combine(root, name); File.Delete(to + ".new"); if (File.Exists(keep)) File.Copy(keep, to, true); else File.Delete(to); } catch (Exception) { }
         }
         try { File.AppendAllText(Path.Combine(root, "germu.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + "update: " + (problem ?? App.Version + " installed") + Environment.NewLine); } catch (IOException) { }
         return problem == null ? 0 : 1;
@@ -174,16 +178,16 @@ class UpdateWindow : Window
     }
 
     static System.Windows.Media.Animation.DoubleAnimation Move(double from, double to, int ms, System.Windows.Media.Animation.IEasingFunction ease) { return new System.Windows.Media.Animation.DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease }; }
-    static bool Still { get { return !SystemParameters.ClientAreaAnimation; } }   // Windows' own "animation effects" switch
+    static bool Still { get { return !Motions.Full; } }   // Windows' own "animation effects" switch
     static System.Windows.Media.Animation.IEasingFunction Soft(double a) { return new System.Windows.Media.Animation.BackEase { Amplitude = a, EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }; }
     internal void Arrive()   // springs up; the logo hops in after it
     {
-        if (Still) return; size.BeginAnimation(ScaleTransform.ScaleXProperty, Move(.72, 1, 420, Soft(.55))); size.BeginAnimation(ScaleTransform.ScaleYProperty, Move(.72, 1, 420, Soft(.55))); BeginAnimation(OpacityProperty, Move(0, 1, 180, null));
+        Motions.FadeIn(this); if (Still) return; size.BeginAnimation(ScaleTransform.ScaleXProperty, Move(.72, 1, 420, Soft(.55))); size.BeginAnimation(ScaleTransform.ScaleYProperty, Move(.72, 1, 420, Soft(.55))); BeginAnimation(OpacityProperty, Move(0, 1, 180, null));
         var hop = Move(34, 0, 620, new System.Windows.Media.Animation.ElasticEase { Oscillations = 2, Springiness = 5 }); hop.BeginTime = TimeSpan.FromMilliseconds(120); logo.BeginAnimation(TranslateTransform.YProperty, hop);
     }
     void Leave()
     {
-        if (leaving) return; leaving = true; if (Still) { Close(); return; } var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseIn }; var a = Move(1, 0, 170, ease); a.Completed += (s, e) => Close();
+        if (leaving) return; leaving = true; if (Still) { Motions.FadeOut(this, Close); return; } var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseIn }; var a = Move(1, 0, 170, ease); a.Completed += (s, e) => Close();
         size.BeginAnimation(ScaleTransform.ScaleXProperty, Move(1, .8, 170, ease)); size.BeginAnimation(ScaleTransform.ScaleYProperty, Move(1, .8, 170, ease)); BeginAnimation(OpacityProperty, a);
     }
     void Turn(bool on) { if (on && !Still) spin.BeginAnimation(RotateTransform.AngleProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(900)) { RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever }); else spin.BeginAnimation(RotateTransform.AngleProperty, null); }
@@ -194,7 +198,7 @@ class UpdateWindow : Window
     {
         var a = Theme.Accent; var g = new Grid { Height = 112 };
         g.Children.Add(new Border { CornerRadius = new CornerRadius(25), Background = new LinearGradientBrush(Color.FromRgb((byte)(a.R * .55), (byte)(a.G * .55), (byte)(a.B * .55)), Color.FromRgb(16, 16, 20), 60) });
-        var dog = new Image { Source = Mascot.Get("A", Mood.Happy, 0), Width = 26, Height = 21, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(10, 1, 0, 3) }; var t = UI.Text(DateTime.Now.ToString("HH:mm"), 11.5, Brushes.White, FontWeights.SemiBold); t.HorizontalAlignment = HorizontalAlignment.Right; t.VerticalAlignment = VerticalAlignment.Center; t.Margin = new Thickness(0, 0, 12, 0);
+        var dog = new Image { Source = Mascot.Get(Mood.Happy, 0), Width = 26, Height = 21, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(10, 1, 0, 3) }; var t = UI.Text(DateTime.Now.ToString("HH:mm"), 11.5, Brushes.White, FontWeights.SemiBold); t.HorizontalAlignment = HorizontalAlignment.Right; t.VerticalAlignment = VerticalAlignment.Center; t.Margin = new Thickness(0, 0, 12, 0);
         g.Children.Add(new Border { Width = 150, Height = 28, CornerRadius = new CornerRadius(0, 0, 14, 14), Background = Brushes.Black, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center, Child = new Grid { Children = { dog, t } } });
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 18), RenderTransform = logo };
         row.Children.Add(UI.PrismLogo(44)); var n = UI.Text(App.Name, 23, Brushes.White, FontWeights.Bold); n.Margin = new Thickness(12, 0, 0, 0); n.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(n); g.Children.Add(row);

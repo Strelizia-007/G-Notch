@@ -18,7 +18,7 @@ abstract class DockPop : DropPanel
     readonly bool beside = DockBar.TakeBeside(); readonly double cx, bottom; bool leaving, gone;
     readonly ScaleTransform size = new ScaleTransform(1, 1); readonly TranslateTransform move = new TranslateTransform();
     protected override bool Springs { get { return false; } }   // it has its own way in and out, from the icon
-    static bool Lively { get { return SystemParameters.ClientAreaAnimation; } }
+    static bool Lively { get { return Motions.Full; } }
 
     protected DockPop(double width, double cx, double bottom) : base(width)
     {
@@ -37,7 +37,7 @@ abstract class DockPop : DropPanel
         // everything inside flies back into the clicked point, the last one first, and the panel follows
         Closing += (s, e) =>
         {
-            if (gone || !Lively || !IsLoaded) return; e.Cancel = true; if (leaving) return; leaving = true; IsHitTestVisible = false;   // a second click on the way out must not cut it short
+            if (gone || !Motions.Any || !IsLoaded) return; e.Cancel = true; if (!Lively) { if (!leaving) { leaving = true; Motions.FadeOut(this, () => { gone = true; Close(); }); } return; } if (leaving) return; leaving = true; IsHitTestVisible = false;   // a second click on the way out must not cut it short
             var from = From; ((FrameworkElement)Content).RenderTransformOrigin = new Point(from.X / Math.Max(1, ActualWidth), from.Y / Math.Max(1, ActualHeight)); int wait = In(from);
             var t = TimeSpan.FromMilliseconds(200); var at = TimeSpan.FromMilliseconds(wait); var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
             foreach (var d in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) size.BeginAnimation(d, new DoubleAnimation(.3, t) { BeginTime = at, EasingFunction = ease });
@@ -62,7 +62,7 @@ abstract class DockPop : DropPanel
     void Place()
     {
         if (beside) { DockBar.PlaceBeside(this); if (App.Tracing) App.Log("pop: " + GetType().Name + " anchor " + DockBar.AnchorRect + " size " + ActualWidth + "x" + ActualHeight + " at " + Left + "," + Top); return; }
-        Left = Math.Max(4, Math.Min(SystemParameters.PrimaryScreenWidth - ActualWidth - 4, cx - ActualWidth / 2)); Top = Math.Max(4, bottom - ActualHeight);
+        Left = Math.Max(Scr.L + 4, Math.Min(Scr.R - ActualWidth - 4, cx - ActualWidth / 2)); Top = Math.Max(Scr.T + 4, bottom - ActualHeight);
     }
     // the parts inside fly out of the clicked point to their places, one after the other
     protected readonly List<FrameworkElement> Parts = new List<FrameworkElement>();
@@ -99,11 +99,11 @@ abstract class DockPop : DropPanel
         ((FrameworkElement)picture).HorizontalAlignment = HorizontalAlignment.Center; picture.RenderTransformOrigin = new Point(.5, .8); picture.RenderTransform = sc; t.Children.Add(picture);
         var n = UI.Text(name, 11, UI.White, FontWeights.Normal); n.HorizontalAlignment = HorizontalAlignment.Center; n.MaxWidth = width - 10; n.Margin = new Thickness(0, 7, 0, 0); t.Children.Add(n);
         if (says != null) { var s = UI.Text(says, 10, UI.Grey, FontWeights.Normal); s.HorizontalAlignment = HorizontalAlignment.Center; t.Children.Add(s); }
-        Action<double> grow = v => { foreach (var d in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) sc.BeginAnimation(d, new DoubleAnimation(v, TimeSpan.FromMilliseconds(Lively ? 220 : 0)) { EasingFunction = new BackEase { Amplitude = .7, EasingMode = EasingMode.EaseOut } }); };
+        Action<double> grow = v => { foreach (var d in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) sc.BeginAnimation(d, new DoubleAnimation(v, TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 220 : 0)) { EasingFunction = Motions.Ease(new BackEase { Amplitude = .7, EasingMode = EasingMode.EaseOut }) }); };
         t.MouseEnter += (s, e) => grow(1.16); t.MouseLeave += (s, e) => grow(1); return t;
     }
     // where the next menu goes: at the cursor, inside the screen
-    protected static PopMenu MenuHere() { double k = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth; var p = System.Windows.Forms.Control.MousePosition; return new PopMenu(p.X / k, p.Y / k + 4); }
+    protected static PopMenu MenuHere() { double k = Scr.K; var p = System.Windows.Forms.Control.MousePosition; return new PopMenu(p.X / k, p.Y / k + 4); }
 }
 
 // Horizon's dock: the apps running in the background, icons and names only, like Windows' own hidden icons.
@@ -169,6 +169,9 @@ static class Bin
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHFileOperationW(ref OP op);
 
     public static long Count { get { var i = new INFO { cbSize = Marshal.SizeOf(typeof(INFO)) }; return SHQueryRecycleBinW(null, ref i) == 0 ? i.items : 0; } }
+    // when your folder in each drive's bin last got or lost a file: far cheaper to ask than the count, which goes through everything in it
+    static readonly string mine = System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
+    internal static string Seen() { return string.Join("|", System.IO.DriveInfo.GetDrives().Where(d => d.DriveType == System.IO.DriveType.Fixed).Select(d => System.IO.Directory.GetLastWriteTimeUtc(d.Name + @"$Recycle.Bin\" + mine).Ticks)); }
     static void Work(Action a) { var t = new System.Threading.Thread(() => { try { a(); } catch (Exception e) { App.Log("bin: " + e.Message); } if (Changed != null) App.UI.BeginInvoke(Changed); }) { IsBackground = true }; t.SetApartmentState(System.Threading.ApartmentState.STA); t.Start(); }
     public static event Action Changed;
     public static void Empty(string drive = null) { Work(() => SHEmptyRecycleBinW(IntPtr.Zero, drive, 0)); }   // 0: with Windows' own question

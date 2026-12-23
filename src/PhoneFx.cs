@@ -7,10 +7,10 @@ using System.Windows.Interop;
 using System.Windows.Media;
 
 // What you see while something arrives from your phone. Rainbow and Aurora are drawn here, each 2.6 seconds (Aurora is in PhoneFxMore.cs),
-// full-screen and in the settings window. The other nine are played by PhoneShow; the settings window shows them from thumbs\fx-*.jpg.
+// full-screen and in the settings window. The other fifteen are played by PhoneShow; the settings window shows them from thumbs\fx-*.jpg.
 partial class PhoneFx : FrameworkElement
 {
-    public static readonly string[] Names = { "Rainbow", "Portal", "Volcano", "Goal", "Aurora", "Meteor", "Wave", "Plane", "Fireworks", "Genie", "Balloons" }, Says = { "A band of light", "By rocket through the stars", "Into the fire", "Into the net", "Northern lights", "Out of the sky", "Riding the water", "Folded and flown", "A burst of colour", "Out of the lamp", "Up and away" };
+    public static readonly string[] Names = { "Rainbow", "Portal", "Volcano", "Goal", "Aurora", "Meteor", "Wave", "Plane", "Fireworks", "Genie", "Balloons", "Saucer", "Polaroid", "Blind", "Bungee", "Trapdoor", "Bubble" }, Says = { "A band of light", "By rocket through the stars", "Into the fire", "Into the net", "Northern lights", "Out of the sky", "Riding the water", "Folded and flown", "A burst of colour", "Out of the lamp", "Up and away", "By flying saucer", "Printed and shaken", "Down on a roller blind", "On a striped cord", "Through the floor", "Blown in soap" };
     // Fetch and Dig were taken out in v1.11: whoever had one gets its replacement
     public static string Chosen { get { string n = Settings.Get("phone.fx", "Rainbow"); return n == "Fetch" ? "Fireworks" : n == "Dig" ? "Genie" : n; } }
     const double Long = 2.6;
@@ -36,7 +36,7 @@ partial class PhoneFx : FrameworkElement
             return;
         }
         fx = new PhoneFx { Name_ = name, Photo = photo };
-        win = new Window { Left = 0, Top = 0, Width = SystemParameters.PrimaryScreenWidth, Height = SystemParameters.PrimaryScreenHeight, Content = fx };
+        win = new Window { Left = Scr.L, Top = Scr.T, Width = Scr.W, Height = Scr.H, Content = fx };
         UI.Overlay(win, true); win.SourceInitialized += (s, e) => Native.MakeClickThrough(new WindowInteropHelper(win).Handle);
         began = DateTime.Now; win.Show();
         var last = DateTime.MinValue; EventHandler tick = null;

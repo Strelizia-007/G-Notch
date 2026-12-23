@@ -24,6 +24,8 @@ class PopMenu : DropPanel
         SizeChanged += (s, e) => Place();
         // the dock never takes focus, so give the menu focus ourselves: Esc and clicking elsewhere then close it
         Loaded += (s, e) => Native.Front(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+        System.Windows.Input.KeyboardNavigation.SetDirectionalNavigation(Body, System.Windows.Input.KeyboardNavigationMode.Cycle);
+        KeyDown += (s, e) => { bool down = e.Key == System.Windows.Input.Key.Down; if (!(System.Windows.Input.Keyboard.FocusedElement is Tap) && (down || e.Key == System.Windows.Input.Key.Up)) { e.Handled = true; Body.MoveFocus(new System.Windows.Input.TraversalRequest(down ? System.Windows.Input.FocusNavigationDirection.First : System.Windows.Input.FocusNavigationDirection.Last)); } };
         if (open != null && open.IsLoaded) open.Close();
         open = this;
     }
@@ -32,8 +34,8 @@ class PopMenu : DropPanel
     void Place()
     {
         if (besideDock) { DockBar.PlaceBeside(this); return; }
-        Left = Math.Max(4, Math.Min(SystemParameters.PrimaryScreenWidth - ActualWidth - 4, centerX - ActualWidth / 2));
-        Top = Down ? Math.Min(bottomY, SystemParameters.PrimaryScreenHeight - ActualHeight - 4) : Math.Max(4, bottomY - ActualHeight);
+        Left = Math.Max(Scr.L + 4, Math.Min(Scr.R - ActualWidth - 4, centerX - ActualWidth / 2));
+        Top = Down ? Math.Min(bottomY, Scr.B - ActualHeight - 4) : Math.Max(Scr.T + 4, bottomY - ActualHeight);
     }
 
     public PopMenu Header(string text)
@@ -58,6 +60,7 @@ class PopMenu : DropPanel
         (to ?? Body).Children.Add(b); return this;
     }
 
+    public PopMenu Add(UIElement e) { (to ?? Body).Children.Add(e); return this; }
     public PopMenu Line() { (to ?? Body).Children.Add(new Border { Height = 1, Background = UI.B(0x22FFFFFF), Margin = new Thickness(8, 5, 8, 5) }); return this; }
 }
 

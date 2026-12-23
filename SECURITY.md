@@ -6,7 +6,7 @@ Only the newest version on `beta` gets fixes.
 
 ## Report a problem
 
-Please don't open a public issue. Use [Report a vulnerability](https://github.com/Strelizia-007/G-Notch/security/advisories/new) on the Security page, and say what you did, what happened and which version you use. This is a free project kept up in spare time, so an answer can take some days.
+Please don't open a public issue. Use [Report a vulnerability](https://github.com/xJoyal/G-Notch/security/advisories/new) on the Security page, and say what you did, what happened and which version you use. This is a free project kept up in spare time, so an answer can take some days.
 
 ## What to look at
 

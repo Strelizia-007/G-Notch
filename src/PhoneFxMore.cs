@@ -9,8 +9,8 @@ partial class PhoneFx
 {
     // The groups the settings window shows.
     public static readonly Tuple<string, string[]>[] Groups = {
-        Tuple.Create("Light", new[] { "Rainbow", "Aurora", "Fireworks" }), Tuple.Create("Space", new[] { "Portal", "Meteor" }), Tuple.Create("Nature", new[] { "Volcano", "Wave" }),
-        Tuple.Create("Play", new[] { "Goal", "Plane" }), Tuple.Create("Magic", new[] { "Genie", "Balloons" }) };
+        Tuple.Create("Light", new[] { "Rainbow", "Aurora", "Fireworks" }), Tuple.Create("Space", new[] { "Saucer", "Portal", "Meteor" }), Tuple.Create("Nature", new[] { "Volcano", "Wave" }),
+        Tuple.Create("Play", new[] { "Goal", "Plane", "Bungee", "Trapdoor" }), Tuple.Create("Magic", new[] { "Genie", "Balloons", "Bubble" }), Tuple.Create("Studio", new[] { "Polaroid", "Blind" }) };
 
     static double Ease(double x) { x = Clamp(x); return x * x * (3 - 2 * x); }
     static double Mix(double a, double b, double k) { return a + (b - a) * k; }

@@ -9,7 +9,7 @@ using System.Windows.Media;
 // at the bottom), so for dock clicks Germu switches Windows' animation off for that window and draws its own instead:
 // a live picture of the window (a DWM thumbnail, the same thing Alt+Tab shows) shrinking into the dock icon or growing
 // out of it, from whichever side the dock is on.
-static class Zoom
+static partial class Zoom
 {
     const int Ms = 260;
     static Window overlay;
@@ -45,7 +45,7 @@ static class Zoom
     {
         if (overlay != null) return;
         overlay = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, AllowsTransparency = false, Background = Brushes.Transparent,
-            ShowInTaskbar = false, Topmost = true, ShowActivated = false, Width = 1, Height = 1, Left = -10, Top = -10, Title = "Germu zoom" };
+            ShowInTaskbar = false, Topmost = true, ShowActivated = false, Width = 1, Height = 1, Left = -10, Top = -10, Title = "G-Notch zoom" };
         overlay.SourceInitialized += (s, e) =>
         {
             ov = new WindowInteropHelper(overlay).Handle;
@@ -60,12 +60,12 @@ static class Zoom
     // Hidden behind WPF's back: a window WPF itself hides is no longer drawn, and the still in Hold would stay blank
     static void HideOverlay() { SetWindowPos(ov, IntPtr.Zero, 0, 0, 0, 0, 0x1 | 0x2 | 0x4 | 0x10 | 0x80); }
 
-    // The screen in pixels; the thumbnail's coordinates are the overlay's, which covers it from (0,0)
-    static System.Drawing.Rectangle Screen { get { return System.Windows.Forms.Screen.PrimaryScreen.Bounds; } }
+    // What the overlay covers, in pixels: G-Notch's screen, and the window's own if that is another. The thumbnail's coordinates count from its corner
+    static System.Drawing.Rectangle Screen;
 
     static RECT Bounds(IntPtr w)
     {
-        RECT r; if (DwmGetWindowAttribute(w, 9, out r, Marshal.SizeOf(typeof(RECT))) == 0) return r;   // the visible frame, without the invisible resize border
+        RECT r; if (DwmGetWindowAttribute(w, 9, out r, Marshal.SizeOf(typeof(RECT))) == 0) { var o = Scr.Ours(new Native.RECT { Left = r.Left, Top = r.Top, Right = r.Right, Bottom = r.Bottom }); return new RECT { Left = o.Left, Top = o.Top, Right = o.Right, Bottom = o.Bottom }; }   // the visible frame, without the invisible resize border
         return new RECT();
     }
 
@@ -106,7 +106,7 @@ static class Zoom
         var ai = new ANIMINFO { cbSize = 8 };
         if (on && hook == IntPtr.Zero)
         {
-            SystemParametersInfo(0x48, 8, ref ai, 0); animWas = ai.iMinAnimate;   // SPI_GETANIMATION
+            animWas = (Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop\WindowMetrics", "MinAnimate", "1") as string) == "0" ? 0 : 1;   // your saved choice: after a crash Windows would only tell what G-Notch set
             ai.iMinAnimate = 0; SystemParametersInfo(0x49, 8, ref ai, 2);        // SPI_SETANIMATION, this session only
             proc = (h, ev, w, obj, child, th, t) =>
             {
@@ -156,22 +156,21 @@ static class Zoom
     public static void Open(Window win, RECT? icon)
     {
         IntPtr w = new WindowInteropHelper(win).EnsureHandle(); Action front = () => { Cloak(w, false); win.Activate(); Native.SetForegroundWindow(w); };
-        if (icon == null || Busy || !SystemParameters.ClientAreaAnimation) { win.Show(); front(); return; }
+        if (icon == null || Busy || !Motions.Full) { win.Show(); front(); return; }
         Transitions(w, false); Cloak(w, true); EventHandler drawn = null;
         drawn = (s, e) => { win.ContentRendered -= drawn; RECT to = Bounds(w); if (busy || !Start(w, icon.Value, 0)) { front(); Transitions(w, true); return; } Run(icon.Value, to, 40, 255, false, () => End(w, front)); };
         win.ContentRendered += drawn; win.ShowActivated = false; win.Show();   // it gets the keyboard once it is there to see
     }
     public static bool Close(Window win, RECT? icon, Action done)
     {
-        IntPtr w = new WindowInteropHelper(win).Handle; if (icon == null || Busy || win.WindowState == WindowState.Minimized || !SystemParameters.ClientAreaAnimation) return false;
+        IntPtr w = new WindowInteropHelper(win).Handle; if (icon == null || Busy || win.WindowState == WindowState.Minimized || !Motions.Full) return false;
         RECT from = Bounds(w); Transitions(w, false); if (!Start(w, from, 255)) { Transitions(w, true); return false; }
         Cloak(w, true); Run(from, icon.Value, 255, 40, true, () => { End(w, null); done(); }); return true;
     }
 
     static bool Start(IntPtr w, RECT at, byte opacity)
     {
-        Ensure();
-        var s = Screen;
+        Ensure(); var s = Screen = System.Drawing.Rectangle.Union(Scr.Px, Scr.Around(w));
         SetWindowPos(ov, new IntPtr(-1), s.Left, s.Top, s.Width, s.Height, 0x10 | 0x40);   // topmost, no activate, show
         if (DwmRegisterThumbnail(ov, w, out thumb) != 0) { HideOverlay(); return false; }
         busy = true;
@@ -205,7 +204,7 @@ static class Zoom
     static void Hold(IntPtr w, RECT at, Action bring)
     {
         var s = Screen; var r = System.Drawing.Rectangle.Intersect(s, System.Drawing.Rectangle.FromLTRB(at.Left, at.Top, at.Right, at.Bottom)); if (r.Width < 1 || r.Height < 1 || Private.Hidden(w)) { End(w, bring); return; }
-        double k = s.Width / SystemParameters.PrimaryScreenWidth; System.Windows.Controls.Image still;
+        double k = Scr.K; System.Windows.Controls.Image still;
         try
         {
             using (var b = new System.Drawing.Bitmap(r.Width, r.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb))

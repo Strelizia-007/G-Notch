@@ -74,16 +74,19 @@ partial class DockBar
         var all = new List<double>(); foreach (var t in new[] { startTile, searchTile }) if (t != null && t.IsVisible | global::Notch.Force != null) all.Add(t.TranslatePoint(new Point(19, 19), row).X - (t.RenderTransform.Value.OffsetX) + Off);
         all.AddRange(items.Select(i => i.View.TranslatePoint(new Point(Slot / 2, 0), row).X + Off)); spots = all.ToArray(); if (animating && look == "nook") return; glass.SpotX = (double[])spots.Clone(); glass.SpotS = spots.Select(x => 1.0).ToArray(); glass.InvalidateVisual();
     }
+    // words, signs and accents that lie on the dock itself: dark on a light surface
+    static readonly SolidColorBrush Fg = new SolidColorBrush(Colors.White), Fg2 = new SolidColorBrush(Color.FromRgb(0xA1, 0xA1, 0xAA)); bool pale; Brush FgA { get { return pale ? UI.AccentInk : UI.Accent; } }
     // Start and search belong to the bar they are in
     void DressTiles()
     {
-        bool pale = global::Notch.SurfaceLight[global::Notch.Surface()]; Brush ink = look == "pulse" ? UI.Accent : look == "nook" ? (pale ? UI.B(0xFF1E1A22) : UI.White) : UI.B(0xFF1A1A1A);
+        bool pale = global::Notch.SurfaceLight[global::Notch.Surface()]; Fg.Color = pale ? Color.FromRgb(0x1E, 0x1A, 0x22) : Colors.White; Fg2.Color = pale ? Color.FromRgb(0x5A, 0x55, 0x60) : Color.FromRgb(0xA1, 0xA1, 0xAA); this.pale = pale; divider.Fill = pale ? UI.B(0x40000000) : UI.B(0x55FFFFFF); Brush ink = look == "pulse" ? FgA : look == "nook" ? (pale ? UI.B(0xFF1E1A22) : UI.White) : UI.B(0xFF1A1A1A);
         foreach (var t in new[] { startTile, searchTile }) if (t != null)
         {
             t.CornerRadius = new CornerRadius(look == "droplet" ? 19 : look == "pulse" ? 4 : 10); t.Background = look == "nook" ? Brushes.Transparent : look == "pulse" ? UI.B(0x14FFFFFF) : UI.B(0xE6FFFFFF);
-            t.BorderBrush = UI.Accent; t.BorderThickness = new Thickness(look == "pulse" ? 1 : 0);
+            t.BorderBrush = FgA; t.BorderThickness = new Thickness(look == "pulse" ? 1 : 0);
         }
-        if (searchTile != null) ((TextBlock)searchTile.Child).Foreground = ink; divider.Opacity = look == "droplet" ? 0 : 1;
+        if (startTile != null) foreach (Shape q in ((Panel)startTile.Child).Children) q.Fill = look == "pulse" || look == "nook" ? FgA : Skin.Light(Theme.Accent) > 190 ? UI.AccentInk : UI.Accent;   // the others have a white tile
+        bSky.Foreground = bCount.Foreground = FgA; foreach (var it in items) it.Dot.Fill = DotInk; if (searchTile != null) ((TextBlock)searchTile.Child).Foreground = ink; divider.Opacity = look == "droplet" ? 0 : 1;
     }
     double DividerShift(double[] x, double[] at) { double d = divider.TranslatePoint(new Point(0, 0), row).X - divider.RenderTransform.Value.OffsetX; for (int i = 0; i < at.Length; i++) if (at[i] > d) return i == 0 ? x[0] : (x[i - 1] + x[i]) / 2; return x[x.Length - 1]; }
     // size: how big each icon is (1 = normal), at: its centre. Gives the shift of every icon, and how far the two ends of the bar move out.
@@ -99,7 +102,7 @@ partial class DockBar
         left = under; right = sum - under; return x;
     }
     // Droplet: the clicked icon jumps out of the liquid and falls back
-    void Jump(double x) { if (look != "droplet") return; foreach (var it in items) if (Math.Abs(x - it.Center) < Slot / 2) { it.VY = -430; it.VS = 2.2; } }
+    void Jump(double x) { if (look != "droplet" || !Motions.Full) return; foreach (var it in items) if (Math.Abs(x - it.Center) < Slot / 2) { it.VY = -430; it.VS = 2.2; } }
 
     // ---- Minimal: closed to a short bar until the cursor comes near ----
     double open = 1, openV; bool wantOpen = true; DateTime nearAt = DateTime.Now; readonly ScaleTransform rowSize = new ScaleTransform(1, 1);
@@ -119,31 +122,31 @@ partial class DockBar
     {
         row.RenderTransformOrigin = new Point(.5, 1); row.RenderTransform = rowSize; if (look != "mini") { open = 1; wantOpen = true; } nearAt = DateTime.Now; ShowOpen(); lens = double.NaN; glass.Grow(0, 0);
         double foot = look == "horizon" || look == "droplet" || look == "nook" || look == "pulse" ? (Base - 38) / 2 : 9; rowShift = 0;
-        if (startTile != null) { startTile.RenderTransform = Transform.Identity; startTile.Margin = new Thickness(6, 0, 6, foot); } if (searchTile != null) { searchTile.RenderTransform = Transform.Identity; searchTile.Margin = new Thickness(0, 0, 6, foot); } DressTiles(); divider.RenderTransform = new TranslateTransform(); divider.Margin = new Thickness(4, 0, 4, look == "horizon" ? (Base - 32) / 2 : 12);
+        if (startTile != null) { startTile.RenderTransform = Transform.Identity; startTile.Margin = new Thickness(6, 0, 6, foot); } if (searchTile != null) { searchTile.LayoutTransform = new RotateTransform(-Angle(side)); searchTile.RenderTransform = Transform.Identity; searchTile.Margin = new Thickness(0, 0, 6, foot); } DressTiles(); divider.RenderTransform = new TranslateTransform(); divider.Margin = new Thickness(4, 0, 4, look == "horizon" ? (Base - 32) / 2 : 12);
         bool hz = look == "horizon"; barLeft.Visibility = barRight.Visibility = hz ? Visibility.Visible : Visibility.Collapsed; if (hz && cells.Count > 0) DressBar();   // first call: the parts are not there yet
     }
 
     // ---- Horizon: what else is in the bar ----
     readonly StackPanel barLeft = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
     readonly StackPanel barRight = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
-    readonly Border bArt = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(8) }; readonly TextBlock bTitle = UI.Text("", 12, UI.White, FontWeights.SemiBold), bArtist = UI.Text("", 10.5, UI.Grey, FontWeights.Normal), bBuds = UI.Text("", 11.5, UI.White, FontWeights.SemiBold), bTemp = UI.Text("", 12, UI.White, FontWeights.SemiBold), bSky = UI.Glyph("\uE706", 15, UI.Accent), bTime = UI.Text("", 13, UI.White, FontWeights.SemiBold), bDate = UI.Text("", 10.5, UI.Grey, FontWeights.Normal), bBat = UI.Glyph("\uEBAA", 16, UI.White), bPct = UI.Text("", 12, UI.White, FontWeights.SemiBold), bNet = UI.Glyph("\uE701", 14, UI.White), bVol = UI.Glyph("\uE767", 14, UI.White), bCount = UI.Text("", 10, UI.Accent, FontWeights.SemiBold);
+    readonly Border bArt = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(8) }; readonly TextBlock bTitle = UI.Text("", 12, Fg, FontWeights.SemiBold), bArtist = UI.Text("", 10.5, Fg2, FontWeights.Normal), bBuds = UI.Text("", 11.5, Fg, FontWeights.SemiBold), bTemp = UI.Text("", 12, Fg, FontWeights.SemiBold), bSky = UI.Glyph("\uE706", 15, UI.Accent), bTime = UI.Text("", 13, Fg, FontWeights.SemiBold), bDate = UI.Text("", 10.5, Fg2, FontWeights.Normal), bBat = UI.Glyph("\uEBAA", 16, Fg), bPct = UI.Text("", 12, Fg, FontWeights.SemiBold), bNet = UI.Glyph("\uE701", 14, Fg), bVol = UI.Glyph("\uE767", 14, Fg), bCount = UI.Text("", 10, UI.Accent, FontWeights.SemiBold);
     Border bSong, bHead, bWeather, bApps, bWifi, bSound, bBattery, bClock, bNotes; readonly List<Border> cells = new List<Border>();
     void BuildBar(Grid host)
     {
         host.Children.Add(barLeft); host.Children.Add(barRight);
         var names = new StackPanel { Margin = new Thickness(9, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }; bTitle.MaxWidth = bArtist.MaxWidth = 150; names.Children.Add(bTitle); names.Children.Add(bArtist);
-        bSong = Part(barLeft, Line(bArt, names), Media.PlayPause, "Play / pause"); bHead = Part(barLeft, Line(UI.Glyph("\uE7F6", 15, UI.White), bBuds), () => App.Open(new ControlCenter()), "Headphones");
+        bSong = Part(barLeft, Line(bArt, names), Media.PlayPause, "Play / pause"); bHead = Part(barLeft, Line(UI.Glyph("\uE7F6", 15, Fg), bBuds), () => App.Open(new ControlCenter()), "Headphones");
         bWeather = Part(barRight, Line(bSky, bTemp), () => App.Open(new Widgets()), "Weather and widgets");
-        var arrow = UI.Glyph("\uE70E", 13, UI.White); arrow.RenderTransformOrigin = new Point(.5, .5); arrow.RenderTransform = arrowTurn;
+        var arrow = UI.Glyph("\uE70E", 13, Fg); arrow.RenderTransformOrigin = new Point(.5, .5); arrow.RenderTransform = arrowTurn;
         bApps = Part(barRight, arrow, () => { double cx, top; Anchor(bApps, out cx, out top); var pop = new TrayPop(BgApps.Read(), cx, top); pop.Loaded += (s, e) => TurnArrow(true); pop.Closing += (s, e) => TurnArrow(false); App.Open(pop); }, "Apps in the background");
         bWifi = Part(barRight, bNet, () => App.Open(new ControlCenter()), "Wi-Fi and more"); bSound = Part(barRight, bVol, () => App.Open(new ControlCenter()), "Volume. Scroll to change it");
         bSound.MouseWheel += (s, e) => { VolumeKeys.Press(e.Delta > 0 ? 0xAF : 0xAE); PaintBar(); e.Handled = true; };
         bBattery = Part(barRight, Line(bBat, bPct), () => App.Open(new ControlCenter()), "Battery");
         var clock = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; bTime.HorizontalAlignment = bDate.HorizontalAlignment = HorizontalAlignment.Center; clock.Children.Add(bTime); clock.Children.Add(bDate);
         bClock = Part(barRight, clock, () => App.Open(new Widgets()), null);
-        bCount.Margin = new Thickness(3, 0, 0, 8); bNotes = Part(barRight, Line(UI.Glyph("\uEA8F", 15, UI.White), bCount), App.ShowNotes, "Notifications");
+        bCount.Margin = new Thickness(3, 0, 0, 8); bNotes = Part(barRight, Line(UI.Glyph("\uEA8F", 15, Fg), bCount), App.ShowNotes, "Notifications");
         Menu_(bWifi, "Network", m => m.Item("\uE774", "Network settings", () => WinTools.Page("network-status")).Item("\uE701", "Wi-Fi networks", () => WinTools.Page("network-wifi")).Item("\uE90F", "Fix network problems", () => WinTools.Page("troubleshoot")));
-        Menu_(bSound, "Sound", m => m.Item(Audio.Muted ? "\uE767" : "\uE74F", Audio.Muted ? "Unmute" : "Mute", () => { Audio.Muted = !Audio.Muted; PaintBar(); }).Item("\uE9E9", "Volume of each app", () => App.Open(new MixerPanel())).Item("\uE713", "Sound settings", () => WinTools.Page("sound")));
+        Menu_(bSound, "Sound", m => Outputs.Fill(m).Item(Audio.Muted ? "\uE767" : "\uE74F", Audio.Muted ? "Unmute" : "Mute", () => { Audio.Muted = !Audio.Muted; PaintBar(); }).Item("\uE9E9", "Volume of each app", () => App.Open(new MixerPanel())).Item("\uE713", "Sound settings", () => WinTools.Page("sound")));
         Menu_(bBattery, "Battery", m => m.Item("\uE945", "Power settings", () => WinTools.Page("powersleep")).Item("\uE83E", "Energy saver settings", () => WinTools.Page("batterysaver")));
         Menu_(bClock, "Date and time", m => m.Item("\uE823", "Change date and time", () => WinTools.Page("dateandtime")).Item("\uE787", "Calendar and widgets", () => App.Open(new Widgets())));
         Menu_(bNotes, "Notifications", m => m.Item("\uEA8F", "Notification centre", App.ShowNotes).Item("\uE713", "Notification settings", () => WinTools.Page("notifications")));
@@ -157,7 +160,7 @@ partial class DockBar
     // right-click anywhere else on the dock: what Windows' taskbar offers there
     void BarMenu(MouseButtonEventArgs e)
     {
-        e.Handled = true; preview.Hide(); double k = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth; var p = System.Windows.Forms.Control.MousePosition;
+        e.Handled = true; preview.Hide(); double k = Scr.K; var p = System.Windows.Forms.Control.MousePosition;
         AnchorRect = new Rect(side == 0 ? p.X / k : side == 1 ? Left : Left + Width - Base, side == 0 ? Top + Height - Base : p.Y / k, side == 0 ? 0 : Base, side == 0 ? Base : 0); beside = side != 0;
         bool hides = Settings.DockAutoHide; int some = WinTools.Loose().Count; var m = new PopMenu(p.X / k, Top + Height - Base - 10).Item("\uE9D9", "Task Manager", WinTools.TaskManager).Item("\uE7F4", "Show desktop", WinTools.Desktop);
         if (some > 1) m.Line().Item("\uE8A7", "Cascade windows", () => WinTools.Arrange(0, WinTools.Loose())).Item("\uE745", "Windows side by side", () => WinTools.Arrange(1, WinTools.Loose())).Item("\uE746", "Windows stacked", () => WinTools.Arrange(2, WinTools.Loose()));
@@ -168,7 +171,7 @@ partial class DockBar
     void TurnArrow(bool on)
     {
         arrowOut = on; double rest = side == 1 ? 90 : side == 2 ? -90 : 0;
-        arrowTurn.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(rest + (on ? 180 : 0), TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 320 : 0)) { EasingFunction = new BackEase { Amplitude = .5, EasingMode = EasingMode.EaseOut } });
+        arrowTurn.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(rest + (on ? 180 : 0), TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 320 : 0)) { EasingFunction = Motions.Ease(new BackEase { Amplitude = .5, EasingMode = EasingMode.EaseOut }) });
     }
     static StackPanel Line(params UIElement[] e)
     {
@@ -192,7 +195,7 @@ partial class DockBar
         Action<Border, bool> show = (c, on) => c.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         show(bApps, Shown.Bar("apps")); show(bWifi, Shown.Bar("wifi")); bNet.Text = Shown.NetGlyph; show(bNotes, Shown.Bar("notes")); try { bVol.Text = Shown.SoundGlyph(Audio.Volume, Audio.Muted); } catch (Exception) { } show(bSound, Shown.Bar("sound"));
         bool time = Shown.Bar("clock"), date = Shown.Bar("date"); bTime.Visibility = time ? Visibility.Visible : Visibility.Collapsed; bDate.Visibility = date ? Visibility.Visible : Visibility.Collapsed; show(bClock, time || date);
-        bool cell = Shown.HasBattery && Shown.Bar("battery"); show(bBattery, cell); if (cell) { var p = System.Windows.Forms.SystemInformation.PowerStatus; bool plugged = p.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Online; bBat.Text = Shown.BatteryGlyph(p.BatteryLifePercent, plugged); bPct.Text = Math.Round(p.BatteryLifePercent * 100) + "%"; bBat.Foreground = plugged ? UI.B(0xFF7EE08A) : p.BatteryLifePercent <= .15 ? UI.B(0xFFFF6B6B) : UI.White; }
+        bool cell = Shown.HasBattery && Shown.Bar("battery"); show(bBattery, cell); if (cell) { var p = System.Windows.Forms.SystemInformation.PowerStatus; bool plugged = p.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Online; bBat.Text = Shown.BatteryGlyph(p.BatteryLifePercent, plugged); bPct.Text = Math.Round(p.BatteryLifePercent * 100) + "%"; bBat.Foreground = plugged ? (pale ? UI.B(0xFF1E8E3E) : UI.B(0xFF7EE08A)) : p.BatteryLifePercent <= .15 ? UI.B(0xFFFF6B6B) : Fg; }
         if (look == "horizon" && glass.Width > 0) Share(glass.Width);
     }
     // The icons and the parts at both ends share one bar. The icons give way first: they move aside, then stand closer. Only when that isn't enough

@@ -14,7 +14,7 @@ partial class DockBar
 {
     // ---- sound: an app that is playing has small moving bars on its icon; scroll there for its volume, middle click mutes it (Mouse_ in DockMarks.cs) ----
     static bool SoundOn { get { return Settings.Bool("dock.sound", true); } }
-    bool hearing; readonly Dictionary<string, double> heard = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+    volatile bool hearing; readonly Dictionary<string, double> heard = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
     class Bars { public Border View; public Border[] Bar = new Border[3]; public TextBlock Mute; public double Level; }
     readonly Dictionary<Item, Bars> bars = new Dictionary<Item, Bars>();
 
@@ -34,16 +34,17 @@ partial class DockBar
     // Who is playing is looked up every second and a half, away from the screen's thread; how loud, eight times a second while someone is.
     void Hear()
     {
-        if (hearing || !active || tucked || !SoundOn) { if (!SoundOn && bars.Count > 0) Quiet(); return; } hearing = true; foreach (var gone in bars.Keys.Except(items).ToList()) bars.Remove(gone); var mine = items.Where(i => i.Exe != null || i.Members != null).ToList();
+        if (hearing || !active || tucked || !SoundOn) { if (!SoundOn && bars.Count > 0) Quiet(); return; } hearing = true; foreach (var gone in bars.Keys.Except(items).ToList()) bars.Remove(gone); var mine = items.Where(i => i.Exe != null || i.Members != null).ToList(); bool none = bars.Count == 0;
         Task.Run(() =>
         {
             var all = AppVolume.Read(); var until = DateTime.UtcNow.AddSeconds(1.4); bool first = true;
             do
             {
-                var now = all.Where(a => a.Path.Length > 0).Select(a => new { a.Key, Level = a.Playing ? a.Peak : 0, Muted = a.Muted }).ToList(); if (!first && now.All(x => x.Level < .001)) break;
-                Dispatcher.BeginInvoke(new Action(() => { foreach (var it in mine) { var x = now.Where(n => Has(it, n.Key)).OrderByDescending(n => n.Level).FirstOrDefault(); Draw(it, x == null ? 0 : x.Level, x != null && x.Muted); } })); first = false; Thread.Sleep(125);
+                var now = all.Where(a => a.Path.Length > 0).Select(a => new { a.Key, Level = a.Playing && (Sounds.Now != null || !string.Equals(a.Key, SelfExe, StringComparison.OrdinalIgnoreCase)) ? a.Peak : 0, Muted = a.Muted }).ToList(); if (!first && now.All(x => x.Level < .001)) break;
+                if (!none || now.Any(x => x.Level >= .001 || x.Muted))   // else there is nothing to draw: the screen's thread sleeps on
+                    Dispatcher.BeginInvoke(new Action(() => { foreach (var it in mine) { var x = now.Where(n => Has(it, n.Key)).OrderByDescending(n => n.Level).FirstOrDefault(); Draw(it, x == null ? 0 : x.Level, x != null && x.Muted); } })); first = false; Thread.Sleep(125);
             } while (DateTime.UtcNow < until);
-        }).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() => { hearing = false; if (t.Exception != null) App.Log("sound on icons: " + t.Exception.InnerException.Message); })));
+        }).ContinueWith(t => { hearing = false; if (t.Exception != null) App.Log("sound on icons: " + t.Exception.InnerException.Message); });
     }
     void Quiet() { foreach (var b in bars.Values) b.View.Visibility = Visibility.Collapsed; }
     static bool Has(Item it, string exe) { return it.Members != null ? it.Members.Contains(exe, StringComparer.OrdinalIgnoreCase) : string.Equals(it.Exe, exe, StringComparison.OrdinalIgnoreCase); }
@@ -53,8 +54,8 @@ partial class DockBar
         if (!bars.TryGetValue(it, out b))
         {
             if (!on) return; b = new Bars(); var row_ = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            for (int i = 0; i < 3; i++) row_.Children.Add(b.Bar[i] = new Border { Width = 2.2, Height = 3, CornerRadius = new CornerRadius(1.1), Background = UI.Accent, Margin = new Thickness(.8, 0, .8, 0), VerticalAlignment = VerticalAlignment.Center });
-            b.Mute = UI.Glyph("\uE74F", 9, UI.White); b.Mute.HorizontalAlignment = HorizontalAlignment.Center; b.View = new Border { Width = 18, Height = 15, CornerRadius = new CornerRadius(7.5), Background = UI.B(0xE6101014), IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = new Grid { Children = { row_, b.Mute } } };
+            for (int i = 0; i < 3; i++) row_.Children.Add(b.Bar[i] = new Border { Width = 2.2, Height = 3, CornerRadius = new CornerRadius(1.1), Background = UI.Exact, Margin = new Thickness(.8, 0, .8, 0), VerticalAlignment = VerticalAlignment.Center });
+            b.Mute = UI.Glyph("\uE74F", 9, UI.Exact); b.Mute.HorizontalAlignment = HorizontalAlignment.Center; b.View = new Border { Width = 20, Height = 17, CornerRadius = new CornerRadius(8.5), Background = UI.Badge, BorderBrush = UI.BadgeEdge, BorderThickness = new Thickness(1), IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = new Grid { Children = { row_, b.Mute } } };
             Corners(it).Children.Add(b.View); bars[it] = b;
         }
         b.View.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (!on) return; bool left = Counted(it); b.View.HorizontalAlignment = left ? HorizontalAlignment.Left : HorizontalAlignment.Right; b.View.Margin = left ? new Thickness(-5, -4, 0, 0) : new Thickness(0, -3, -4, 0); b.Mute.Visibility = muted ? Visibility.Visible : Visibility.Collapsed;
@@ -76,6 +77,25 @@ partial class DockBar
     internal static void TakeOut(string group, string app) { var all = Groups(); var g = all.FirstOrDefault(x => x.Name == group); if (g != null) g.Apps.RemoveAll(a => string.Equals(a, app, StringComparison.OrdinalIgnoreCase)); Keep(all); }
     internal static bool Rename(string from, string to) { to = to.Replace("|", " ").Trim(); var all = Groups(); var g = all.FirstOrDefault(x => x.Name == from); if (g == null || to.Length == 0 || all.Any(x => x != g && x.Name == to)) return false; g.Name = to; Keep(all); return true; }
     internal static void Ungroup(string name) { Keep(Groups().Where(g => g.Name != name).ToList()); }
+    // Apps you pinned here yourself (Start menu, Settings > Dock): programs, app IDs or shortcuts, after the pins of Windows' taskbar.
+    static List<string> taskbarPins = new List<string>();   // of the last LoadPins, removed ones too
+    internal static List<string> Own() { return Settings.Get("dock.apps", "").Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries).ToList(); }
+    internal static bool Has(IEnumerable<string> all, string app) { return all.Any(a => SameApp(a, app)); }
+    internal static List<string> Without(IEnumerable<string> all, params string[] apps) { return all.Where(a => !Has(apps.Where(x => x != null), a)).ToList(); }
+    static bool IsLink(string app) { return app.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || app.EndsWith(".url", StringComparison.OrdinalIgnoreCase); }
+    static string LinkTo(string lnk) { return Shortcut.Target(lnk) ?? AppId.KeyOfLink(lnk); }
+    internal static List<string> Pins() { return taskbarPins.Concat(Own()).Where(a => !Gone(a) && (AppId.Exists(a) || IsLink(a) && System.IO.File.Exists(a))).Distinct(StringComparer.OrdinalIgnoreCase).ToList(); }
+    internal static bool OnDock(string app) { return !Gone(app) && (Has(taskbarPins, app) || Has(Own(), app)) || Grouped(app); }
+    internal static void Pin(string app)
+    {
+        Settings.Set("dock.removed", string.Join("|", Without(Removed(), app, IsLink(app) ? LinkTo(app) : null)));
+        if (!Has(taskbarPins, app) && !Has(Own(), app)) Settings.Set("dock.apps", string.Join("|", Own().Concat(new[] { app }))); App.RebuildDock();
+    }
+    internal static void Unpin(string app)
+    {
+        Settings.Set("dock.apps", string.Join("|", Without(Own(), app))); if (Has(taskbarPins, app)) TakeOff(app);
+        var g = Groups().FirstOrDefault(x => Has(x.Apps, app)); if (g != null) TakeOut(g.Name, app); else App.RebuildDock();
+    }
     static bool Grouped(string exe) { return exe != null && Groups().Any(g => g.Apps.Contains(exe, StringComparer.OrdinalIgnoreCase)); }
 
     const string AppData = "germu.app";

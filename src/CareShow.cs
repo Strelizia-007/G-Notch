@@ -12,18 +12,10 @@ static partial class Mascot
 {
     public static readonly string[] Wears = { "bow", "glasses", "scarf", "cap" };
     const uint Gold = 0xFFFFD166, Bow = 0xFFFF5C7A, BowDark = 0xFFC93A5B, Knit = 0xFFE4574C, KnitLight = 0xFFFFF1E0, Board = 0xFF4A69B0, Under = 0xFF334C86;
-    // left out where a look has something in that place already, or no neck to hold it
-    static void Dress(DrawingGroup g, string style, string what)
+    static void Dress(DrawingGroup g, string what)
     {
-        double dy = style == "L" ? 14 : 0;
-        if (what == "bow") { var b = new DrawingGroup { Transform = new TranslateTransform(style == "D" ? 2 : 0, dy) }; BowOf(b); g.Children.Add(b); }
-        else if (what == "cap") { var c = new DrawingGroup { Transform = new TranslateTransform(0, dy + (style == "E" ? 2 : 0)) }; CapOf(c); g.Children.Add(c); }
-        else if (what == "scarf" && !"CEHL".Contains(style)) ScarfOf(g);
-        else if (what == "glasses" && style != "G" && style != "E")
-        {
-            double lx = "BHI".Contains(style) ? 30 : 29, y = style == "A" || style == "K" ? 36 : style == "B" || style == "H" ? 34 : style == "I" ? 33 : style == "C" || style == "F" ? 32 : style == "L" ? 49 : 35;
-            GlassesOf(g, lx, y, 0);
-        }
+        Action<double, double, double, Action<DrawingGroup>> on = (k, x, y, draw) => { var d = new DrawingGroup { Transform = new MatrixTransform(k, 0, 0, k, x, y) }; draw(d); g.Children.Add(d); };
+        if (what == "bow") on(.8, 13, 12, BowOf); else if (what == "cap") on(.8, 8, 12.5, CapOf); else if (what == "scarf") on(1, 0, 5, ScarfOf); else if (what == "glasses") GlassesOf(g, 27.3, 48, 0);
     }
     internal static void BowOf(DrawingGroup g)
     {
@@ -72,7 +64,7 @@ class GermuShow : FrameworkElement
     double ringAt = -1;
 
     // kind: eyes, stand, bond (a new level, she puts on what it brings) or glad (a short hello, then she rests); fill: how full the ring gets in the last two
-    public GermuShow(string kind, double size, string wear, double fill)
+    public GermuShow(string kind, double size, string wear, double fill, bool pale = false)   // pale: it stands on a light surface
     {
         this.kind = kind; this.wear = wear ?? ""; this.fill = fill; Width = Height = size; IsHitTestVisible = false;
         var a = Theme.Accent; bool night = Dark ?? Mascot.Night(DateTime.Now); var air = Blend(a, night ? Color.FromRgb(0x2A, 0x3F, 0x8C) : Color.FromRgb(0x5C, 0xB4, 0xF0), night ? .72 : .6); var land = Blend(a, night ? Color.FromRgb(0x23, 0x55, 0x6B) : Color.FromRgb(0x58, 0xA8, 0x6A), .7);
@@ -92,12 +84,12 @@ class GermuShow : FrameworkElement
         root.Children.Add(view); var rimBrush = new LinearGradientBrush(Color.FromArgb(0xC8, 255, 255, 255), Color.FromArgb(0x28, 255, 255, 255), 90); rimBrush.Freeze(); var rim = new Pen(rimBrush, 1); rim.Freeze();
         root.Children.Add(new DrawingGroup { Transform = lid, Children = { new GeometryDrawing(null, rim, new EllipseGeometry(new Point(), 30, 30)) } });
         // the ring round it
-        var track = new Pen(UI.B(0x26FFFFFF), 3); track.Freeze(); var line = new Pen(Solid(Bright(a)), 3) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }; line.Freeze(); arc = new GeometryDrawing(null, line, Geometry.Empty);
+        var track = new Pen(pale ? UI.B(0x20000000) : UI.B(0x26FFFFFF), 3); track.Freeze(); var line = new Pen(Solid(pale ? UI.AccentInk.Color : Bright(a)), 3) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }; line.Freeze(); arc = new GeometryDrawing(null, line, Geometry.Empty);
         Mascot.Oval(beadDot, 0, -35, 3.4, 3.4, 0x55FFFFFF); Mascot.Oval(beadDot, 0, -35, 1.5, 1.5, 0xFFFFFFFF); beadDot.Transform = bead;
         root.Children.Add(new DrawingGroup { Transform = breathe, Children = { new GeometryDrawing(null, track, new EllipseGeometry(new Point(), 35, 35)), arc, beadDot } });
         if (kind == "bond")
         {
-            var wavePen = new Pen(Solid(Bright(a)), 2); wavePen.Freeze(); ripple.Children.Add(new GeometryDrawing(null, wavePen, new EllipseGeometry(new Point(), 35, 35))); ripple.Transform = wave; root.Children.Add(ripple); uint[] paint = { 0xFFFFD166, 0xFFFFFFFF, 0xFFFF7E96 };
+            var wavePen = new Pen(Solid(pale ? UI.AccentInk.Color : Bright(a)), 2); wavePen.Freeze(); ripple.Children.Add(new GeometryDrawing(null, wavePen, new EllipseGeometry(new Point(), 35, 35))); ripple.Transform = wave; root.Children.Add(ripple); uint[] paint = { 0xFFFFD166, 0xFFFFFFFF, 0xFFFF7E96 };
             for (int i = 0; i < 12; i++)
             {
                 double way = (i * 30 + 14) * Math.PI / 180; var move = new TranslateTransform(); var turn = new RotateTransform(); var g = new DrawingGroup { Transform = Both(turn, move), Opacity = 0 };
@@ -128,17 +120,15 @@ class GermuShow : FrameworkElement
     // her head in layers, each a little further from you than the next, so a turn looks round
     void Draw()
     {
-        const uint fur = 0xFFD9954F, dark = 0xFF2B1D14, light = 0xFFF6DCC0, ink = 0xFF111111; Action<DrawingGroup, string, uint> p = Mascot.Path;
-        var back = new DrawingGroup { Transform = body }; p(back, "M6 104 C6 74 18 60 40 60 C62 60 74 74 74 104 Z", dark); p(back, "M17 104 C17 76 25 63 40 63 C55 63 63 76 63 104 Z", fur); p(back, "M29 104 C27 82 32 68 40 66 C48 68 53 82 51 104 Z", light); 
-        var l = new DrawingGroup { Transform = Both(earWL, earL) }; p(l, "M12.5 32 C12 21 14.5 9 17.5 4.5 C18.3 3.5 19.4 3.6 20.3 4.4 C26 9 31 15 34 22 Z", dark); p(l, "M17 27 C16.8 20 18 14 19.6 11 C23 13.5 26.5 17.5 28.6 21.5 Z", 0xFFE7A98A);
-        var r = new DrawingGroup { Transform = Both(earWR, earR) }; p(r, "M67.5 32 C68 21 65.5 9 62.5 4.5 C61.7 3.5 60.6 3.6 59.7 4.4 C54 9 49 15 46 22 Z", dark); p(r, "M63 27 C63.2 20 62 14 60.4 11 C57 13.5 53.5 17.5 51.4 21.5 Z", 0xFFE7A98A);
-        if (wear == "bow") { var b = new DrawingGroup(); Mascot.BowOf(b); worn.Children.Add(b); }
-        var face = new DrawingGroup { ClipGeometry = new EllipseGeometry(new Point(40, 37), 27, 22) }; Mascot.Oval(face, 40, 37, 27, 22, fur);
-        var cap = new DrawingGroup { Transform = mask }; p(cap, "M40 8 C20 8 10 20 13 34 C24 29 33 31 40 38 C47 31 56 29 67 34 C70 20 60 8 40 8 Z", dark); face.Children.Add(cap);
-        var blush = new DrawingGroup { Transform = cheeks }; Mascot.Oval(blush, 21.5, 46, 4, 2.4, 0xAAFF8FA3); Mascot.Oval(blush, 58.5, 46, 4, 2.4, 0xAAFF8FA3); face.Children.Add(blush);
-        var snout = new DrawingGroup { Transform = nose }; Mascot.Oval(snout, 40, 49, 13, 9, light); Mascot.Stroke(mouth, "M34 50 Q37 53.2 40 50 Q43 53.2 46 50", ink, 1.4); snout.Children.Add(mouth);
-        Mascot.Oval(yawn, 40, 53.2, 5, 5.6, 0xFF5A1A24); Mascot.Oval(yawn, 40, 56.2, 3.3, 2.4, 0xFFFF6F8A); yawn.Transform = jaw; snout.Children.Add(yawn); Mascot.Oval(snout, 40, 44, 4.2, 3.1, ink); Mascot.Oval(snout, 38.8, 43, 1.2, .7, 0x77FFFFFF);
-        foreach (var e in new[] { eyeL, eyeR }) { double x = e.CenterX; var one = new DrawingGroup { Transform = e }; Mascot.Oval(one, x, 36.5, 5.6, 5.8, ink); openEyes.Children.Add(one); var spark = new DrawingGroup { Transform = e }; Mascot.Oval(spark, x + 1.6, 34.4, 2, 2, 0xFFFFFFFF); Mascot.Oval(spark, x - 1.8, 38.6, .9, .9, 0xAAFFFFFF); shine.Children.Add(spark); Mascot.Stroke(happyEyes, string.Format(CultureInfo.InvariantCulture, "M{0} 38 Q{1} 31 {2} 38", x - 5, x, x + 5), ink, 2.4); }
+        const uint line = 0xFFC9F0FA, dim = 0xFF8FCBE4, night = 0xF00A0E16; Action<DrawingGroup, string, uint> p = Mascot.Path; Action<DrawingGroup, string, double> neon = (g, d, w) => { Mascot.Stroke(g, d, 0x1E4FC3F0, w + 6.5); Mascot.Stroke(g, d, 0x404FC3F0, w + 3); Mascot.Stroke(g, d, line, w); };
+        var back = new DrawingGroup { Transform = body }; p(back, "M13 40 C12 58 6 74 2 104 H78 C74 74 68 58 67 40 Z", night); neon(back, "M12.4 47 C11.5 60 6 76 2 104", 2.6); neon(back, "M67.6 47 C68.5 60 74 76 78 104", 2.6); neon(back, "M34 74 Q40 79 46 74", 2);
+        var l = new DrawingGroup { Transform = Both(earWL, earL) }; p(l, "M14.5 31 Q9 24 10.6 10 Q12 -1.6 17 -1.5 Q22 -1 31.2 16.9 L30 30 Z", night); neon(l, "M14.5 31 Q9 24 10.6 10 Q12 -1.6 17 -1.5 Q22 -1 31.2 16.9", 2.7); Mascot.Stroke(l, "M19 6.6 Q24.4 11.4 26 18.4 Q21 20 18.2 24.6", dim, 2);
+        var r = new DrawingGroup { Transform = Both(earWR, earR) }; p(r, "M65.5 31 Q71 24 69.4 10 Q68 -1.6 63 -1.5 Q58 -1 48.8 16.9 L50 30 Z", night); neon(r, "M65.5 31 Q71 24 69.4 10 Q68 -1.6 63 -1.5 Q58 -1 48.8 16.9", 2.7); Mascot.Stroke(r, "M61 6.6 Q55.6 11.4 54 18.4 Q59 20 61.8 24.6", dim, 2);
+        if (wear == "bow") { var b = new DrawingGroup { Transform = new MatrixTransform(.8, 0, 0, .8, 13, 0) }; Mascot.BowOf(b); worn.Children.Add(b); }
+        var face = new DrawingGroup(); p(face, "M31.2 16.9 Q40 13 48.8 16.9 L65.5 31 Q67.8 38 68 48 L57 53 H23 L12 48 Q12.2 38 14.5 31 Z", night); neon(face, "M14.5 31 Q12.2 38 12 48", 2.7); neon(face, "M65.5 31 Q67.8 38 68 48", 2.7); neon(face, "M31.2 16.9 Q40 13 48.8 16.9", 2.7);
+        var snout = new DrawingGroup { Transform = nose }; Mascot.Stroke(mouth, "M36 50 Q40 53.4 44 50", line, 1.8); snout.Children.Add(mouth);
+        Mascot.Oval(yawn, 40, 53.2, 5, 5.6, line); Mascot.Oval(yawn, 40, 53.6, 3.7, 4.2, 0xFFFF7C98); yawn.Transform = jaw; snout.Children.Add(yawn); p(snout, "M35.8 42.7 Q36 41 40 41 Q44 41 44.2 42.7 Q43.2 46.2 40 46.3 Q36.8 46.2 35.8 42.7 Z", line);
+        foreach (var e in new[] { eyeL, eyeR }) { double x = e.CenterX; var one = new DrawingGroup { Transform = e }; Mascot.Oval(one, x, 36.5, 7, 7.4, 0x304FC3F0); Mascot.Oval(one, x, 36.5, 4.5, 5, line); openEyes.Children.Add(one); neon(happyEyes, x == 29 ? "M23.6 38.4 Q29 31 34.4 38.4" : "M45.6 38.4 Q51 31 56.4 38.4", 2.4); }
         openEyes.Children.Add(In(null, shine)); var look = new DrawingGroup { Transform = eyes }; look.Children.Add(In(pupils, openEyes)); look.Children.Add(happyEyes);
         if (wear == "glasses") { Mascot.GlassesOf(wornEyes, 29, 36.5, 0); look.Children.Add(wornEyes); }
         if (wear == "cap") Mascot.CapOf(worn); if (wear == "scarf") { var s = new DrawingGroup { Transform = Both(new ScaleTransform(.86, 1, 40, 60), new TranslateTransform(0, -3)) }; Mascot.ScarfOf(s); worn.Children.Add(s); }
@@ -212,15 +202,15 @@ class GermuShow : FrameworkElement
     double Length { get { return kind == "glad" ? 5 : kind == "wear" ? 4.8 : kind == "bond" ? 5.6 : Close; } }
     public void Play(double from = 0)
     {
-        Stop(); began = DateTime.UtcNow.AddSeconds(-from); if (!SystemParameters.ClientAreaAnimation && kind != "eyes" && kind != "stand") { At(kind == "glad" ? 9 : 4.8); return; }
+        Stop(); began = DateTime.UtcNow.AddSeconds(-from); if (!Motions.Full && kind != "eyes" && kind != "stand") { At(kind == "glad" ? 9 : 4.8); return; }
         calm.Tick -= Frame; calm.Tick += Frame; Unloaded -= Gone; Unloaded += Gone;
-        if (!SystemParameters.ClientAreaAnimation) { calm.Interval = TimeSpan.FromSeconds(1); Frame(null, null); calm.Start(); return; }
+        if (!Motions.Full) { calm.Interval = TimeSpan.FromSeconds(1); Frame(null, null); calm.Start(); return; }
         At(from); quick = true; CompositionTarget.Rendering += Frame;
     }
     void Frame(object s, EventArgs e)
     {
         double t = (DateTime.UtcNow - began).TotalSeconds; if (t >= Length) { At(kind == "glad" ? 9 : Length); Stop(); return; }
-        if (!SystemParameters.ClientAreaAnimation) { var p = Find(kind, t, fill); At(5.2); ringAt = p.Ring; arc.Geometry = Arc(p.Ring); bead.Angle = p.Ring * 360; return; }   // she just looks away; only the ring tells the time
+        if (!Motions.Full) { var p = Find(kind, t, fill); At(5.2); ringAt = p.Ring; arc.Geometry = Arc(p.Ring); bead.Angle = p.Ring * 360; return; }   // she just looks away; only the ring tells the time
         At(t); if (quick && t > (kind == "bond" || kind == "wear" ? 3.6 : 1.4)) { quick = false; CompositionTarget.Rendering -= Frame; calm.Start(); }
     }
     void Gone(object s, RoutedEventArgs e) { Stop(); }

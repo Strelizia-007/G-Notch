@@ -24,7 +24,7 @@ static class Theme
 
     static string lastPath;
     // Your own accent colour (Appearance page) wins over the wallpaper's; empty = follow the wallpaper.
-    public static void Reapply() { string p = lastPath; if (p != null) System.Threading.Tasks.Task.Run(() => FromWallpaper(p, true)); }
+    public static void Reapply() { string p = lastPath; if (p != null || !Wallpaper.On) System.Threading.Tasks.Task.Run(() => FromWallpaper(p, true)); }
 
     // The one colour of the desktop's clock, music and lyrics: your own accent colour, or white.
     public static string DeskInk() { string c = trial ?? Settings.Get("accent.custom", ""); return System.Text.RegularExpressions.Regex.IsMatch(c, "^#[0-9A-Fa-f]{6}$") ? c : "#FFFFFF"; }
@@ -50,11 +50,12 @@ static class Theme
     public static void FromWallpaper(string path, bool setWindowsAccent)
     {
         lastPath = path;
-        Color c = Dominant(Scene.ColourPhoto() ?? path);   // live video on: the colours of what you see, not the hidden photo
+        var own = Wallpaper.On ? default(WColor) : LastAccent();   // Windows keeps its own colour: then that is ours too
+        Color c = !Wallpaper.On ? Color.FromArgb(own.R, own.G, own.B) : Dominant(Scene.ColourPhoto() ?? path);   // live video on: the colours of what you see, not the hidden photo
         string custom = Settings.Get("accent.custom", "");
         if (custom.Length == 7) try { c = ColorTranslator.FromHtml(custom); } catch (Exception) { }
         Accent = WColor.FromRgb(c.R, c.G, c.B);
-        if (setWindowsAccent) SetWindowsAccent(c);
+        if (setWindowsAccent && Wallpaper.On) SetWindowsAccent(c);
         try { SaveIco(Path.Combine(Wallpaper.Root, "germu.ico"), c); } catch (IOException) { }   // shortcuts pick up the new colour
         // wallpaper work runs off the UI thread; listeners touch WPF objects
         if (Changed != null && App.UI != null) App.UI.BeginInvoke(new Action(() => Changed()));
@@ -133,7 +134,8 @@ static class Theme
                 g.DrawPath(pen, gp);
             }
             float dr = (size <= 32 ? 7.5f : bigG ? 7f : 6f) * k, dx = (bigG ? 70 : 68) * k;
-            using (var b = new SolidBrush(dot)) g.FillEllipse(b, dx - dr, 48 * k - dr, dr * 2, dr * 2);
+            var seen = Skin.Readable(WColor.FromRgb(dot.R, dot.G, dot.B), true, 150);   // the pill is black
+            using (var b = new SolidBrush(Color.FromArgb(seen.R, seen.G, seen.B))) g.FillEllipse(b, dx - dr, 48 * k - dr, dr * 2, dr * 2);
         }
         return bmp;
     }
@@ -169,8 +171,13 @@ static class Theme
 
     public static Icon MakeIcon(Color dot)
     {
-        using (var bmp = DrawIcon(32, dot)) return Icon.FromHandle(bmp.GetHicon());
+        using (var bmp = DrawIcon(32, dot))
+        {
+            IntPtr h = bmp.GetHicon();   // FromHandle never frees it: a copy that owns its handle goes out
+            try { using (var i = Icon.FromHandle(h)) return (Icon)i.Clone(); } finally { DestroyIcon(h); }
+        }
     }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
 
     // Multi-size .ico (PNG entries) for the exe and shortcuts.
     public static void SaveIco(string path, Color dot)
@@ -215,6 +222,29 @@ static class Theme
             k.SetValue("ColorizationAfterglow", argb, RegistryValueKind.DWord);
         }
         Native.BroadcastSettingChange("ImmersiveColorSet");
+    }
+
+    // Your own accent colour and Windows Spotlight, kept before the first photo changes them and put back when G-Notch is removed.
+    const string Dwm = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM", Menu = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";
+    internal const string Spotlight = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+    static readonly string[][] Yours = { new[] { Dwm, "AccentColor" }, new[] { Dwm, "ColorizationColor" }, new[] { Dwm, "ColorizationAfterglow" }, new[] { Menu, "AccentColorMenu" }, new[] { Menu, "StartColorMenu" }, new[] { Menu, "AccentPalette" } };
+    public static void Remember()
+    {
+        if (Settings.Get("accent.before", "") != "") return;
+        string all = string.Join(";", Array.ConvertAll(Yours, v => Text(Registry.GetValue(v[0], v[1], null)))), spot = Text(Registry.GetValue(Spotlight, "RotatingLockScreenEnabled", null));
+        App.UI.BeginInvoke(new Action(() => Settings.Set("accent.before", all, "spotlight.before", spot)));
+    }
+    public static bool PutBack()
+    {
+        var all = Settings.Get("accent.before", "").Split(';'); if (all.Length != Yours.Length || !(Value(all[0]) is int)) return false;
+        for (int i = 0; i < all.Length; i++) { object v = Value(all[i]); if (v != null) Registry.SetValue(Yours[i][0], Yours[i][1], v, v is int ? RegistryValueKind.DWord : RegistryValueKind.Binary); }
+        Native.BroadcastSettingChange("ImmersiveColorSet"); return true;
+    }
+    internal static string Text(object v) { return v is int ? ((int)v).ToString(System.Globalization.CultureInfo.InvariantCulture) : v is byte[] ? "x" + BitConverter.ToString((byte[])v) : ""; }
+    internal static object Value(string s)
+    {
+        int n; if (int.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n)) return n;
+        if (s.Length < 3 || s[0] != 'x') return null; try { return Array.ConvertAll(s.Substring(1).Split('-'), h => Convert.ToByte(h, 16)); } catch (FormatException) { return null; }
     }
 
     static Color ShadeD(Color c, double t)

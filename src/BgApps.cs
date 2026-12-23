@@ -17,6 +17,8 @@ using Microsoft.Win32;
 // memory sits in EACefSubProcess.exe, not EADesktop.exe). Memory is Task Manager's figure too: the private working set.
 class BgApps : DropPanel
 {
+    // the arrow in the notch turns with this
+    static int opened; public static bool IsOpen { get { return opened > 0; } } public static event Action Turned; static void Tell() { if (Turned != null) Turned(); }
     public class App_ { public string Exe, Path, Name; public byte[] Snapshot; public List<Proc> Procs = new List<Proc>(); public double Cpu = -1, Disk = -1, Net = -1; public long Mem; public double By(int page) { return page == 0 ? Cpu : page == 1 ? Mem : page == 2 ? Disk : Net; } }
 
     // never offered for closing: Windows' own shell, Germu itself, and Windows' security and helper hosts
@@ -37,16 +39,16 @@ class BgApps : DropPanel
     void To(System.Windows.Media.Animation.IAnimatable o, DependencyProperty p, double v, int ms) { if (!IsLoaded) { ((DependencyObject)o).SetValue(p, v); return; } o.BeginAnimation(p, new System.Windows.Media.Animation.DoubleAnimation(v, TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? ms : 0)) { EasingFunction = Ease }); }
 
     public BgApps() : base(Wide + 48)
-    {
+    { double hangs = App.Shooting ? 0 : Notch.Below; if (hangs > 0) Top = hangs + 2; bool mine = false; Loaded += (s0, e0) => { if (mine) return; mine = true; opened++; Tell(); }; Closed += (s0, e0) => { if (!mine) return; mine = false; opened--; Tell(); };
         page = Math.Max(0, Math.Min(3, page));
         var head = new DockPanel { Margin = new Thickness(2, 0, 2, 10) }; var chart = new Canvas { Width = 150, Height = 40, ClipToBounds = true, VerticalAlignment = VerticalAlignment.Bottom }; chart.Children.Add(under); chart.Children.Add(curve); DockPanel.SetDock(chart, Dock.Right); head.Children.Add(chart);
         var words = new StackPanel(); words.Children.Add(UI.Text("Background apps", 13, UI.Grey, FontWeights.SemiBold)); words.Children.Add(total); words.Children.Add(says); head.Children.Add(words); Body.Children.Add(head);
         mark.RenderTransform = markAt; markAt.X = page * Wide / 4; var names = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
-        for (int i = 0; i < 4; i++) { int n = i; tabs[i] = UI.Text(Pages[i], 12.5, UI.Grey, FontWeights.SemiBold); tabs[i].HorizontalAlignment = HorizontalAlignment.Center; var b = new Border { Child = tabs[i], Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand, Height = 32 }; b.MouseLeftButtonUp += (s, e) => Turn(n); names.Children.Add(b); }
+        for (int i = 0; i < 4; i++) { int n = i; tabs[i] = UI.Text(Pages[i], 12.5, UI.Grey, FontWeights.SemiBold); tabs[i].HorizontalAlignment = HorizontalAlignment.Center; var b = new Tap { Child = tabs[i], Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand, Height = 32 }; b.MouseLeftButtonUp += (s, e) => Turn(n); b.Hands.Press = () => Turn(n); b.Hands.On = () => page == n; b.Hands.Give(b, 10, UI.Accent); names.Children.Add(b); }
         Body.Children.Add(new Border { Background = UI.B(0x16FFFFFF), CornerRadius = new CornerRadius(12), Padding = new Thickness(2), Margin = new Thickness(0, 0, 0, 10), Child = new Grid { Children = { mark, names } } });
         Body.Children.Add(ask); Body.Children.Add(new ScrollViewer { Content = rows, MaxHeight = RowH * 9, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden });
         Paint(); Refresh(); tick.Tick += (s, e) => Refresh(); tick.Start(); var soon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) }; soon.Tick += (s, e) => { soon.Stop(); Refresh(); }; soon.Start();   // the first real figures come at once, not after a whole tick
-        if (page == 3) NetApps.Start(); Closed += (s, e) => { tick.Stop(); soon.Stop(); NetApps.Stop(); };
+        bool came = false; Loaded += (s, e) => { came = true; if (page == 3) NetApps.Start(); }; Closed += (s, e) => { tick.Stop(); soon.Stop(); if (came) NetApps.Stop(); };   // one that never came up leaves the counting to the one that is open
         PreviewKeyDown += (s, e) => { int go = e.Key == System.Windows.Input.Key.Right ? 1 : e.Key == System.Windows.Input.Key.Left ? 3 : 0; if (go > 0) { Turn((page + go) % 4); e.Handled = true; } };
     }
     internal void Turn(int n) { if (n == page) return; page = n; Settings.Set("apps.by", n); To(markAt, TranslateTransform.XProperty, n * Wide / 4, 260); if (n == 3) NetApps.Start(); Paint(); Show(last); }

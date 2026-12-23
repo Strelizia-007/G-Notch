@@ -32,6 +32,20 @@ static class AppId
         catch (Exception e) { App.Log("launch " + target + ": " + e.Message); }
     }
 
+    // What the dock calls an app of the Start menu: its program, so its windows are found, or its ID when it has none or needs arguments (web apps).
+    public static string Program(string key)
+    {
+        if (string.Equals(key, Key("Microsoft.Windows.Explorer"), StringComparison.OrdinalIgnoreCase)) return Environment.ExpandEnvironmentVariables(@"%WINDIR%\explorer.exe");
+        try
+        {
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")); dynamic it = shell.NameSpace("shell:AppsFolder").ParseName(key.Substring(Prefix.Length));
+            string exe = it.ExtendedProperty("System.Link.TargetParsingPath") as string, args = it.ExtendedProperty("System.Link.Arguments") as string;
+            if (exe != null && exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Exists(exe) && (string.IsNullOrEmpty(args) || args.StartsWith("--source-shortcut-location"))) return exe;   // Chrome and Edge only say where they were started from
+        }
+        catch (Exception e) { App.Log("program of " + key + ": " + e.Message); }
+        return key;
+    }
+
     [StructLayout(LayoutKind.Sequential)] struct PROPERTYKEY { public Guid fmtid; public uint pid; }
     [StructLayout(LayoutKind.Explicit)] struct PROPVARIANT { [FieldOffset(0)] public ushort vt; [FieldOffset(8)] public IntPtr p; [FieldOffset(16)] public IntPtr p2; }
     [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -174,7 +188,7 @@ class StartPanel : DropPanel
     {
         ConfigWindow.ThinBars(this); this.drawer = drawer; this.size = Math.Max(0, Math.Min(2, size));
         anchorTop = top;
-        Left = Math.Max(8, Math.Min(SystemParameters.PrimaryScreenWidth - Width - 8, centerX - 40));
+        Left = Math.Max(Scr.L + 8, Math.Min(Scr.R - Width - 8, centerX - 40));
         bool besideDock = DockBar.TakeBeside();
         Loaded += (s, e) => { if (besideDock) DockBar.PlaceBeside(this); else Top = anchorTop - ActualHeight; search.Focus(); };
         SizeChanged += (s, e) => { if (besideDock) DockBar.PlaceBeside(this); else Top = anchorTop - ActualHeight; };   // grows upwards from the dock
@@ -260,14 +274,28 @@ class StartPanel : DropPanel
     UIElement Row(AppCatalog.Entry a)
     {
         var img = new Image { Width = 22, Height = 22 }; LoadIcon(img, a.Key, 44);
-        return Line(img, a.Name, () => AppId.Launch(a.Key));
+        return Pins(Line(img, a.Name, () => AppId.Launch(a.Key)), a);
+    }
+
+    // Right-click, as in Windows' own Start. The list stays open behind the menu, so several apps can be pinned in a row.
+    UIElement Pins(UIElement view, AppCatalog.Entry a)
+    {
+        view.MouseRightButtonUp += (s, e) =>
+        {
+            e.Handled = true; string app = AppId.Program(a.Key); bool on = DockBar.OnDock(app); var at = PointToScreen(e.GetPosition(this)); Hold = true;
+            var m = new PopMenu(at.X / Scr.K, at.Y / Scr.K) { Down = true, Owner = this }.Header(a.Name).Item("\uE768", "Open", () => { Close(); AppId.Launch(a.Key); })
+                .Item(on ? "\uE77A" : "\uE718", on ? "Unpin from dock" : "Pin to dock", () => { if (on) DockBar.Unpin(app); else DockBar.Pin(app); });
+            m.Closed += (x, y) => { Hold = false; Dispatcher.BeginInvoke(new Action(() => { if (!IsLoaded || PopMenu.IsOpen) return; if (Ours(Native.GetForegroundWindow())) Activate(); else Leave(); }), DispatcherPriority.Background); };
+            m.Show();
+        };
+        return view;
     }
 
     UIElement Big(AppCatalog.Entry a)
     {
         double w = Math.Floor(630.0 / PerRow[size]), px = Pics[size]; var img = new Image { Width = px, Height = px, HorizontalAlignment = HorizontalAlignment.Center }; RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality); LoadIcon(img, a.Key, (int)Math.Round(px * 1.5));
         var t = UI.Text(a.Name, 12, UI.White, FontWeights.Normal); t.HorizontalAlignment = HorizontalAlignment.Center; t.MaxWidth = w - 14; t.TextTrimming = TextTrimming.CharacterEllipsis; t.Margin = new Thickness(0, 8, 0, 0);
-        var cell = new StackPanel { Width = w, Margin = new Thickness(0, 11, 0, 11) }; cell.Children.Add(img); cell.Children.Add(t); return UI.Clickable(cell, 16, () => { Close(); AppId.Launch(a.Key); }, a.Name);
+        var cell = new StackPanel { Width = w, Margin = new Thickness(0, 11, 0, 11) }; cell.Children.Add(img); cell.Children.Add(t); return Pins(UI.Clickable(cell, 16, () => { Close(); AppId.Launch(a.Key); }, a.Name), a);
     }
 
     UIElement Tile(AppCatalog.Entry a)
@@ -277,7 +305,7 @@ class StartPanel : DropPanel
         img.HorizontalAlignment = HorizontalAlignment.Center; cell.Children.Add(img);
         var t = UI.Text(a.Name, 11.5, UI.White, FontWeights.Normal); t.HorizontalAlignment = HorizontalAlignment.Center; t.MaxWidth = 92; t.Margin = new Thickness(0, 4, 0, 0);
         cell.Children.Add(t);
-        return UI.Clickable(cell, 12, () => { Close(); AppId.Launch(a.Key); }, a.Name);
+        return Pins(UI.Clickable(cell, 12, () => { Close(); AppId.Launch(a.Key); }, a.Name), a);
     }
 
     UIElement Line(object icon, string text, Action click)
@@ -304,7 +332,7 @@ class StartPanel : DropPanel
         btns.Children.Add(UI.IconButton("\uE7E8", 13, () =>
         {
             var p = PointToScreen(new Point(ActualWidth - 30, ActualHeight - 30));
-            double k = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth;
+            double k = Scr.K;
             Close();
             new PopMenu(p.X / k, p.Y / k).Header("Power")
                 .Item("\uE708", "Sleep", SessionCmd.Sleep).Item("\uE7E8", "Shut down", WinTools.ShutDown)

@@ -4,7 +4,7 @@
 <body><canvas id="fx"></canvas><script>
 const tell = x => window.chrome && chrome.webview ? chrome.webview.postMessage(x) : console.log(x);
 addEventListener('error', e => tell('fail ' + e.message)); addEventListener('unhandledrejection', e => tell('fail ' + (e.reason && e.reason.message || e.reason)));
-</script><script src="engine.js"></script><script src="scenes1.js"></script><script src="scenes2.js"></script><script src="scenes3.js"></script><script>
+</script><script src="engine.js"></script><script src="scenes1.js"></script><script src="scenes2.js"></script><script src="scenes3.js"></script><script src="scenes4.js"></script><script>
 // The app opens this page see-through over the whole screen, then calls go(name, photo), land(photo) and meet(pictures of Germu).
 const steps = [[1920, .36], [1600, .32], [1280, .30], [1280, .22], [960, .22]], warm = {}; let step = 0, loop = 0;
 { const e = gl.getExtension('WEBGL_debug_renderer_info'); if (e && /Intel|Microsoft Basic/.test(gl.getParameter(e.UNMASKED_RENDERER_WEBGL))) step = 2; }   // built-in graphics start lighter, so the first second is smooth too

@@ -14,10 +14,10 @@ static class Cards
 {
     public class Card { public int Box = 1; public DateTime Due; public string Front = "", Back = ""; }
     static readonly int[] Wait = { 0, 1, 2, 4, 8, 16 }; static readonly string File_ = Path.Combine(Settings.DataDir, "cards.txt"); static List<Card> all;
-    public static List<Card> All { get { if (all == null) all = File.Exists(File_) ? File.ReadAllLines(File_).Select(Read).Where(c => c != null).ToList() : new List<Card>(); return all; } }
+    public static List<Card> All { get { if (all == null) all = Settings.Lines(File_).Select(Read).Where(c => c != null).ToList(); return all; } }
     internal static Card Read(string line) { var p = line.Split('\t'); int b; DateTime d; return p.Length == 4 && int.TryParse(p[0], out b) && b >= 0 && b <= 5 && DateTime.TryParseExact(p[1], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? new Card { Box = b, Due = d, Front = p[2], Back = p[3] } : null; }
     internal static string Write(Card c) { return c.Box + "\t" + c.Due.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "\t" + c.Front + "\t" + c.Back; }
-    static void Save() { File.WriteAllLines(File_, All.Select(Write)); }
+    static void Save() { Settings.Write(File_, All.Select(Write)); }
 
     public static string Text(IEnumerable<Card> l) { return string.Join(Environment.NewLine, l.Select(c => c.Box == 0 ? c.Front : c.Front + " = " + c.Back)); }
     // The text box is the whole pile. A card that was there before keeps its box and day.
@@ -67,28 +67,31 @@ class CardsPanel : DropPanel
 
 class QuizPanel : DropPanel
 {
-    readonly List<Cards.Card> left; readonly HashSet<Cards.Card> missed = new HashSet<Cards.Card>(); readonly int all; int knew; bool open;
-    readonly TextBlock front = UI.Text("", 24, UI.White, FontWeights.SemiBold), back = UI.Text("", 18, UI.Accent, FontWeights.Normal), count = UI.Text("", 12, UI.Grey, FontWeights.Normal); readonly StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(6, 12, 0, 0) };
-    public QuizPanel(List<Cards.Card> round, bool shown) : base(420)
+    readonly List<Cards.Card> left; readonly HashSet<Cards.Card> missed = new HashSet<Cards.Card>(); readonly int all; int knew; bool open; readonly bool demo; readonly CardDeck deck; readonly DonePile pile = new DonePile();
+    readonly TextBlock count = UI.Text("", 12, UI.Grey, FontWeights.Normal); readonly StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(6, 8, 0, 0) };
+    public QuizPanel(List<Cards.Card> round, bool shown, bool demo = false) : base(420)   // demo: nothing is kept
     {
-        left = round; all = round.Count; open = shown; var head = new DockPanel(); DockPanel.SetDock(count, System.Windows.Controls.Dock.Right); count.VerticalAlignment = VerticalAlignment.Top; head.Children.Add(count); head.Children.Add(Kit.Title("Quiz")); Body.Children.Add(head);
-        foreach (var t in new[] { front, back }) { t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.HorizontalAlignment = HorizontalAlignment.Center; } back.Margin = new Thickness(0, 12, 0, 0);
-        Body.Children.Add(new Border { Background = UI.Tile, CornerRadius = new CornerRadius(18), Padding = new Thickness(20, 24, 20, 24), MinHeight = 150, Child = new ScrollViewer { MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalAlignment = VerticalAlignment.Center, Content = new StackPanel { Children = { front, back } } } }); Body.Children.Add(buttons);
+        this.demo = demo; left = round; all = round.Count; open = shown; deck = new CardDeck(round) { Landed = pile.Add }; var head = new DockPanel { Height = 28, Margin = new Thickness(0, 0, 0, 8) }; DockPanel.SetDock(pile, System.Windows.Controls.Dock.Right); head.Children.Add(pile); DockPanel.SetDock(count, System.Windows.Controls.Dock.Right); count.Margin = new Thickness(0, 0, 10, 0); head.Children.Add(count); var name = Kit.Title("Quiz"); name.Margin = new Thickness(2, 0, 0, 0); name.VerticalAlignment = VerticalAlignment.Center; head.Children.Add(name); Body.Children.Add(head);
+        if (all == 0) pile.Visibility = Visibility.Collapsed; Body.Children.Add(deck); Body.Children.Add(buttons);
         PreviewKeyDown += (s, e) =>
         {
-            if (left.Count == 0) { if (e.Key == Key.Enter || e.Key == Key.Space) Close(); return; }
-            if (!open && (e.Key == Key.Space || e.Key == Key.Enter)) { open = true; Paint(); } else if (open && (e.Key == Key.Right || e.Key == Key.Enter)) Say(true); else if (open && e.Key == Key.Left) Say(false); else return; e.Handled = true;
+            if (Hands.Has(e)) return; if (left.Count == 0) { if (e.Key == Key.Enter || e.Key == Key.Space) Leave(); return; }
+            if (!open && (e.Key == Key.Space || e.Key == Key.Enter)) Turn(); else if (open && (e.Key == Key.Right || e.Key == Key.Enter)) Say(true); else if (open && e.Key == Key.Left) Say(false); else return; e.Handled = true;
         };
-        Paint();
+        Paint(); Next();
     }
+    void Turn() { open = true; deck.Turn(); Paint(); }
     // a missed card comes round again until you know it, but only the first answer counts for its box
-    void Say(bool ok) { var c = left[0]; left.RemoveAt(0); if (!missed.Contains(c)) { Cards.Answer(c, ok); if (ok) knew++; } if (!ok) { missed.Add(c); left.Add(c); } if (left.Count == 0) Diary.Add(0, 0, 0, 1); open = false; Paint(); }
+    void Say(bool ok) { var c = left[0]; left.RemoveAt(0); bool counts = !missed.Contains(c); if (counts) { if (!demo) Cards.Answer(c, ok); if (ok) knew++; } if (!ok) { missed.Add(c); left.Add(c); } if (left.Count == 0 && !demo) Diary.Add(0, 0, 0, 1); open = false; deck.Away(ok, counts); Paint(); Next(); }
+    void Next()
+    {
+        if (left.Count > 0) deck.Lay(left[0], open, left.Count - 1); else deck.End(all == 0 ? "Nothing due today" : knew == all ? "All " + (all == 1 ? "done" : all + " known") : "You knew " + knew + " of " + all, knew == all ? "" : "The others come back tomorrow");
+    }
     void Paint()
     {
-        buttons.Children.Clear(); Action<string, Action, bool> add = (s, a, main) => { var b = Kit.Pill(s, a); if (main) { b.Background = UI.Accent; ((TextBlock)b.Child).Foreground = UI.OnAccent; } buttons.Children.Add(b); };
-        if (left.Count == 0) { count.Text = ""; front.Text = all == 0 ? "Nothing due today" : knew == all ? "All " + (all == 1 ? "done" : all + " known") : "You knew " + knew + " of " + all; back.Text = knew == all ? "" : "The others come back tomorrow"; back.Visibility = knew == all ? Visibility.Collapsed : Visibility.Visible; int more = Cards.Waiting; if (more > 0) add("Next round, " + more + " due", () => { Close(); App.Open(new QuizPanel(Cards.Round(), false), false); }, false); add("Done", Close, true); return; }
-        count.Text = left.Count + " left"; front.Text = left[0].Front; back.Text = left[0].Back; back.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        if (!open) add("Show answer", () => { open = true; Paint(); }, true); else { add("Again", () => Say(false), false); add("Got it", () => Say(true), true); }
+        buttons.Children.Clear(); int i = 0; Action<string, Action, bool> add = (s, a, main) => { var b = Kit.Pill(s, a); if (main) { b.Background = UI.Accent; ((TextBlock)b.Child).Foreground = UI.OnAccent; } buttons.Children.Add(b); if (IsLoaded && Motions.Full) Mat.Pop(b, 45 * i++); };
+        string said = left.Count == 0 ? "" : left.Count + " left"; if (IsLoaded && Motions.Full && said != count.Text) GlassRow.Land(count, -9, 0); count.Text = said;
+        if (left.Count == 0) { int more = Cards.Waiting; if (more > 0) add("Next round, " + more + " due", () => { Close(); App.Open(new QuizPanel(Cards.Round(), false), false); }, false); add("Done", Leave, true); return; }
+        if (!open) add("Show answer", Turn, true); else { add("Again", () => Say(false), false); add("Got it", () => Say(true), true); }
     }
-    internal QuizPanel Try() { open = true; Paint(); return this; }   // for the pictures --render makes
 }

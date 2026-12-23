@@ -61,7 +61,7 @@ partial class DockBar
     static void Count(Item it, int n)
     {
         if (n == 0) { if (it.Count != null) it.Count.Visibility = Visibility.Collapsed; return; }
-        if (it.Count == null) Corners(it).Children.Add(it.Count = new Border { Height = 16, MinWidth = 16, CornerRadius = new CornerRadius(8), Background = UI.Accent, Padding = new Thickness(4, 0, 4, 0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -5, -6, 0), Child = new TextBlock { FontFamily = UI.Font, FontSize = 10, FontWeight = FontWeights.Bold, Foreground = UI.OnAccent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -1, 0, 0) } });
+        if (it.Count == null) Corners(it).Children.Add(it.Count = new Border { Height = 16, MinWidth = 16, CornerRadius = new CornerRadius(8), Background = UI.Badge, BorderBrush = UI.BadgeEdge, BorderThickness = new Thickness(1), Padding = new Thickness(3, 0, 3, 0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -5, -6, 0), Child = new TextBlock { FontFamily = UI.Font, FontSize = 10, FontWeight = FontWeights.Bold, Foreground = UI.Exact, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -1, 0, 0) } });
         ((TextBlock)it.Count.Child).Text = Number(n); it.Count.Visibility = Visibility.Visible;
     }
     static bool Counted(Item it) { return it.Count != null && it.Count.Visibility == Visibility.Visible; }

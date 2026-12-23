@@ -25,11 +25,9 @@ static class Remove
         step("start-up", () => { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true)) if (k != null) k.DeleteValue("GermuNotch", false); });
         step("sign-in task", () => { var p = Process.Start(new ProcessStartInfo("schtasks.exe", "/Delete /TN GermuNotch /F") { CreateNoWindow = true, UseShellExecute = false }); p.WaitForExit(10000); });
         step("widgets key", () => { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Internet Explorer\Main\FeatureControl\FEATURE_BROWSER_EMULATION", true)) if (k != null) k.DeleteValue("GermuNotch.exe", false); });
-        step("lock screen", () => { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", true)) if (k != null) k.SetValue("RotatingLockScreenEnabled", 1, RegistryValueKind.DWord); });
+        if (Wallpaper.On) Wallpaper.PutBack(step);
         string roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        foreach (var dir in new[] { @"Microsoft\Windows\Start Menu\Programs", @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar" }) step("shortcut", () => File.Delete(Path.Combine(roaming, dir, App.FullName + ".lnk")));
-        step("colour", () => Theme.SetWindowsAccent(System.Drawing.Color.FromArgb(0, 120, 212)));
-        step("wallpaper", () => Native.SystemParametersInfo(0x0014, 0, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"Web\Wallpaper\Windows\img0.jpg"), 3));
+        foreach (var dir in new[] { @"Microsoft\Windows\Start Menu\Programs", @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar" }) foreach (string was in new[] { App.FullName, "Germu Notch" }) step("shortcut", () => File.Delete(Path.Combine(roaming, dir, was + ".lnk")));
         step("files", () => Files(Wallpaper.Root, Process.GetCurrentProcess().Id));
         System.Windows.Application.Current.Shutdown();
     }

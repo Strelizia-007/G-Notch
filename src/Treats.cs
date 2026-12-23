@@ -19,7 +19,7 @@ static class Treats
     public static void Give(string what)
     {
         Read(); if (!had.Add(what.GetHashCode())) return;
-        try { File.WriteAllLines(File_, new[] { day }.Concat(had.Select(x => x.ToString()))); } catch (IOException e) { App.Log("treats: " + e.Message); }
+        try { Settings.Write(File_, new[] { day }.Concat(had.Select(x => x.ToString()))); } catch (IOException e) { App.Log("treats: " + e.Message); }
         if (Given != null) Given(had.Count); Diary.Add(0, 0, 1, 0);
     }
     internal static void Pretend() { if (Given != null) Given(Today_ + 1); }   // for --trace: the hop without a treat
@@ -35,7 +35,7 @@ partial class Notch
         if (hop) { if (now < hopEnd) return; hop = false; treatAt = DateTime.MinValue; mascotKey = ""; mascot.RenderTransform = null; Layout(); return; }
         if (!Settings.MascotOn || !Settings.Enabled || now - treatAt > TimeSpan.FromMinutes(1)) { treatAt = DateTime.MinValue; return; }
         if (expanded || hidden || thin || game || dragOver || Settings.NotchMinimal || NoteShowing || now < osdUntil || shownLyric.Length > 0) return;
-        hop = true; hopEnd = now.AddSeconds(1.5); mascotKey = ""; Layout(); UpdateMascot(now); if (!SystemParameters.ClientAreaAnimation) return;
+        hop = true; hopEnd = now.AddSeconds(1.5); mascotKey = ""; Layout(); UpdateMascot(now); if (!Motions.Full) return;
         var size = new ScaleTransform(1, 1); var up = new TranslateTransform(); mascot.RenderTransformOrigin = new Point(.5, 1); mascot.RenderTransform = new TransformGroup { Children = { size, up } };
         up.BeginAnimation(TranslateTransform.YProperty, Keys(0, 0, .14, 1, .34, -3.5, .54, 1, .74, -2.5, .94, .5, 1.12, 0)); size.BeginAnimation(ScaleTransform.ScaleYProperty, Keys(0, 1, .14, .8, .34, .92, .54, .82, .74, .92, .94, .88, 1.12, 1)); size.BeginAnimation(ScaleTransform.ScaleXProperty, Keys(0, 1, .14, 1, .34, .9, .54, .99, .74, .9, .94, .95, 1.12, 1));
     }

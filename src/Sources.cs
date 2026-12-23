@@ -46,8 +46,8 @@ static class Sources
     }
     public static PopMenu Menu()
     {
-        double k = WF.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth; var p = WF.Control.MousePosition;
-        return Fill(new PopMenu(p.X / k, p.Y / k + 8) { Down = true }.Header(Media.App.Length > 0 ? "Playing from " + Name(Media.App) : "Nothing playing"));
+        double k = Scr.K; var p = WF.Control.MousePosition;
+        return Fill(LyricsTape.Fill(SleepTimer.Fill(SongCard.Fill(new PopMenu(p.X / k, p.Y / k + 8) { Down = true }.Header(Media.App.Length > 0 ? "Playing from " + Name(Media.App) : "Nothing playing")))));
     }
 
     // the settings row
@@ -57,7 +57,7 @@ static class Sources
         Set.Row(card, "Hidden players", string.Join(", ", l.Select(Name)) + ". The notch leaves " + (l.Count == 1 ? "it" : "them") + " out.", Set.Button("Put back", () =>
         {
             if (l.Count == 1) { PutBack(l[0]); again(); return; }
-            double k = WF.Screen.PrimaryScreen.Bounds.Width / SystemParameters.PrimaryScreenWidth; var p = WF.Control.MousePosition; var m = new PopMenu(p.X / k, p.Y / k + 6) { Down = true }.Header("Put back");
+            double k = Scr.K; var p = WF.Control.MousePosition; var m = new PopMenu(p.X / k, p.Y / k + 6) { Down = true }.Header("Put back");
             foreach (var x in l) { string id = x; m.Item("\uE7B3", Name(id), () => { PutBack(id); again(); }); } m.Show();
         }));
     }

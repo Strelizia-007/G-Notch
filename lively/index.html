@@ -28,7 +28,7 @@
   #clock.ck-month table { border-collapse: collapse; font-size: .078em; font-weight: 500; } #clock.ck-month td, #clock.ck-month th { width: 2em; height: 1.75em; padding: 0; text-align: center; } #clock.ck-month th { opacity: .55; font-weight: 600; } #clock.ck-month td.t { background: var(--accent); color: var(--on); border-radius: 1em; font-weight: 800; }
   /* --accent: the one colour of the clock, music and lyrics (white until you pick one in Appearance); --on: black or white, readable on it */
   :root { --accent: #fff; --on: #111; }
-  #vid, #ascii, #fx { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+  #vid, #film, #ascii, #fx { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
   /* Edge glow: a small canvas stretched over the screen (the stretching makes it soft); drawn by edgeFrame in scene-view.js */
   #edge { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none; }
 
@@ -72,6 +72,32 @@
   [data-tpl=vinyl] #music .arm i { position: absolute; left: .1vw; bottom: -.8vw; width: 1.2vw; height: 1.6vw; border-radius: .25vw; background: #c9c9cf; }
   body.playing[data-tpl=vinyl] #music .arm { transform: rotate(22deg); }   /* rests beside the record when paused, swings onto the grooves when playing */
   [data-tpl=vinyl] #music .meta { left: 24vw; top: 50%; transform: translateY(-50%); }
+
+  /* Cassette: a tape deck. Everything still is painted once (paintDeck, paintTape in scene-view.js); only transforms move. --m: one millimetre of the real cassette */
+  [data-tpl=cassette] #music .stage { --m: .2291vw; filter: none; }
+  #music .deck, #music .deck * { position: absolute; box-sizing: border-box; } #music .deck { inset: 0; border-radius: 1vw; box-shadow: 0 1.1vw 3vw rgba(0,0,0,.5), 0 .2vw .5vw rgba(0,0,0,.5); }
+  #music .deck canvas { display: block; } #music .dbody { left: 0; top: 0; width: 100%; height: 100%; }
+  #music .bay { left: 1.5vw; top: 1.9vw; width: 25.6vw; height: 17.2vw; perspective: 62vw; perspective-origin: 50% 40%; }
+  #music .tape { left: 1.3vw; top: 1.05vw; width: 23vw; height: 14.62vw; will-change: transform, opacity; transform-origin: 50% 100%; } #music .tape > canvas { left: 0; top: 0; width: 100%; height: 100%; }
+  #music .tape::before { content: ''; position: absolute; inset: .15vw; border-radius: .8vw; box-shadow: 0 .35vw .9vw rgba(0,0,0,.75); }
+  #music .tape svg { left: 0; top: 0; width: 100%; height: 100%; } #music .tape line { stroke: #3a2519; stroke-width: .55; }
+  #music .reel { top: calc(32 * var(--m)); width: 0; height: 0; } #music .reel .pk { left: calc(-20.4 * var(--m)); top: calc(-20.4 * var(--m)); width: calc(40.8 * var(--m)); height: calc(40.8 * var(--m)); will-change: transform; }
+  #music .reel .pk canvas, #music .reel .pk i { left: 0; top: 0; width: 100%; height: 100%; border-radius: 50%; } #music .reel .pk canvas { will-change: transform; }
+  #music .reel .pk i { background: conic-gradient(from 25deg, transparent 0 6%, rgba(255,226,200,.34) 11%, transparent 18% 53%, rgba(255,226,200,.22) 61%, transparent 69%); }
+  #music .reel .hb { left: calc(-10.8 * var(--m)); top: calc(-10.8 * var(--m)); width: calc(21.6 * var(--m)); height: calc(21.6 * var(--m)); will-change: transform; }
+  #music .lid { inset: 0; border-radius: .7vw; overflow: hidden; transform-origin: 50% 100%; will-change: transform; border: .32vw solid #17181b; border-bottom-width: 1.15vw; background: linear-gradient(160deg, rgba(255,255,255,.1), rgba(255,255,255,.02) 34%, rgba(0,0,0,.06) 70%); box-shadow: 0 0 0 .06vw rgba(255,255,255,.2), inset 0 0 0 .07vw rgba(255,255,255,.2), inset 0 .5vw 1vw rgba(0,0,0,.25); }
+  #music .lid i { top: -20%; left: -10%; width: 34%; height: 140%; will-change: transform; background: linear-gradient(90deg, transparent, rgba(255,255,255,.05) 14%, rgba(255,255,255,.21) 30%, rgba(255,255,255,.13) 52%, transparent 56% 66%, rgba(255,255,255,.13) 68%, rgba(255,255,255,.08) 84%, transparent); }
+  #music .face { left: 28.6vw; top: 1.9vw; width: 13.9vw; height: 7.4vw; border-radius: .45vw; overflow: hidden; background: radial-gradient(ellipse at 50% 105%, color-mix(in srgb, var(--accent) 22%, #fff3d2), color-mix(in srgb, var(--accent) 30%, #e9c98d) 62%, color-mix(in srgb, var(--accent) 26%, #a5793f)); }
+  #music .face canvas { left: 0; top: 0; width: 100%; height: 100%; } #music .needle { left: 6.88vw; top: 1.5vw; width: .14vw; height: 7.4vw; background: linear-gradient(#b3261e 0 34%, #1b1b1d 36%); border-radius: .07vw; transform-origin: 50% 100%; will-change: transform; box-shadow: .28vw .12vw .18vw rgba(60,30,0,.35); }
+  #music .face u { inset: 0; border-radius: .45vw; background: linear-gradient(158deg, rgba(255,255,255,.42), rgba(255,255,255,.1) 32%, transparent 33%), radial-gradient(ellipse 34% 26% at 50% 104%, #141416 96%, transparent); box-shadow: inset 0 .3vw .7vw rgba(0,0,0,.55), inset 0 0 0 .09vw rgba(0,0,0,.7); }
+  #music .face::after { content: ''; position: absolute; inset: 0; background: rgba(12,9,6,.62); transition: opacity .5s; } body.playing #music .face::after { opacity: 0; }
+  #music .cnt { left: 28.6vw; top: 10.3vw; height: 2.3vw; width: 6.4vw; border-radius: .3vw; overflow: hidden; background: #0b0b0c; box-shadow: inset 0 0 0 .08vw #000, 0 .06vw 0 rgba(255,255,255,.2); }
+  #music .cnt span { top: 0; width: 1.42vw; height: 2.3vw; overflow: hidden; border-radius: .12vw; background: linear-gradient(#17171a, #34343a 48%, #131315); } #music .cnt span:nth-child(-n+2) { color: #f3f0e6; } #music .cnt span:nth-child(n+3) { color: var(--accent); }
+  #music .cnt b { left: 0; right: 0; top: 0; text-align: center; font: 600 1.55vw/2.3vw "Bahnschrift", "Segoe UI", sans-serif; will-change: transform; } #music .cnt::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(0,0,0,.72), transparent 32% 68%, rgba(0,0,0,.72)); }
+  #music .lamp { left: 41.5vw; top: 11.05vw; width: .8vw; height: .8vw; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #fff, var(--accent) 45%, color-mix(in srgb, var(--accent) 50%, #000)); box-shadow: 0 0 0 .14vw #0c0c0d, 0 0 .2vw .16vw rgba(255,255,255,.18); } #music .lamp::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: rgba(0,0,0,.7); transition: opacity .25s; } body.playing #music .lamp::after { opacity: 0; }
+  #music .keys { left: 28.6vw; top: 13.7vw; width: 13.9vw; height: 5.4vw; border-radius: .4vw; background: #08080a; box-shadow: inset 0 .25vw .5vw #000, 0 .07vw 0 rgba(255,255,255,.18); }
+  #music .keys i { top: .28vw; width: 2.56vw; height: 4.7vw; border-radius: .2vw .2vw .34vw .34vw; background: linear-gradient(#f2f1ee, #cfcdc9 8%, #dedcd8 62%, #b6b4b0 80%, #8f8d8a 82%, #75736f); box-shadow: 0 .3vw .3vw rgba(0,0,0,.7), inset .06vw .06vw 0 rgba(255,255,255,.8), inset -.06vw 0 0 rgba(0,0,0,.3); transform-origin: 50% 0; transition: transform .16s cubic-bezier(.3,1.7,.5,1), filter .16s; }
+  #music .keys i.in { transform: translateY(.16vw) scaleY(.93); filter: brightness(.74); } #music .keys svg { left: .68vw; top: 1.15vw; width: 1.2vw; height: 1.2vw; fill: #26262a; }
 
   /* Microdots: the cover as dots that breathe in a ripple from the centre and fly together for each new song */
   [data-tpl=dots] #music .dots { position: absolute; left: 0; top: 0; width: 17vw; height: 17vw; filter: drop-shadow(0 6px 26px rgba(0,0,0,.35)); }
@@ -129,6 +155,12 @@ body.moving #lyric .w, body.moving #music * { transition: none !important; }   /
     transform: translateZ(-1.25em) rotateX(calc(var(--k) * -44deg)) translateZ(1.25em) scale(calc(1 - .42 * min(1, max(var(--k), -1 * var(--k))))) scaleX(var(--fit)); opacity: calc(1.75 - .85 * max(var(--k), -1 * var(--k))); color: var(--a, var(--accent)); } .drum b.now { color: #fff !important; opacity: 1; text-shadow: 0 0 .5em color-mix(in srgb, var(--a, var(--accent)) 70%, transparent), 0 .05em .3em rgba(0,0,0,.6); }
   .drum.fast b { transition-duration: .15s; } .drum.fast b.now { animation: strips .17s linear; } @keyframes strips { from { -webkit-mask: repeating-linear-gradient(90deg, #000 0 .1em, transparent .1em .17em); filter: blur(.04em); } to { -webkit-mask: repeating-linear-gradient(90deg, #000 0 .16em, transparent .16em .17em); } }
   #lyric.sty-roll { width: 70vw; font-size: 7vw; } #lyric .drum b { transform-origin: 50% 50%; }
+  #tape { position: absolute; z-index: 8; width: 224px; margin-left: -112px; padding: 9px 0 10px; border-radius: 20px; text-align: center; color: #fff; background: linear-gradient(rgba(255,255,255,.16), rgba(255,255,255,.03) 46%), rgba(18,18,24,.72); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), 0 10px 28px rgba(0,0,0,.32); opacity: 0; transform: translateY(-8px) scale(.92); transition: opacity .2s, transform .2s ease-in; pointer-events: none; }
+  #tape.on { opacity: 1; transform: none; transition: opacity .15s, transform .36s cubic-bezier(.2,1.7,.4,1); }
+  #tape b { font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  #tape div { position: relative; height: 16px; margin-top: 5px; overflow: hidden; -webkit-mask: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent); }
+  #tape div::after { content: ''; position: absolute; left: 111px; top: 0; width: 2px; height: 16px; border-radius: 1px; background: var(--accent); }
+  #tape i { position: absolute; left: -56px; right: -56px; top: 0; bottom: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.85) 0 1px, transparent 1px 56px) 0 100% / 100% 12px no-repeat, repeating-linear-gradient(90deg, rgba(255,255,255,.45) 0 1px, transparent 1px 14px) 0 100% / 100% 6px no-repeat; }
   #lyric.sty-poster { width: 70vw; }
   #lyric.sty-poster .big { font-size: 8vw; font-weight: 900; letter-spacing: -.03em; line-height: 1; color: var(--accent); text-shadow: 0 .06em 0 rgba(0,0,0,.25), 0 0 .5em rgba(0,0,0,.35); }
   #lyric.sty-poster .big.pop { animation: pop .35s cubic-bezier(.2,1.6,.4,1); } @keyframes pop { from { transform: scale(.6); opacity: .2; } }
@@ -174,13 +206,14 @@ body.moving #lyric .w, body.moving #music * { transition: none !important; }   /
   #music .bar .sk { padding: .5vw 0; } #music .bar .sk > i { height: .28vw; border-radius: 1vw; background: rgba(255,255,255,.25); } #music .bar .sk em { height: 100%; width: 0; background: var(--a); border-radius: 1vw; } #music .bar .find { display: flex; align-items: center; white-space: nowrap; }
 </style>
 <video id="vid" muted playsinline autoplay></video>
-<canvas id="ascii"></canvas><canvas id="fx"></canvas>
+<canvas id="film"></canvas><canvas id="ascii"></canvas><canvas id="fx"></canvas>
 <div id="date"></div>
 <canvas id="glass"></canvas>
 <div id="clock"></div>
 <canvas id="edge" width="384" height="216"></canvas>
 <div id="music"></div>
 <div id="lyric"></div>
+<div id="tape"><b></b><div><i></i></div></div>
 <script>
 // Crystal glass clock: the digits are cut out of a blurred, brightened copy of the wallpaper (frosted glass),
 // with a white rim light, a darker inner edge, a top sheen and a soft drop shadow. Redrawn once a minute and on wallpaper change.
@@ -189,7 +222,7 @@ let photo = null, current = '';
 // Where the clock sits, as fractions of the screen (centre x, top of the digits). Germu sets it when you drag the clock.
 let pos = { x: 0.5, y: 0.205, s: 1 };   // s: size factor (Ctrl + scroll or the layout editor)
 
-// Germu Notch writes version.js with the current photo's file name; re-read it so a new wallpaper shows without restarting Lively.
+// G-Notch writes version.js with the current photo's file name; re-read it so a new wallpaper shows without restarting Lively.
 function checkWallpaper() {
   const s = document.createElement('script');
   s.src = 'version.js?t=' + Date.now();

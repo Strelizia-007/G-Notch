@@ -30,7 +30,7 @@ static class Private
     }
     static void Hide(IntPtr w)
     {
-        if (w == Zoom.ov || Hidden(w)) return;   // the zoom window only shows pictures of other windows, and takes a still of itself
+        if (w == Zoom.ov || w == Sketch.Layer || w == Park.sheet || RecordShow.Seen(w) || Hidden(w)) return;   // the zoom window only shows pictures of other windows, and takes a still of itself
         if (SetWindowDisplayAffinity(w, 0x11)) { ours.RemoveWhere(x => !IsWindow(x)); ours.Add(w); return; }
         int e = Marshal.GetLastWin32Error(); var c = new StringBuilder(80); Native.GetClassName(w, c, 80); if (told.Add(c.ToString())) App.Log("private: a " + c + " window stays visible: " + new Win32Exception(e).Message);
     }

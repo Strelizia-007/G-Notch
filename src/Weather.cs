@@ -7,13 +7,13 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using Windows.Devices.Geolocation;
 
-// Open-Meteo (free, no key). Location: Windows location if allowed, else the city of your IP (ipwho.is).
+// Open-Meteo (free, no key). Location: Windows location if allowed, named by bigdatacloud.net; else the city of your IP (ipwho.is), which can be a district away.
 static class Weather
 {
     public static double Temp = double.NaN, Max, Min;
     public static int Code;
     public static string City = ""; public static double Lat = double.NaN, Lon, Utc;   // Utc: hours that place's clock is ahead of UTC
-    static string chosen = "";
+    static string chosen = "", named = "";   // named: the coordinates City was looked up for
     public static List<Tuple<DateTime, int, double, double>> Days = new List<Tuple<DateTime, int, double, double>>();
     public static event Action Changed;
     static DateTime fetched = DateTime.MinValue;
@@ -52,14 +52,22 @@ static class Weather
             }
         }
         catch (Exception) { }   // location off or timed out: fall back to IP
+        if (city.Length == 0 && double.IsNaN(lat) && named.Length > 0 && chosen == mine) { lat = Lat; lon = Lon; }   // no answer this time: where Windows last said you are beats the IP
+        string here = city.Length > 0 || double.IsNaN(lat) ? "" : string.Format(System.Globalization.CultureInfo.InvariantCulture, "latitude={0:F2}&longitude={1:F2}", lat, lon);
         var js = new JavaScriptSerializer();
         using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) })
         {
-            if (city.Length == 0 && (double.IsNaN(lat) || City.Length == 0 || chosen != mine))
+            if (here.Length > 0)
+            {
+                if (here == named) city = City;
+                else try { city = District(js.Deserialize<Dictionary<string, object>>(await http.GetStringAsync("https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=en&" + here))); }
+                catch (Exception e) { App.Log("place name: " + e.Message); }   // no name is better than a wrong one; asked again next time
+            }
+            else if (city.Length == 0)
             {
                 var ip = js.Deserialize<Dictionary<string, object>>(await http.GetStringAsync("https://ipwho.is/?fields=city,latitude,longitude"));
                 city = ip.ContainsKey("city") ? (string)ip["city"] : "";
-                if (double.IsNaN(lat)) { lat = Convert.ToDouble(ip["latitude"]); lon = Convert.ToDouble(ip["longitude"]); }
+                lat = Convert.ToDouble(ip["latitude"]); lon = Convert.ToDouble(ip["longitude"]);
             }
             string url = string.Format(System.Globalization.CultureInfo.InvariantCulture,
                 "https://api.open-meteo.com/v1/forecast?latitude={0:F2}&longitude={1:F2}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,uv_index_max&timezone=auto&forecast_days=5", lat, lon);
@@ -68,11 +76,11 @@ static class Weather
             var daily = (Dictionary<string, object>)w["daily"];
             var days = new List<Tuple<DateTime, int, double, double>>();
             var t = (ArrayList)daily["time"]; var c = (ArrayList)daily["weather_code"]; var hi = (ArrayList)daily["temperature_2m_max"]; var lo = (ArrayList)daily["temperature_2m_min"];
-            for (int i = 0; i < t.Count; i++) days.Add(Tuple.Create(DateTime.Parse((string)t[i]), Convert.ToInt32(c[i]), Convert.ToDouble(hi[i]), Convert.ToDouble(lo[i])));
+            for (int i = 0; i < t.Count; i++) days.Add(Tuple.Create(DateTime.Parse((string)t[i], System.Globalization.CultureInfo.InvariantCulture), Convert.ToInt32(c[i]), Convert.ToDouble(hi[i]), Convert.ToDouble(lo[i])));
             App.UI.BeginInvoke(new Action(() =>
             {
                 Temp = Convert.ToDouble(cur["temperature_2m"]); Code = Convert.ToInt32(cur["weather_code"]);
-                if (city.Length > 0) City = city; chosen = mine;
+                City = city; chosen = mine; named = city.Length > 0 ? here : "";
                 Lat = lat; Lon = lon; Utc = Convert.ToDouble(w["utc_offset_seconds"]) / 3600; string at = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:F2} {1:F2} {2}", lat, lon, Utc); if (at != Settings.Get("weather.at", "")) Settings.Set("weather.at", at);
                 Air.UvMax = Air.Most(daily); Days = days; if (days.Count > 0) { Max = days[0].Item3; Min = days[0].Item4; }
                 fetched = DateTime.Now;
@@ -80,6 +88,15 @@ static class Weather
             }));
             await Air.Fetch(http, lat, lon, () => { if (Changed != null) Changed(); });
         }
+    }
+
+    // The district where a country has them (India), else the city.
+    internal static string District(Dictionary<string, object> r)
+    {
+        object info, list; var parts = r.TryGetValue("localityInfo", out info) && ((Dictionary<string, object>)info).TryGetValue("administrative", out list) ? (ArrayList)list : new ArrayList();
+        foreach (Dictionary<string, object> a in parts) { string n = a["name"] as string; if (Convert.ToInt32(a["adminLevel"]) == 5 && n != null && n.EndsWith(" district")) return n.Substring(0, n.Length - 9); }
+        foreach (var k in new[] { "city", "locality", "principalSubdivision" }) { object v; if (r.TryGetValue(k, out v) && !string.IsNullOrEmpty(v as string)) return (string)v; }
+        return "";
     }
 
     // WMO weather codes, as Open-Meteo returns them.

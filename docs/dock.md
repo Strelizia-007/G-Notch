@@ -2,13 +2,13 @@
 
 > An app bar of liquid glass, at the bottom, left or right.
 
-![Dock settings](images/settings-dock.png)
+![Dock settings](images/settings-dock.webp)
 
 ## At a glance
 
 | Part | Holds |
 |---|---|
-| **First half** | The Start tile and every app you pinned with Windows' *Pin to taskbar* |
+| **First half** | The Start tile and every app you pinned, from the Start tile or with Windows' *Pin to taskbar* |
 | **Second half** | Open apps, and the ones you used last |
 
 ## One for each notch style
@@ -34,7 +34,8 @@ Under the cursor the glass swells into a dome that follows with a little weight,
 - **Middle-click** for a new window. On an app that is playing sound it mutes instead.
 - **A number** on an icon counts its new notifications since G-Notch started. It goes when you look at the app. Turn it off in **Settings > Dock**.
 - **Window previews** have an X that closes the window, also while it is minimized.
-- **Removed icons** stay away while the app is open too. **Settings > Dock** puts them back.
+- **Removed icons** stay away while the app is open too. Pin them again from the Start tile.
+- **Pin an app:** click the Start tile and right-click an app. **Settings > Dock > Your apps** adds any other app, game or shortcut.
 - **Start tile:** apps in groups, all apps, recent files and search. Right-click it for Task Manager, Run and power.
 - **Folders:** click one and its newest files come out of the icon. Open them, or drag them into any app. Drop files on it to move them there. Add folders in **Dock > Folders**.
 - **Recycle Bin:** drop files on it to throw them away. Right-click it to empty it; Windows asks first.
@@ -44,7 +45,7 @@ Under the cursor the glass swells into a dome that follows with a little weight,
 - **Sound:** an app that plays shows small bars on its icon. Scroll on it for that app's volume, middle-click to mute it.
 - **Minimizing** shrinks a window into its own icon, and clicking the icon grows it back.
 
-Over full-screen and maximized apps the dock slides away. Rest the cursor on its edge to bring it back.
+Over full-screen and maximized apps the dock slides away, unless you turn that off in **Settings > Dock**. Rest the cursor on its edge to bring it back.
 
 ## Good to know
 

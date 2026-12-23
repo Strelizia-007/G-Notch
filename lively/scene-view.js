@@ -1,5 +1,5 @@
 // Germu scene layer: live video, ASCII theme, desktop music templates and word-by-word lyrics.
-// Germu Notch writes scene.js (what to show), ascii.js (photo colours per character cell) and music.js (song + synced lines).
+// G-Notch writes scene.js (what to show), ascii.js (photo colours per character cell) and music.js (song + synced lines).
 (() => {
 const $ = id => document.getElementById(id);
 const vid = $('vid'), asc = $('ascii'), fx = $('fx'), fctx = fx.getContext('2d'), edge = $('edge'), ectx = edge.getContext('2d'), box = $('music'), lyr = $('lyric');
@@ -37,17 +37,20 @@ function applyScene() {
   const rest = s => JSON.stringify({ ...s, ink: 0, accent: 0 });
   if (scene && rest(sc) === rest(scene)) { setInk(sc.ink, sc.accent); return; }   // only the colour changed: nothing to rebuild
   scene = sc; setInk(sc.ink, sc.accent);
+  const inLetters = sc.video && !sc.ascii && sc.letters && window.chrome && chrome.webview;
   if (sc.video && !sc.ascii) {
-    if (!decodeURI(vid.src).endsWith(sc.video)) vid.src = sc.video;
+    const src = (inLetters ? 'https://desk.g-notch/' : '') + sc.video;   // the page may only read a video's colours when it comes from an address of its own (Desk maps it to this folder)
+    if (decodeURI(vid.getAttribute('src') || '') !== src) { if (inLetters) vid.crossOrigin = 'anonymous'; else vid.removeAttribute('crossorigin'); vid.src = src; }
     vid.style.display = 'block'; vid.play().catch(() => {});
   } else if (vid.getAttribute('src')) { vid.pause(); vid.removeAttribute('src'); vid.load(); vid.style.display = 'none'; }
+  if (inLetters) filmStart(sc); else filmStop();
   fx.style.display = sc.ascii ? 'block' : 'none';
   if (sc.ascii) { asc.style.display = 'block'; if (sc.ascii !== asciiId) load('ascii.js', prepareAscii); }
   else { asc.style.display = 'none'; grid = null; asciiId = ''; cells = []; lit = null; stillKey = ''; asc.width = asc.height = fx.width = fx.height = 0; }
   window.GERMU_COVERED = !!(sc.video || sc.ascii);   // the glass clock stops cutting the photo when something else is behind it
   showPhoto(); draw(); setClockStyle(sc.clock); listen(sc.beat || '');
   document.body.dataset.tpl = sc.template || 'off'; document.body.dataset.sty = sc.style || 'off';
-  buildTemplate(); lineAt = -2;
+  buildTemplate(); lineAt = -2; go();
 }
 
 // One colour for the clock, music and lyrics. Called many times a second while you move over the colour wheel.
@@ -71,7 +74,7 @@ function prepareAscii() {
     const [r, g, b] = hex(grid.px.substr(i * 6, 6)), lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
     cells.push({ ch: RAMP[Math.min(RAMP.length - 1, Math.floor(lum * RAMP.length))], lum, rgb: 'rgb(' + r + ',' + g + ',' + b + ')' });
   }
-  sparks = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), v: 0.0006 + Math.random() * 0.0016, ch: RAMP[8 + Math.floor(Math.random() * 9)] }));
+  go(); sparks = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), v: 0.0006 + Math.random() * 0.0016, ch: RAMP[8 + Math.floor(Math.random() * 9)] }));
 }
 function asciiFrame(t) {
   if (!grid || asc.style.display === 'none' || t - lastA < 80) return;   // ~12 fps is plenty for drifting text
@@ -114,18 +117,60 @@ function asciiFrame(t) {
     fctx.globalAlpha = 0.35 + 0.5 * Math.abs(Math.sin(t / 700 + p.x * 9)); fctx.fillText(p.ch, p.x * W, p.y * H);
   }
 }
+// ---------- live video in letters ----------
+// The graphics card draws it: each cell takes the colour of its piece of the film and a letter as bright as that piece, or one that lies along an edge.
+const inkCv = $('film'), GLYPHS = " .'`:-~=+*cox%#&@/\\|_"; let gl = null, filmP = null, filmGrid = null, filmSmall = null, filmKey = '', filmAt = 0, filmOn = 0;
+function filmStop() { filmOn++; if (inkCv.style.display === 'block') { inkCv.style.display = 'none'; inkCv.width = inkCv.height = 1; filmSmall = null; filmKey = ''; } }
+function filmMake() {
+  gl = inkCv.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'low-power' }); if (!gl) return false;
+  const vs = '#version 300 es\nvoid main(){ gl_Position=vec4(gl_VertexID==1?3.:-1., gl_VertexID==2?3.:-1.,0,1); }', fs = `#version 300 es
+precision highp float; uniform sampler2D Film, Font; uniform vec2 Cell, Grid; uniform vec3 Tint; uniform float T, H, Count; out vec4 o;
+float h1(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float lum(vec3 c){ return dot(c,vec3(.2126,.7152,.0722)); }
+void main(){ vec2 px=vec2(gl_FragCoord.x,H-gl_FragCoord.y), c=floor(px/Cell), f=fract(px/Cell), u=(c+.5)/Grid, d=.25/Grid;
+ vec3 a=texture(Film,u+vec2(-d.x,-d.y)).rgb, b=texture(Film,u+d*vec2(1,-1)).rgb, e=texture(Film,u+d*vec2(-1,1)).rgb, g=texture(Film,u+d).rgb, k=(a+b+e+g)*.25;
+ float A=lum(a),B=lum(b),E=lum(e),G=lum(g), l=lum(k), gx=(B+G)-(A+E), gy=(E+G)-(A+B), edge=length(vec2(gx,gy)); float n=floor(pow(clamp(l*1.12,0.,.999),.78)*17.);
+ if(edge>.20){ float t=atan(gy,gx); t=mod(t+3.1416,3.1416); n = t<.42||t>2.72?19.: t<1.16?17.: t<1.98?20.:18.; }
+ float r=h1(c+floor(T*5.)*.37); if(r<.006) n=1.+floor(h1(c+T)*15.);
+ float ink=texelFetch(Font,ivec2((n+f.x)*Cell.x,f.y*Cell.y),0).a; float scan=smoothstep(.10,0.,abs(fract(T*.045)*1.3-.15-px.y/H))*.35;
+ vec3 lit = Tint.x<0. ? k*1.25+k*k*.55+.030 : Tint*(.10+1.05*l); vec3 back = Tint.x<0. ? k*.24 : Tint*l*.10; o=vec4(mix(back,lit*(1.+scan),ink),1); }`;
+  const p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(k); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error('letters: ' + gl.getShaderInfoLog(h)); gl.attachShader(p, h); }
+  gl.linkProgram(p); filmP = { p, u: n => gl.getUniformLocation(p, n), film: gl.createTexture(), font: gl.createTexture() }; return true;
+}
+function filmStart(sc) {
+  const mine = ++filmOn; if (!gl && !filmMake()) return; inkCv.style.display = 'block';
+  const next = () => vid.requestVideoFrameCallback ? vid.requestVideoFrameCallback(step) : setTimeout(() => requestAnimationFrame(step), 33);
+  const step = t => { if (mine !== filmOn) return; if (!window.GERMU_RESTING && t - filmAt > 31) { filmAt = t; try { filmDraw(sc, t); } catch (e) { console.log(e); filmStop(); return; } } next(); }; next();
+}
+function filmDraw(sc, t) {
+  if (vid.readyState < 2) return; const dpr = devicePixelRatio || 1, W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr), tall = Math.max(9, Math.round([14, 20, 30][sc.size || 0] * H / 1080)), cw = Math.round(tall * .56), cols = Math.ceil(W / cw), rows = Math.ceil(H / tall), key = [W, H, tall].join();
+  if (key !== filmKey) {
+    filmKey = key; inkCv.width = W; inkCv.height = H; filmSmall = document.createElement('canvas'); filmSmall.width = cols * 2; filmSmall.height = rows * 2; filmGrid = filmSmall.getContext('2d', { willReadFrequently: false });
+    const a = document.createElement('canvas'), x = a.getContext('2d'); a.width = cw * GLYPHS.length; a.height = tall; x.font = '600 ' + Math.round(tall * .92) + 'px Consolas, "Cascadia Mono", monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; [...GLYPHS].forEach((c, i) => { x.save(); x.beginPath(); x.rect(i * cw, 0, cw, tall); x.clip(); x.fillText(c, (i + .5) * cw, tall * .53); x.restore(); });
+    gl.bindTexture(gl.TEXTURE_2D, filmP.font); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, a); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  }
+  const sw = filmSmall.width, sh = filmSmall.height, k = Math.max(W / vid.videoWidth, H / vid.videoHeight), vw = W / k, vh = H / k; filmGrid.imageSmoothingQuality = 'medium'; filmGrid.drawImage(vid, (vid.videoWidth - vw) / 2, (vid.videoHeight - vh) / 2, vw, vh, 0, 0, sw * W / (cols * cw), sh * H / (rows * tall));
+  gl.viewport(0, 0, W, H); gl.useProgram(filmP.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, filmP.film); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, filmSmall); for (const [a, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, a, v);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, filmP.font); const u = filmP.u, c = scene.look === 'accent' ? hex((scene.accent || '#34c759').slice(1)).map(v => v / 255) : [-1, 0, 0];
+  gl.uniform1i(u('Film'), 0); gl.uniform1i(u('Font'), 1); gl.uniform2f(u('Cell'), cw, tall); gl.uniform2f(u('Grid'), cols, rows); gl.uniform3f(u('Tint'), ...c); gl.uniform1f(u('T'), t / 1000 % 1000); gl.uniform1f(u('H'), H); gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
 // ---------- music ----------
 let dotsShown = '', dotsGrid = null, dotsBorn = 0, lastDots = 0, layout = null;
 function applyMusic() {
   const m = window.GERMU_MUSIC || { on: false };
   const newSong = m.title !== music.title || m.art !== music.art;
-  music = m;
+  const first = x => x.lines && x.lines.length ? x.lines[0][0] : 0, moved = first(m) !== first(music) && (m.lines || []).length === (music.lines || []).length;
+  music = m; if (m.on) go();
   if (newSong) { lineAt = -2; own.line = -2; fillMeta(); detect = detector(); }   // a new song, a new tempo
+  else if (moved) {   // you shifted the lyrics: the same line keeps its words and gets new times
+    if (lineAt >= 0) times = timing(lineAt).ts;
+    if (own.line >= 0 && own.line < (m.lines || []).length) own.ts = timing(own.line).ts;
+    lastCur = own.cur = -2;
+  }
 }
 const songPos = () => !music.on ? 0 : music.playing ? music.pos + (Date.now() - music.stamp) / 1000 : music.pos;
 
 // What a template looks like inside its stage; the base size (vw) must match DeskLayout.MusicBase in ClockDrag.cs.
-const STAGE = { orbit: [22, 31], vinyl: [44, 20], dots: [38, 17], edge: [26, 8], half: [50, 61], cascade: [70, 30], stage: [100, 56.25] };
+const STAGE = { orbit: [22, 31], vinyl: [44, 20], cassette: [44, 21], dots: [38, 17], edge: [26, 8], half: [50, 61], cascade: [70, 30], stage: [100, 56.25] };
 const ICON = { prev: 'M6 5h2.5v14H6zM20 5v14L9.5 12z', play: 'M7 4.5v15L20 12z', pause: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z', next: 'M15.5 5H18v14h-2.5zM4 5v14l10.5-7z', find: 'M10 3a7 7 0 1 0 4.3 12.5l5 5 1.4-1.4-5-5A7 7 0 0 0 10 3zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z' };
 const icon = (k, z) => '<svg viewBox="0 0 24 24"' + (z ? ' data-z="' + z + '"' : '') + '><path d="' + ICON[k] + '"/></svg>';
 function buildTemplate() {
@@ -136,6 +181,7 @@ function buildTemplate() {
     t === 'orbit' ? '<div class="ring r2 spin"><i></i></div><div class="ring r1 spin"><i></i></div><canvas class="rays" width="400" height="400"></canvas><div class="glow"></div><div class="orb spin"><img class="art"></div>' + meta :
     t === 'dots' ? '<canvas class="dots" width="480" height="480"></canvas>' + meta :
     t === 'vinyl' ? '<div class="disc spin"><u></u><img class="art"><b></b></div><div class="shine"></div><div class="arm"><i></i></div>' + meta :
+    t === 'cassette' ? DECK() :
     t === 'half' ? '<div class="rec"><div class="sheen spin"></div><div class="rim spin"></div><div class="lab spin"><img class="art"><i></i></div></div><div class="ws"></div>' :
     t === 'cascade' ? '<div class="cw"></div>' :
     t === 'stage' ? '<div class="sbg"><canvas width="384" height="216"></canvas></div><div class="sart"></div><video class="sv" muted playsinline autoplay></video><div class="shade"></div><canvas class="rim" width="640" height="360"></canvas>'
@@ -146,7 +192,7 @@ function buildTemplate() {
   own = { line: -2, cur: -1, ws: [], ts: [], live: [] };
   const st = box.querySelector('.stage');
   if (st) { st.style.width = STAGE[t][0] + 'vw'; st.style.height = STAGE[t][1] + 'vw'; }
-  dotsShown = ''; edgeStill = rim.still = false; loops = null; endFilm(); fillMeta();
+  dotsShown = ''; edgeStill = rim.still = false; loops = deck = null; endFilm(); fillMeta();
   if (t === 'stage') { tell('new'); placeStage(); recentSongs(); }
 }
 
@@ -375,10 +421,180 @@ function musicFrame(t) {
     box.querySelector('.glow').style.opacity = 0.6 + 0.4 * b;
   }
   if (tpl === 'dots') dotsFrame(t, b);
+  if (tpl === 'cassette') deckFrame(t, b, p);
   if (tpl === 'half') box.querySelector('.rec').style.setProperty('--hit', b.toFixed(2));
   if (tpl === 'cascade') dustFrame(t);
   if (tpl === 'stage') stageFrame(b, p); else if (OWN[tpl]) ownWords(tpl, p);
 }
+// ---------- Cassette: a tape deck that really plays ----------
+// Every still part is painted once; after that only transforms move. Sizes on the tape are the real millimetres
+// (100.4 x 63.8, hubs 42.4 apart, 47.6 mm of tape a second), so the full reel turns slowly and the empty one fast.
+const TAPE = { w: 100.4, h: 63.8, l: 29, r: 71.4, y: 32, min: 10.6, max: 20.4, speed: 47.6 }, STILL = matchMedia('(prefers-reduced-motion: reduce)');
+const KEYS = { back: 'M12 5v14L3 12zM21 5v14l-9-7z', play: 'M7 4.5v15L20 12z', fwd: 'M12 5v14l9-7zM3 5v14l9-7z', pause: 'M6 5h4v14H6zM14 5h4v14h-4z', eject: 'M12 4l9 9H3zM3 16h18v3.5H3z' };
+let deck = null;
+const DECK = () => '<div class="deck"><canvas class="dbody"></canvas><div class="face"><canvas></canvas><i class="needle"></i><u></u></div><div class="cnt">' + [.18, 1.65, 3.33, 4.8].map(x => '<span style="left:' + x + 'vw"><b>0<br>1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>0</b></span>').join('')
+  + '</div><div class="lamp"></div><div class="keys">' + Object.keys(KEYS).map((k, i) => '<i data-k="' + k + '" style="left:' + (.3 + i * 2.685) + 'vw"><svg viewBox="0 0 24 24"><path d="' + KEYS[k] + '"/></svg></i>').join('') + '</div><div class="bay"><div class="lid"><i></i></div></div></div>';
+const move = (e, v) => { if (e.at !== v) { e.at = v; e.style.transform = v; } };
+const grey = (v, a) => 'rgba(' + v + ',' + v + ',' + v + ',' + a + ')', tone = (c, a, k = 1) => 'rgba(' + c.map(v => Math.round(Math.max(0, Math.min(255, v * k)))).join() + ',' + a + ')';
+const rng = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+function sheet(cv, w, h, u) { cv.width = Math.round(w * u); cv.height = Math.round(h * u); const c = cv.getContext('2d'); c.scale(u, u); return c; }
+function shade(c, x0, y0, x1, y1, stops) { const g = c.createLinearGradient(x0, y0, x1, y1); stops.forEach(s => g.addColorStop(s[0], s[1])); return g; }
+const plate = (c, x, y, w, h, r) => { c.beginPath(); c.roundRect(x, y, w, h, r); };
+const disc = (c, x, y, r) => { c.beginPath(); c.arc(x, y, r, 0, 7); };
+function screw(c, x, y, r, turn) {
+  c.save(); c.translate(x, y); disc(c, 0, 0, r * 1.22); c.fillStyle = 'rgba(0,0,0,.45)'; c.fill();
+  disc(c, 0, 0, r); c.fillStyle = shade(c, -r, -r, r, r, [[0, '#f4f4f6'], [.45, '#a3a4aa'], [1, '#55565c']]); c.fill();
+  c.rotate(turn); c.fillStyle = 'rgba(18,18,22,.85)'; c.fillRect(-r * .66, -r * .14, r * 1.32, r * .28); c.fillRect(-r * .14, -r * .66, r * .28, r * 1.32); c.restore();
+}
+function paintDeck(u) {
+  const c = sheet(box.querySelector('.dbody'), 44, 21, u), rnd = rng(7);
+  plate(c, 0, 0, 44, 21, 1); c.save(); c.clip();
+  c.fillStyle = shade(c, 0, 0, 44, 21, [[0, '#55575d'], [.3, '#3a3b40'], [.55, '#4a4b51'], [1, '#242529']]); c.fillRect(0, 0, 44, 21);
+  for (let i = 0; i < 2600; i++) { c.fillStyle = grey(rnd() < .5 ? 0 : 255, .02 + .045 * rnd()); c.fillRect(rnd() * 50 - 8, rnd() * 21, 3 + rnd() * 16, .035); }   // brushed metal
+  c.restore();
+  c.lineWidth = .1; plate(c, .05, .05, 43.9, 20.9, .95); c.strokeStyle = shade(c, 0, 0, 0, 21, [[0, grey(255, .55)], [.2, grey(255, .12)], [1, grey(0, .6)]]); c.stroke();
+  for (const [x, y, a] of [[.75, .75, .4], [43.25, .75, 1.1], [.75, 20.25, .9], [43.25, 20.25, .2]]) screw(c, x, y, .34, a);
+  const hole = (x, y, w, h, r) => { plate(c, x - .16, y - .16, w + .32, h + .32, r + .16); c.fillStyle = shade(c, 0, y, 0, y + h, [[0, '#0a0a0b'], [.9, '#1c1d20'], [1, '#8b8c92']]); c.fill(); };
+  hole(28.6, 1.9, 13.9, 7.4, .45); hole(1.5, 1.9, 25.6, 17.2, .7);
+  // inside the bay: a dark well, the two spindles, the heads below
+  plate(c, 1.5, 1.9, 25.6, 17.2, .7); c.save(); c.clip(); c.fillStyle = shade(c, 0, 1.9, 0, 19.1, [[0, '#070708'], [.5, '#1b1c20'], [1, '#101113']]); c.fillRect(1.5, 1.9, 25.6, 17.2);
+  for (const x of [TAPE.l, TAPE.r]) {
+    const X = 2.8 + x * .2291, Y = 2.95 + TAPE.y * .2291; disc(c, X, Y, 1.5); c.fillStyle = '#0a0a0c'; c.fill(); disc(c, X, Y, .8); c.fillStyle = shade(c, X - .8, Y - .8, X + .8, Y + .8, [[0, '#d9dade'], [1, '#4b4c52']]); c.fill();
+    for (let i = 0; i < 3; i++) { c.save(); c.translate(X, Y); c.rotate(i * 2.094); c.fillStyle = '#85868c'; c.fillRect(-.14, -1.05, .28, .6); c.restore(); }
+  }
+  for (const [x, w] of [[10.2, 2.2], [13.2, 2.2], [16.2, 2.2]]) { plate(c, x, 16.6, w, 1.7, .2); c.fillStyle = shade(c, x, 0, x + w, 0, [[0, '#5d5e64'], [.4, '#e4e5e9'], [1, '#55565b']]); c.fill(); }
+  c.restore();
+  c.font = '600 .62px "Segoe UI", sans-serif'; c.letterSpacing = '.12px'; c.fillStyle = grey(255, .62); c.fillText('TIME', 35.5, 11.72); c.textAlign = 'right'; c.fillText('PLAY', 41, 11.72); c.textAlign = 'left';
+  // the meter's scale, spaced as on a real one: by loudness, not by even steps
+  const f = sheet(box.querySelector('.face canvas'), 13.9, 7.4, u), at = v => (-44 + 88 * v) * Math.PI / 180, X = 6.95, Y = 8.9;
+  f.lineWidth = .07; f.strokeStyle = '#2b2119'; f.beginPath(); f.arc(X, Y, 6.3, at(0) - Math.PI / 2, at(.708) - Math.PI / 2); f.stroke();
+  f.lineWidth = .3; f.strokeStyle = '#b3261e'; f.beginPath(); f.arc(X, Y, 6.42, at(.708) - Math.PI / 2, at(1) - Math.PI / 2); f.stroke();
+  f.font = '600 .72px "Bahnschrift", "Segoe UI", sans-serif'; f.textAlign = 'center';
+  for (const [d, long] of [[-20, 1], [-15], [-10, 1], [-7, 1], [-6], [-5, 1], [-4], [-3, 1], [-2], [-1], [0, 1], [1], [2], [3, 1]]) {
+    const v = Math.pow(10, (d - 3) / 20); f.save(); f.translate(X, Y); f.rotate(at(v)); f.fillStyle = d >= 0 ? '#a3201a' : '#2b2119'; f.fillRect(-.04, long ? -6.95 : -6.7, .08, long ? .65 : .4); if (long) f.fillText(Math.abs(d), 0, -7.15); f.restore();
+  }
+  f.fillStyle = '#2b2119'; f.font = '700 1.05px "Bahnschrift", "Segoe UI", sans-serif'; f.fillText('VU', X, 5.1);
+}
+// two colours of the cover: its main one and the strong one furthest from it; without a cover, your accent
+function dye(m) {
+  const lift = c => { const top = Math.max(...c, 1), k = Math.max(1, 165 / top); return c.map(v => Math.min(255, v * k)); };
+  const ink = window.GERMU_INK.split(',').map(Number); let a = m.color ? hex(m.color.slice(1)) : ink, z = a, best = 0;
+  for (let i = 0; i + 6 <= (m.dots || '').length; i += 6) { const c = hex(m.dots.substr(i, 6)), s = (Math.max(...c) - Math.min(...c)) * Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]); if (s > best) { best = s; z = c; } }
+  return [lift(a), lift(z)];
+}
+function paintTape(tp, u) {
+  const k = u * .2291, m = tp.song, [a, z] = dye(m), W = TAPE.w, H = TAPE.h, rnd = rng(31), far = a.map((v, i) => v * .55 + z[i] * .45), cv = tp.el.querySelectorAll('canvas');
+  const outline = c => plate(c, .2, .2, W - .4, H - .4, 3.4), foot = c => { c.beginPath(); c.moveTo(17, H); c.lineTo(20.4, 49.6); c.lineTo(80, 49.6); c.lineTo(83.4, H); c.closePath(); };
+  // back half of the shell, with the parts that sit inside it
+  let c = sheet(cv[0], W, H, k); outline(c); c.fillStyle = shade(c, 0, 0, W, H, [[0, tone(a, .72, .82)], [.6, tone(a, .62, .62)], [1, tone(far, .68, .7)]]); c.fill();
+  c.strokeStyle = grey(255, .1); c.lineWidth = .5; plate(c, 3.4, 3.4, W - 6.8, H - 6.8, 2); c.stroke(); for (const x of [TAPE.l, TAPE.r]) { disc(c, x, TAPE.y, 21.6); c.stroke(); }
+  for (const x of [9.6, W - 9.6]) { disc(c, x, 56.6, 2.5); c.fillStyle = shade(c, x - 2, 54, x + 2, 59, [[0, '#fff'], [1, '#9b9ca3']]); c.fill(); disc(c, x, 56.6, .8); c.fillStyle = '#3b3c42'; c.fill(); }
+  c.fillStyle = '#3a2519'; c.fillRect(9.6, 58.8, W - 19.2, .6); c.fillStyle = '#b98a4a'; c.fillRect(44, 56, 12.4, .8); c.fillStyle = '#7d6a55'; c.fillRect(47.4, 56.8, 5.6, 2);
+  // the wound tape: hundreds of thin turns, a few laid a little higher
+  for (const p of tp.el.querySelectorAll('.pk canvas')) {
+    c = sheet(p, 40.8, 40.8, k); c.translate(20.4, 20.4); const g = c.createRadialGradient(0, 0, 8, 0, 0, 20.4); g.addColorStop(0, '#2a1a12'); g.addColorStop(.7, '#4a2f20'); g.addColorStop(1, '#38231a'); disc(c, 0, 0, 20.3); c.fillStyle = g; c.fill();
+    for (let r = 9; r < 20.2; r += .26) { c.beginPath(); const s = rnd() * 7; c.arc(0, 0, r, s, s + 2 + rnd() * 5); c.lineWidth = .13; c.strokeStyle = rnd() < .55 ? 'rgba(0,0,0,' + (.12 + rnd() * .3) + ')' : 'rgba(226,170,128,' + (.05 + rnd() * .2) + ')'; c.stroke(); }
+  }
+  for (const h of tp.el.querySelectorAll('.hb')) {   // the hub, its six teeth, the clip that holds the tape, and the deck's spindle inside
+    c = sheet(h, 21.6, 21.6, k); c.translate(10.8, 10.8); disc(c, 0, 0, 5.4); c.fillStyle = '#0c0c0f'; c.fill(); disc(c, 0, 0, 2.9); c.fillStyle = shade(c, -3, -3, 3, 3, [[0, '#e2e3e7'], [1, '#5a5b61']]); c.fill(); disc(c, 0, 0, 1.1); c.fillStyle = '#2b2c31'; c.fill();
+    for (let i = 0; i < 3; i++) { c.save(); c.rotate(i * 2.094 + .52); c.fillStyle = '#9b9ca3'; c.fillRect(-.6, -4.3, 1.2, 2); c.restore(); }
+    c.beginPath(); c.arc(0, 0, 10.7, 0, Math.PI * 2); c.arc(0, 0, 5.6, Math.PI * 2, 0, true); c.fillStyle = shade(c, -8, -10, 8, 10, [[0, '#fffdf7'], [.55, '#e6e2d8'], [1, '#b9b4a8']]); c.fill();
+    for (let i = 0; i < 6; i++) { c.save(); c.rotate(i * Math.PI / 3); c.fillStyle = '#ece8de'; plate(c, -.75, -6.1, 1.5, 2.5, .4); c.fill(); c.fillStyle = 'rgba(0,0,0,.16)'; disc(c, 0, -8.2, .85); c.fill(); c.restore(); }
+    c.strokeStyle = 'rgba(0,0,0,.28)'; c.lineWidth = .25; disc(c, 0, 0, 5.6); c.stroke(); disc(c, 0, 0, 10.6); c.stroke();
+    c.beginPath(); c.moveTo(-2.4, -10.5); c.lineTo(-1.5, -7.2); c.lineTo(1.5, -7.2); c.lineTo(2.4, -10.5); c.strokeStyle = 'rgba(70,55,40,.7)'; c.lineWidth = .4; c.stroke();
+  }
+  // front half: clear plastic in the cover's colours, open where the spindles go in
+  c = sheet(cv[cv.length - 1], W, H, k); outline(c); c.fillStyle = shade(c, 0, 0, W, H, [[0, tone(a, .34, 1.2)], [.6, tone(a, .13, 1.1)], [1, tone(far, .34, 1.1)]]); c.fill();
+  c.save(); outline(c); c.clip(); c.fillStyle = shade(c, 0, 0, 0, H, [[0, grey(255, .3)], [.05, grey(255, .06)], [.5, grey(255, 0)], [.94, grey(0, .12)], [1, grey(0, .4)]]); c.fillRect(0, 0, W, H);
+  c.fillStyle = shade(c, 20, 0, 66, H, [[0, grey(255, 0)], [.42, grey(255, .13)], [.5, grey(255, .02)], [.52, grey(255, .09)], [.6, grey(255, 0)]]); c.fillRect(0, 0, W, H); c.restore();
+  foot(c); c.fillStyle = shade(c, 0, 49, 0, H, [[0, tone(a, .5, 1.25)], [.12, tone(a, .3, .9)], [1, tone(a, .55, .55)]]); c.fill(); c.lineWidth = .35; c.strokeStyle = grey(255, .4); c.beginPath(); c.moveTo(17, H); c.lineTo(20.4, 49.6); c.lineTo(80, 49.6); c.stroke(); c.strokeStyle = grey(0, .35); c.beginPath(); c.moveTo(80, 49.6); c.lineTo(83.4, H); c.stroke();
+  for (const [x, y, r] of [[27.5, 58, 2.1], [72.9, 58, 2.1], [38, 59.6, 1.4], [62.4, 59.6, 1.4]]) { disc(c, x, y, r); c.fillStyle = 'rgba(6,6,9,.82)'; c.fill(); c.lineWidth = .3; c.strokeStyle = grey(255, .35); c.beginPath(); c.arc(x, y, r, .3, 2.8); c.stroke(); }
+  for (const x of [TAPE.l, TAPE.r]) { c.save(); c.globalCompositeOperation = 'destination-out'; disc(c, x, TAPE.y, 6.4); c.fill(); c.restore(); disc(c, x, TAPE.y, 6.5); c.lineWidth = .5; c.strokeStyle = shade(c, 0, TAPE.y - 6, 0, TAPE.y + 6, [[0, grey(0, .5)], [1, grey(255, .75)]]); c.stroke(); }
+  c.lineWidth = .3; plate(c, 41.6, 27, 17.2, 10, 1.2); c.fillStyle = grey(255, .06); c.fill(); c.strokeStyle = shade(c, 0, 27, 0, 37, [[0, grey(0, .45)], [1, grey(255, .55)]]); c.stroke();   // the little window with its marks
+  c.fillStyle = grey(255, .75); for (let i = 0; i < 7; i++) c.fillRect(43.6 + i * 2.2, 35 - (i % 3 ? 0 : .8), .25, i % 3 ? 1 : 1.8);
+  c.lineWidth = .45; plate(c, .5, .5, W - 1, H - 1, 3.2); c.strokeStyle = shade(c, 0, 0, W * .3, H, [[0, grey(255, .85)], [.4, grey(255, .25)], [1, grey(0, .4)]]); c.stroke(); plate(c, 2.6, 2.6, W - 5.2, H - 5.2, 2.2); c.lineWidth = .25; c.strokeStyle = grey(255, .2); c.stroke();
+  // the paper label, written by hand
+  c.save(); c.translate(W / 2, 13.5); c.rotate(-.006); c.translate(-W / 2, -13.5); const lx = 8.4, ly = 5.1, lw = W - 16.8, lh = 16.6;
+  plate(c, lx + .25, ly + .55, lw, lh, 1.1); c.fillStyle = 'rgba(0,0,0,.3)'; c.fill(); plate(c, lx, ly, lw, lh, 1.1); c.fillStyle = shade(c, lx, ly, lx + lw, ly + lh, [[0, '#fbf6e9'], [.6, '#f3ecda'], [1, '#e8dfc9']]); c.fill(); c.save(); c.clip();
+  for (let i = 0; i < 900; i++) { c.fillStyle = rnd() < .5 ? 'rgba(120,95,60,.09)' : 'rgba(255,255,255,.3)'; c.fillRect(lx + rnd() * lw, ly + rnd() * lh, .2 + rnd() * .9, .12); }
+  [a, a.map((v, i) => (v + z[i]) / 2), z].forEach((s, i) => { c.fillStyle = tone(s, .92, .92); c.fillRect(lx, ly + lh - 2.4 + i * .8, lw, .62); });
+  const pic = tp.pic && tp.pic.naturalWidth, tx = lx + (pic ? 15.4 : 3), wide = lx + lw - 9.5 - tx;
+  if (pic) { const s = Math.min(tp.pic.width, tp.pic.height); c.fillStyle = '#fff'; c.fillRect(lx + 1.3, ly + 1.2, 12.2, 12.2); c.drawImage(tp.pic, (tp.pic.width - s) / 2, (tp.pic.height - s) / 2, s, s, lx + 1.8, ly + 1.7, 11.2, 11.2); }
+  c.strokeStyle = 'rgba(60,80,130,.28)'; c.lineWidth = .16; for (const y of [8.1, 13]) { c.beginPath(); c.moveTo(tx, ly + y); c.lineTo(tx + wide, ly + y); c.stroke(); }
+  const write = (s, y, big, small, ink) => { let q = big; const f = () => { c.font = q + 'px "Segoe Print", "Ink Free", cursive'; return c.measureText(s).width; }; while (f() > wide && q > small) q -= .2; if (f() > wide) { while (s && c.measureText(s + '\u2026').width > wide) s = s.slice(0, -1); s += '\u2026'; } c.fillStyle = ink; c.fillText(s, tx + .4, ly + y); };
+  c.save(); c.translate(0, .2); c.rotate(-.004); write(m.title || '', 7.3, 6.2, 3.7, '#1c2542'); write(m.artist || '', 12.3, 4, 3, '#3c4663'); c.restore();
+  c.strokeStyle = '#1c2542'; c.lineWidth = .3; plate(c, lx + lw - 7.6, ly + 2.2, 5.6, 5.9, .8); c.stroke(); c.fillStyle = '#1c2542'; c.font = '700 4.6px "Bahnschrift", "Segoe UI", sans-serif'; c.textAlign = 'center'; c.fillText('A', lx + lw - 4.8, ly + 6.8); c.textAlign = 'left';
+  c.restore(); c.restore();
+  [[4.3, 4.3], [W - 4.3, 4.3], [4.3, H - 4.3], [W - 4.3, H - 4.3], [W / 2, 46.4]].forEach(([x, y], i) => screw(c, x, y, 1.45, .3 + i * .8));
+}
+const reelHtml = x => '<div class="reel" style="left:calc(' + x + ' * var(--m))"><div class="pk"><canvas></canvas><i></i></div><canvas class="hb"></canvas></div>';
+function newTape() {
+  const el = document.createElement('div'); el.className = 'tape'; el.innerHTML = '<canvas></canvas>' + reelHtml(TAPE.l) + reelHtml(TAPE.r) + '<svg viewBox="0 0 100.4 63.8"><line/><line/></svg><canvas></canvas>';
+  box.querySelector('.bay').insertBefore(el, box.querySelector('.lid'));
+  const tp = { el, song: null, pic: null, f: 0, l: 0, r: 0, y: 0, reels: [...el.querySelectorAll('.reel')].map(e => ({ pk: e.querySelector('.pk'), wind: e.querySelector('.pk canvas'), hb: e.querySelector('.hb') })), lines: el.querySelectorAll('line') };
+  dress(tp); wind(tp); return tp;
+}
+// the cover often comes a moment after the title: then the tape in the deck gets its colours in place
+function dress(tp) {
+  const m = tp.song = { title: music.title, artist: music.artist, art: music.art, color: music.color, dots: music.dots }; tp.pic = null; paintTape(tp, deck.u);
+  if (m.art) { const p = new Image(); p.onload = () => { if (tp.song === m && deck) { tp.pic = p; paintTape(tp, deck.u); } }; p.src = m.art; }
+}
+function wind(tp) {   // how much is on each reel: the wound area moves from one to the other, never the radius
+  const R = TAPE.max * TAPE.max, q = TAPE.min * TAPE.min, rad = [Math.sqrt(R - (R - q) * tp.f), Math.sqrt(q + (R - q) * tp.f)];
+  if (!tp.rad || Math.abs(rad[0] - tp.rad[0]) > .02 || Math.abs(rad[1] - tp.rad[1]) > .02) {
+    tp.rad = rad;
+    [[TAPE.l, 9.6 - 2.5, 1], [TAPE.r, TAPE.w - 9.6 + 2.5, -1]].forEach(([cx, x, side], i) => {   // the free tape touches the reel and the roller on their outer sides
+      const dx = x - cx, dy = 56.6 - TAPE.y, g = Math.atan2(dy, dx) + side * Math.acos(Math.min(1, rad[i] / Math.hypot(dx, dy))), e = tp.lines[i];
+      e.setAttribute('x1', x); e.setAttribute('y1', 56.6); e.setAttribute('x2', cx + rad[i] * Math.cos(g)); e.setAttribute('y2', TAPE.y + rad[i] * Math.sin(g));
+      move(tp.reels[i].pk, 'scale(' + (rad[i] / TAPE.max).toFixed(4) + ')');
+    });
+  }
+  [tp.l, tp.r].forEach((d, i) => { const v = 'rotate(' + d.toFixed(1) + 'deg)'; move(tp.reels[i].hb, v); if (deck.odd) move(tp.reels[i].wind, v); });
+}
+const part = (t, from, len) => Math.max(0, Math.min(1, (t - from) / len)), backOut = x => 1 + 2.2 * Math.pow(x - 1, 3) + 1.2 * Math.pow(x - 1, 2);
+const drop = x => x < .6 ? x * x / .36 : x < .85 ? 1 - .09 * (1 - Math.pow((x - .725) / .125, 2)) : 1 - .025 * (1 - Math.pow((x - .925) / .075, 2));   // the lid falls shut and bounces twice
+const OUT = -19, CHANGE = 2.35;
+function deckFrame(t, b, p) {
+  if (!deck) deck = { u: 0, key: '', s: 0, sv: 0, n: 0, nv: 0, light: 0, last: t, now: null, old: null, at: -1e9, lid: 0 };
+  const d = deck, dt = Math.min(.08, (t - d.last) / 1000), ms = layout && layout.music ? layout.music.s : 1; d.last = t; d.odd = !d.odd;   // the fine turns and the light move at half the pace of the hubs, which saves a little
+  const u = layout && layout.editing && d.u ? d.u : Math.round(Math.max(16, Math.min(56, innerWidth * (devicePixelRatio || 1) / 100 * ms))), key = u + (music.color ? '' : window.GERMU_INK);
+  if (key !== d.key) { if (u !== d.u) { d.u = u; paintDeck(u); } d.key = key; if (d.now) paintTape(d.now, u); }
+  // another song, another tape
+  let T = (t - d.at) / 1000; const shown = d.now && d.now.song, other = music.title && (!shown || shown.title !== music.title || shown.artist !== music.artist);
+  if (other && STILL.matches) { if (d.now) d.now.el.remove(); d.now = newTape(); d.now.f = -1; }
+  else if (other && (d.now || T > CHANGE)) { if (d.old) d.old.el.remove(); d.old = d.now; d.now = null; if (d.old) d.old.from = d.old.y; d.at = T < 1.8 ? t - 500 : t; T = (t - d.at) / 1000; }
+  else if (d.now && shown && (shown.art !== music.art || shown.color !== music.color)) dress(d.now);
+  if (!d.now && T >= 1 && music.title) d.now = newTape();
+  const busy = T < CHANGE, on = music.playing && !busy, aim = d.now && music.dur > 0 ? Math.min(1, p / music.dur) : 0;
+  if (!busy && !music.playing && d.calm === key && Math.abs(aim - (d.now ? d.now.f : 0)) < .001) return;   // stopped and settled: nothing to draw
+  // the motor and the needle are springs: a stop swings back a little, a start runs a touch too fast
+  const pull = (v, to, w, z) => { d[v + 'v'] += ((to - d[v]) * w * w - 2 * z * w * d[v + 'v']) * dt; d[v] += d[v + 'v'] * dt; };
+  pull('s', on ? 1 : 0, 11, .3);
+  const loud = !on ? 0 : liveAudio(t) ? .14 + .75 * bands.reduce((a, v) => a + v, 0) / bands.length + .3 * b : .4 + .38 * b; pull('n', Math.min(1.03, loud), 13, .62); if (d.n < -.02) { d.n = -.02; d.nv = 0; }
+  if (d.now) {
+    const g = d.now, gap = aim - g.f; if (g.f < 0) g.f = aim; let mm = TAPE.speed * d.s * dt;
+    if (Math.abs(gap) > .008) { const q = gap * (1 - Math.exp(-5 * dt)); g.f += q; mm += q * 1500; } else g.f = aim;   // a jump in the song winds the tape there
+    const r = g.rad; g.l = (g.l - mm / r[0] * 57.3) % 360; g.r = (g.r - mm / r[1] * 57.3) % 360; wind(g);
+  }
+  // taking the old tape out, putting the new one in
+  const lid = !busy ? 0 : T < 1.75 ? backOut(part(T, .12, .5)) : 1 - drop(part(T, 1.75, .5)), lean = -13 * lid; d.lid = lid;
+  move(box.querySelector('.lid'), 'rotateX(' + (-34 * lid).toFixed(2) + 'deg)');
+  if (d.old) {
+    const x = part(T, .5, .55), e = x * x * (1.6 - .6 * x), o = d.old; o.y = o.from + (OUT - o.from) * e; move(o.el, 'translate(' + (-2.4 * e).toFixed(2) + 'vw,' + o.y.toFixed(2) + 'vw) rotateX(' + lean.toFixed(1) + 'deg) rotate(' + (-9 * e).toFixed(2) + 'deg)'); o.el.style.opacity = 1 - part(x, .74, .26);
+    if (x >= 1) { o.el.remove(); d.old = null; }
+  }
+  if (d.now) {
+    const x = part(T, 1, .62), e = 1 - Math.pow(1 - x, 2.4), sit = busy && x >= 1 ? -.35 * Math.sin(part(T, 1.62, .16) * Math.PI) : 0; d.now.y = busy ? OUT * (1 - e) + sit : 0;
+    move(d.now.el, 'translate(' + (busy ? 3 * (1 - e) : 0).toFixed(2) + 'vw,' + d.now.y.toFixed(2) + 'vw) rotateX(' + lean.toFixed(1) + 'deg) rotate(' + (busy ? 8 * Math.pow(1 - x, 2) : 0).toFixed(2) + 'deg)'); d.now.el.style.opacity = busy ? part(x, 0, .35) : 1;
+  }
+  d.light += dt * Math.max(0, d.s); if (busy || d.odd) move(box.querySelector('.lid i'), 'translateX(' + (100 + 105 * Math.sin(d.light / 5 - .9) + 90 * lid).toFixed(1) + '%) rotate(16deg)');   // the light wanders, and runs over the glass as the lid moves
+  move(box.querySelector('.needle'), 'rotate(' + (-44 + 88 * d.n).toFixed(1) + 'deg)');
+  const sec = d.now && !(busy && T < 1.6) ? Math.max(0, p) : 0, roll = part(sec % 1, .82, .18), wheels = [Math.floor(sec / 600) % 10, Math.floor(sec / 60) % 10, Math.floor(sec / 10) % 6, Math.floor(sec) % 10], q = [sec % 600 >= 599, sec % 60 >= 59, sec % 10 >= 9, true];
+  box.querySelectorAll('.cnt b').forEach((e, i) => { const v = i === 2 && wheels[2] === 5 && q[2] ? 5 * (1 - roll) : wheels[i] + (q[i] ? roll : 0); move(e, 'translateY(' + (-2.3 * v).toFixed(2) + 'vw)'); });
+  for (const e of box.querySelectorAll('.keys i')) e.classList.toggle('in', e.dataset.k === (busy && T < .55 ? 'eject' : on ? 'play' : busy ? '' : 'pause'));
+  d.calm = !busy && !on && Math.abs(d.s) + Math.abs(d.sv) < .02 && Math.abs(d.n) + Math.abs(d.nv) < .03 ? key : '';
+}
+
 // ---------- Half record and Cascade: whole scenes with their own words ----------
 const OWN = { half: 1, cascade: 1, stage: 1 };
 let own = { line: -2, cur: -1, ws: [], ts: [], live: [] };
@@ -633,6 +849,23 @@ function lyricFrame() {
   if (big && cur >= 0) { big.textContent = words[cur]; big.classList.remove('pop'); void big.offsetWidth; big.classList.add('pop'); }   // restart the pop for each word
 }
 
+// Germu calls this when you shift the lyrics (Ctrl + Shift + scroll): the words give way like a nudged tape, over a strip with a tick for every quarter of a second.
+let tapeAt = 0, tapeOff = 0;
+window.germuTape = (way, says) => {
+  if (window.GERMU_RESTING) return;
+  pollMusic();
+  const words = OWN[scene && scene.template] ? box.querySelector('.say, .ws, .cw') : lyr, strip = $('tape'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!words) return;
+  let r = words.getBoundingClientRect(); if (r.height < 9 && words !== lyr) r = box.getBoundingClientRect();   // Cascade: its words fly free
+  const slide = (e, by, turn) => { if (!calm) e.animate([0, 1, -.42, .16, -.05, 0].map((k, i) => ({ transform: 'translateX(' + (by * k).toFixed(1) + 'px) skewX(' + (-turn * k).toFixed(1) + 'deg)', offset: [0, .16, .42, .64, .82, 1][i], easing: 'ease-in-out' })), { duration: 620, composite: 'add' }); };
+  slide(words, way * innerWidth * .012, way * 5);
+  strip.style.left = Math.min(innerWidth - 130, Math.max(130, r.left + r.width / 2)) + 'px'; strip.style.top = Math.min(innerHeight - 90, Math.max(r.bottom, r.top + innerWidth * .05) + 18) + 'px';
+  strip.querySelector('b').textContent = says;
+  const run = strip.querySelector('i'), from = tapeAt; tapeAt += way * 14;   // one tick
+  run.style.transform = 'translateX(' + tapeAt % 56 + 'px)';
+  if (!calm) run.animate([{ transform: 'translateX(' + (tapeAt % 56 - (tapeAt - from)) + 'px)' }, { transform: 'translateX(' + tapeAt % 56 + 'px)' }], { duration: 420, easing: 'cubic-bezier(.2,1.9,.4,1)' });
+  strip.classList.add('on'); clearTimeout(tapeOff); tapeOff = setTimeout(() => strip.classList.remove('on'), 1500);
+};
 // ---------- loop ----------
 // Germu calls this when windows cover the desktop (true) and when you can see it again (false). Resting, the page keeps
 // its last picture and does nothing at all.
@@ -643,12 +876,16 @@ window.germuRest = on => {
   if (box.querySelector('.bar')) tell('new');
   if (scene) listen(scene.beat || '');
   if (vid.src && vid.style.display !== 'none') vid.play().catch(() => {});
-  pollScene(); pollMusic(); tick(); requestAnimationFrame(frame);
+  pollScene(); pollMusic(); tick(); go();
 };
+let turning = false;
+function go() { if (!turning) { turning = true; requestAnimationFrame(frame); } }
 function frame(t) {
+  turning = false;   // first: a drawing error then stops this one frame, not every later start
   if (window.GERMU_RESTING) return;
   if (scene) { asciiFrame(t); musicFrame(t); lyricFrame(); }
-  setTimeout(() => requestAnimationFrame(frame), 26);   // about 30 a second, and none while the page is hidden
+  if (!grid && !music.on) return;   // no ASCII picture, no music: nothing moves until the scene or the music changes
+  turning = true; setTimeout(() => requestAnimationFrame(frame), 26);   // about 30 a second, and none while the page is hidden
 }
 function pollScene() { if (!window.GERMU_RESTING) load('scene.js', applyScene); }
 window.germuScene = pollScene;   // Germu calls this when a setting changed
@@ -667,5 +904,5 @@ window.germuPlace = l => {
     if (h) { heldBox.style.width = h[2] * 100 + 'vw'; heldBox.style.height = h[3] * 100 + 'vh'; heldBox.style.transform = 'translate(' + h[0] * 100 + 'vw,' + h[1] * 100 + 'vh)'; }
   });
 };
-requestAnimationFrame(frame);
+go();
 })();

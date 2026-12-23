@@ -19,6 +19,8 @@ static class AutoDark
         if (double.IsNaN(rise) || double.IsNaN(set)) return (now.Month >= 4 && now.Month <= 9) == north ? "d" : "n";
         double h = now.TimeOfDay.TotalHours; return (h < rise ? now.AddDays(-1) : now).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + (h >= rise && h < set ? "d" : "n");
     }
+    // sunrise and sunset today where the weather is, in hours, or null when the place is not known
+    internal static Tuple<double, double> Sun(DateTime now) { if (double.IsNaN(Weather.Lat)) Weather.Known(); if (double.IsNaN(Weather.Lat)) return null; DateTime there; var s = Prayer.Today(out there); return Tuple.Create(s[1], s[4]); }
     static void Look()
     {
         if (Mode == 1 && double.IsNaN(Weather.Lat)) Weather.Known(); string part;   // the place the weather found last, without asking anyone

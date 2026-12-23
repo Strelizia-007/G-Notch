@@ -40,7 +40,7 @@ static class Media
     // Windows' media objects are only touched from the UI thread, one read at a time. A song change raises several events
     // at once; each used to start its own read on its own thread, and listeners of earlier players were never removed.
     // On 2026-12-21 Germu crashed inside Windows.Media.MediaControl.dll while such an object was being cleaned up.
-    static bool reading, again, newSong;
+    static bool reading, again, newSong; static int turn;
 
     public static string Follow { get { return Settings.Get("media.follow", ""); } }
     public static void Choose(string app) { Settings.Set("media.follow", app); Look(); }
@@ -88,7 +88,7 @@ static class Media
             {
                 again = false;
                 var read = Read();
-                if (await Task.WhenAny(read, Task.Delay(5000)) != read) global::App.Log("media: no answer from the player");   // don't wait forever
+                if (await Task.WhenAny(read, Task.Delay(5000)) != read) { newSong = true; global::App.Log("media: no answer from the player"); }   // don't wait forever
             } while (again);
         }
         finally { reading = false; }
@@ -96,7 +96,7 @@ static class Media
 
     static async Task Read()
     {
-        var s = session; bool song = newSong; newSong = false;
+        int me = ++turn; var s = session; bool song = newSong; newSong = false;
         string title = song ? "" : Title, artist = song ? "" : Artist, app = song ? "" : App; byte[] art = song ? null : ArtBytes; bool playing = false;
         TimeSpan pos = TimeSpan.Zero, dur = TimeSpan.Zero; DateTimeOffset stamp = DateTimeOffset.Now;
         if (s != null)
@@ -115,8 +115,10 @@ static class Media
             }
             catch (Exception) { newSong = true; }   // session closed mid-read: treat as nothing playing, and read everything next time
         }
+        if (me != turn) return;   // it answered after a newer read began
         if (s != session) { again = true; return; }   // another player took over meanwhile
         HasSession = s != null && title.Length > 0;
+        if (dur <= TimeSpan.Zero) { pos = title == Title && artist == Artist ? LivePosition() : TimeSpan.Zero; stamp = DateTimeOffset.Now; }   // a player without a clock: counted from when its song came
         Title = title; Artist = artist; App = app; Playing = playing; Duration = dur; Position = pos; posStamp = stamp;
         if (art != ArtBytes || art == null) { Art = Decode(art); ArtBytes = art; }
         if (Changed != null) Changed();
@@ -169,6 +171,7 @@ static class Media
     }
 
     public static void PlayPause() { if (session != null) session.TryTogglePlayPauseAsync(); }
+    public static void Pause() { if (session != null) session.TryPauseAsync(); }
     public static void Next() { if (session != null) session.TrySkipNextAsync(); }
     public static void Previous() { if (session != null) session.TrySkipPreviousAsync(); }
     public static void Seek(TimeSpan to) { if (session != null) session.TryChangePlaybackPositionAsync(to.Ticks); }

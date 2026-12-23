@@ -14,23 +14,24 @@ static class BigDays
 {
     public class Day { public DateTime On; public string Name; }
     static readonly string File_ = Path.Combine(Settings.DataDir, "days.txt"); static List<Day> all;
-    public static List<Day> All { get { if (all == null) all = File.Exists(File_) ? File.ReadAllLines(File_).Select(Read).Where(d => d != null).ToList() : new List<Day>(); return all; } }
+    public static List<Day> All { get { if (all == null) all = Settings.Lines(File_).Select(Read).Where(d => d != null).ToList(); return all; } }
     internal static Day Read(string line) { var p = line.Split(new[] { '\t' }, 2); DateTime d; return p.Length == 2 && p[1].Length > 0 && DateTime.TryParseExact(p[0], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? new Day { On = d, Name = p[1] } : null; }
     internal static string Write(Day d) { return d.On.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "\t" + d.Name.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); }
-    static void Save() { File.WriteAllLines(File_, All.Select(Write)); }
+    static void Save() { Settings.Write(File_, All.Select(Write)); }
     public static void Add(string name, DateTime on) { if (Has(name, on)) return; All.Add(new Day { Name = name, On = on }); Save(); }
-    public static void Remove(Day d) { All.Remove(d); Save(); }
+    public static void Remove(Day d) { All.Remove(d); Save(); Planner.Drop(d); }
     public static bool Has(string name, DateTime on) { return All.Any(d => d.On == on && string.Equals(d.Name, name, StringComparison.CurrentCultureIgnoreCase)); }
 
     public static string In(int days) { return days == 0 ? "today" : days == 1 ? "tomorrow" : days == -1 ? "yesterday" : days > 0 ? "in " + days + " days" : -days + " days ago"; }
     public static string When(DateTime d) { return d.ToString(d.Year == DateTime.Today.Year ? "dddd, d MMMM" : "dddd, d MMMM yyyy"); }
     // the nearest one within 30 days, "Exam in 12 days", or ""
     public static string Line { get { return Nearest(All, DateTime.Today); } }
+    internal static void Pretend(string name) { all = name == null ? null : new List<Day> { new Day { Name = name, On = DateTime.Today.AddDays(12) } }; }   // for pictures: not kept
     public static string Next { get { var d = All.Where(x => x.On >= DateTime.Today).OrderBy(x => x.On).FirstOrDefault(); return d == null ? "" : In((d.On - DateTime.Today).Days); } }
     internal static string Nearest(IEnumerable<Day> l, DateTime today) { var d = l.Where(x => x.On >= today && (x.On - today).Days <= 30).OrderBy(x => x.On).FirstOrDefault(); return d == null ? "" : d.Name + " " + In((d.On - today).Days); }
 
     static readonly string[] Months = { "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december" }, Week = { "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday" };
-    static bool DayFirst { get { string p = CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern; return p.IndexOf('d') < p.IndexOf('M'); } }
+    internal static bool DayFirst { get { string p = CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern; return p.IndexOf('d') < p.IndexOf('M'); } }
 
     // "14 march", "March 14th, 2027", "14/3", "2027-03-14", "tomorrow", "friday", "in 3 weeks". Without a year it is the next one.
     internal static bool Date(string s, DateTime today, bool dayFirst, out DateTime d)
@@ -85,36 +86,40 @@ static class BigDays
     {
         string today = ScreenTime.Key(at); if (told == today || at.Hour < 7) return; var l = All.Where(d => d.On == at.Date).ToList(); if (l.Count == 0) return;   // one added later today may still show
         if (Settings.Get("days.last", "") == today) { told = today; return; } if (!Settings.Enabled || Native.IdleSeconds() > 60 || Native.ForegroundIsFullscreen()) return;
-        told = today; Settings.Set("days.last", today); Notify.Own("germu.day", "Today: " + string.Join(", ", l.Select(d => d.Name)), When(at.Date));
+        told = today; Settings.Set("days.last", today); Notify.Show(() => new DayParty(38), "germu.day", "Today: " + string.Join(", ", l.Select(d => d.Name)), When(at.Date));
     }
 }
 
 class DaysPanel : DropPanel
 {
-    readonly StackPanel list = new StackPanel();
+    readonly GlideRows list = new GlideRows(350, 8); readonly TextBlock none = UI.Text("Nothing yet", 12, UI.Grey, FontWeights.Normal); readonly HashSet<BigDays.Day> ticked = new HashSet<BigDays.Day>();
     public DaysPanel(string start) : base(400)
     {
         const string Hint = "Write what and when: Exam on 14 March. Enter adds it.";
         Body.Children.Add(Kit.Title("Big days")); var says = UI.Text(Hint, 11.5, UI.Grey, FontWeights.Normal); says.Margin = new Thickness(2, 0, 0, 6); Body.Children.Add(says);
-        var box = Kit.Input("What and when"); box.Text = start; box.MaxLength = 100; Body.Children.Add(box); list.Margin = new Thickness(0, 10, 0, 0); Body.Children.Add(new ScrollViewer { Content = list, MaxHeight = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        var box = Kit.Input("What and when"); box.Text = start; box.MaxLength = 100; Body.Children.Add(box); Body.Children.Add(new ScrollViewer { Margin = new Thickness(-1, 10, -6, 0), Content = new StackPanel { Children = { none, list } }, MaxHeight = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         box.TextChanged += (s, e) => { string n; DateTime d; says.Text = BigDays.Ask(box.Text, out n, out d) ? BigDays.When(d) + ", " + BigDays.In((d - DateTime.Today).Days) : Hint; };
         box.KeyDown += (s, e) =>
         {
             if (e.Key != Key.Enter || box.Text.Trim().Length == 0) return; string n; DateTime d;
             if (!BigDays.Ask(box.Text, out n, out d)) says.Text = "That is no day to come. Try: Exam on 14 March"; else if (n.Length == 0) says.Text = "Write what it is first: Exam on " + d.ToString("d MMMM"); else { BigDays.Add(n, d); box.Text = ""; Fill(); }
         };
-        Loaded += (s, e) => { box.Focus(); box.CaretIndex = 0; }; Fill();
+        Loaded += (s, e) => { box.Focus(); box.CaretIndex = 0; }; Fill(); list.Settle();
     }
+    // the nearest one is the big one. A block ticks down when its day is first seen here
     void Fill()
     {
-        list.Children.Clear(); var today = DateTime.Today; if (BigDays.All.Count == 0) list.Children.Add(UI.Text("Nothing yet", 12, UI.Grey, FontWeights.Normal));
-        foreach (var x in BigDays.All.OrderBy(d => d.On < today).ThenBy(d => Math.Abs((d.On - today).Days)))
-        {
-            var day = x; int n = (x.On - today).Days; var row = new DockPanel { Margin = new Thickness(12, 9, 6, 9) };
-            var del = UI.IconButton("\uE711", 9, () => { BigDays.Remove(day); Fill(); }, "Delete"); DockPanel.SetDock(del, System.Windows.Controls.Dock.Right); row.Children.Add(del);
-            var left = UI.Text(BigDays.In(n), 12.5, n < 0 ? UI.Grey : UI.Accent, FontWeights.SemiBold); left.Margin = new Thickness(10, 0, 4, 0); DockPanel.SetDock(left, System.Windows.Controls.Dock.Right); row.Children.Add(left);
-            row.Children.Add(new StackPanel { Children = { UI.Text(x.Name, 13, n < 0 ? UI.Grey : UI.White, FontWeights.SemiBold), UI.Text(BigDays.When(x.On), 11.5, UI.Grey, FontWeights.Normal) } });
-            list.Children.Add(new Border { Background = UI.Tile, CornerRadius = new CornerRadius(14), Margin = new Thickness(0, 0, 0, 6), Child = row });
-        }
+        var today = DateTime.Today; none.Visibility = BigDays.All.Count == 0 ? Visibility.Visible : Visibility.Collapsed; var next = BigDays.All.Where(d => d.On >= today).OrderBy(d => d.On).FirstOrDefault(); int i = 0;
+        list.Fill(BigDays.All.OrderBy(d => d.On < today).ThenBy(d => Math.Abs((d.On - today).Days)).Select(d => (object)Tuple.Create(d, d == next)), k => { var x = (Tuple<BigDays.Day, bool>)k; return Row(x.Item1, x.Item2, i++); });
+    }
+    FrameworkElement Row(BigDays.Day day, bool big, int place)
+    {
+        int n = (day.On - DateTime.Today).Days; var row = new DockPanel { Margin = big ? new Thickness(14, 13, 8, 13) : new Thickness(11, 8, 8, 8) }; var del = UI.IconButton("\uE711", 9, () => { BigDays.Remove(day); Fill(); }, "Delete"); DockPanel.SetDock(del, System.Windows.Controls.Dock.Right); row.Children.Add(del); Action plan = () => { string open = string.Join("\r\n", Planner.Of(day).Where(t => !t.Done && t.Text != Planner.Repeat).Select(t => t.Text)); Close(); App.Open(new PlanPanel(day, open, true)); };
+        if (n > 0 && !big) { var p = UI.IconButton("\uE70B", 11, plan, "Plan it"); DockPanel.SetDock(p, System.Windows.Controls.Dock.Right); row.Children.Add(p); }
+        var block = new TearOff(big ? 76 : 40, n); DockPanel.SetDock(block, System.Windows.Controls.Dock.Left); row.Children.Add(block); if (ticked.Add(day) && n >= 0 && place < 5) { int many = n == 0 ? 1 : big ? 5 : 2; double wait = .16 + .07 * place; block.Loaded += (s, e) => { block.Play(many, wait); many = 0; }; }
+        var name = UI.Text(day.Name, big ? 17 : 13, n < 0 ? UI.Grey : UI.White, FontWeights.SemiBold); if (big) { name.TextWrapping = TextWrapping.Wrap; name.MaxHeight = 48; } var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(big ? 17 : 13, 0, 4, 0), Children = { name } }; if (big) { var left = UI.Text(char.ToUpper(BigDays.In(n)[0]) + BigDays.In(n).Substring(1), 13, UI.Accent, FontWeights.SemiBold); left.Margin = new Thickness(0, 3, 0, 1); words.Children.Add(left); }
+        words.Children.Add(UI.Text(BigDays.When(day.On) + (big ? "" : ", " + BigDays.In(n)), 11.5, UI.Grey, FontWeights.Normal)); row.Children.Add(words); if (big && n > 0) { int open = Planner.Of(day).Count(t => !t.Done && t.Text != Planner.Repeat); var p = Kit.Pill(open == 0 ? "Plan it" : open == 1 ? "1 topic to go" : open + " topics to go", plan); p.HorizontalAlignment = HorizontalAlignment.Left; p.Margin = new Thickness(-2, 8, 0, 0); words.Children.Add(p); }
+        var due = Planner.Of(day).Where(t => Planner.Due(t, DateTime.Today)).ToList(); var topics = new StackPanel { Margin = new Thickness(14, 0, 14, due.Count > 0 ? 8 : 0) }; Action paint = null; paint = () => { topics.Children.Clear(); foreach (var t in due) { var task = t; topics.Children.Add(TodayPanel.TaskRow(t.Text, t.Done, () => { task.Done = !task.Done; Today.Save(); paint(); }, null)); } }; paint();
+        return new GlassRow(new StackPanel { Children = { row, topics } }, big ? 20 : 15, true, null, null) { Cursor = null };
     }
 }

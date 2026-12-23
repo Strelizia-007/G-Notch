@@ -11,16 +11,31 @@ using System.Threading.Tasks;
 using Microsoft.Win32;
 
 // Camera / microphone in use: Windows records every app's use in the privacy "consent store"; an entry whose
-// LastUsedTimeStop is 0 is using it right now. Read every 2 s (a few small registry keys).
+// LastUsedTimeStop is 0 is using it right now. Read when Windows says these keys changed, and every 10 s in case it didn't.
 static class Privacy
 {
     public static bool Camera, Mic;
     const string Store = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\";
 
+    [DllImport("advapi32.dll")] static extern int RegNotifyChangeKeyValue(Microsoft.Win32.SafeHandles.SafeRegistryHandle key, bool below, uint what, Microsoft.Win32.SafeHandles.SafeWaitHandle told, bool async);
+    static volatile bool changed = true; static DateTime readAt; static readonly bool heard = Listen("webcam") & Listen("microphone");
+    internal static bool Hears { get { return heard; } }
+    static bool Listen(string what)
+    {
+        try
+        {
+            var k = Registry.CurrentUser.OpenSubKey(Store + what); if (k == null) return false; var told = new System.Threading.AutoResetEvent(false);
+            Func<bool> ask = () => RegNotifyChangeKeyValue(k.Handle, true, 0x1 | 0x4 | 0x10000000, told.SafeWaitHandle, true) == 0;   // keys, values; from any thread. Windows answers once per question
+            System.Threading.ThreadPool.RegisterWaitForSingleObject(told, (s, late) => { ask(); changed = true; }, null, -1, false); return ask();
+        }
+        catch (Exception e) { App.Log("privacy: " + e.Message); return false; }
+    }
+
     public static bool Refresh()
     {
-        bool cam = InUse("webcam"), mic = InUse("microphone"), changed = cam != Camera || mic != Mic;
-        Camera = cam; Mic = mic; return changed;
+        if (heard && !changed && (DateTime.UtcNow - readAt).TotalSeconds < 10) return false; changed = false; readAt = DateTime.UtcNow;
+        bool cam = InUse("webcam"), mic = InUse("microphone"), other = cam != Camera || mic != Mic;
+        Camera = cam; Mic = mic; return other;
     }
 
     static bool InUse(string what)
@@ -30,12 +45,13 @@ static class Privacy
     }
 
     // apps sit directly under the key; desktop apps one level down under NonPackaged
+    static readonly string mine = System.Reflection.Assembly.GetExecutingAssembly().Location.Replace('\\', '#');
     static bool Any(RegistryKey k, int depth)
     {
         foreach (var name in k.GetSubKeyNames())
             using (var s = k.OpenSubKey(name))
             {
-                if (s == null) continue;
+                if (s == null || VoiceNote.On && name.Equals(mine, StringComparison.OrdinalIgnoreCase)) continue;   // our own recording has its wave in the notch, and is no call
                 object start = s.GetValue("LastUsedTimeStart"), stop = s.GetValue("LastUsedTimeStop");
                 if (start != null && Convert.ToInt64(start) > 0 && stop != null && Convert.ToInt64(stop) == 0) return true;
                 if (depth == 0 && Any(s, 1)) return true;
@@ -48,8 +64,16 @@ static class Privacy
 // address (.ics, the "secret address" Google Calendar and Outlook give). Read every 10 minutes.
 static class Meetings
 {
-    public class Event { public string Title; public DateTime Start; }
-    public static Event Next;   // the next one starting within the next 12 hours, or null
+    public class Event { public string Link; public string Title, Room = ""; public DateTime Start, End; public bool Class { get { return End > Start; } } }   // only a class has an end
+    static List<Event> read = new List<Event>();
+    // the next one starting within the next 12 hours, a class from 10 minutes before until its end, or null
+    public static Event Next { get { var now = DateTime.Now; return Pick(read.Concat(Timetable.Events(now)).Concat(Agenda.Soon(now)), now); } }
+    public static IEnumerable<Event> Of(DateTime day) { return read.Where(e => e.Start.Date == day.Date); }
+    internal static Event Pick(IEnumerable<Event> all, DateTime now)
+    {
+        var l = all.Where(e => e.Class ? e.End > now && e.Start <= now.AddMinutes(10) : e.Start > now.AddMinutes(-5) && e.Start < now.AddHours(12)).OrderBy(e => e.Start).ToList();
+        var on = l.LastOrDefault(e => e.Class && e.Start <= now); var next = l.FirstOrDefault(e => !e.Class || e.Start > now); return on == null || next != null && next.Start > now && next.Start <= now.AddMinutes(10) ? next : on;
+    }
     static DateTime lastRead = DateTime.MinValue;
 
     public static async Task RefreshIfOld()
@@ -61,7 +85,7 @@ static class Meetings
         {
             var store = await WinRt.Run(Windows.ApplicationModel.Appointments.AppointmentManager.RequestStoreAsync(Windows.ApplicationModel.Appointments.AppointmentStoreAccessType.AllCalendarsReadOnly));
             var list = await WinRt.Run(store.FindAppointmentsAsync(DateTimeOffset.Now.AddMinutes(-10), TimeSpan.FromHours(12)));
-            foreach (var a in list) if (!a.AllDay) all.Add(new Event { Title = a.Subject, Start = a.StartTime.LocalDateTime });
+            foreach (var a in list) if (!a.AllDay) all.Add(new Event { Title = a.Subject, Start = a.StartTime.LocalDateTime, Link = LinkIn(a.OnlineMeetingLink + " " + a.Location + " " + a.Details) });
         }
         catch (Exception e) { App.Log("calendar: " + e.Message); }
         string ics = Settings.Get("meet.ics", "").Trim();
@@ -72,30 +96,33 @@ static class Meetings
                 using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) }) all.AddRange(ParseIcs(await http.GetStringAsync(ics)));
             }
             catch (Exception e) { App.Log("calendar link: " + e.Message); }
-        var now = DateTime.Now;
-        Next = all.Where(e => e.Start > now.AddMinutes(-5) && e.Start < now.AddHours(12)).OrderBy(e => e.Start).FirstOrDefault();
+        read = all;
     }
 
     public static void Reset() { lastRead = DateTime.MinValue; }
 
     // Timed events only (DTSTART with a time). UTC ("...Z") is converted; other times are taken as local.
     // shortcut: repeating events (RRULE) count only on their first date, and TZID zones are read as local time; use a full iCal library if that matters
+    // the address of an online meeting in a text, or null: only these services, only https
+    internal static string LinkIn(string text) { var m = System.Text.RegularExpressions.Regex.Match(text ?? "", @"https://(?:[\w-]+\.)*(?:zoom\.us/(?:j|my|w|s)/|meet\.google\.com/|teams\.microsoft\.com/|teams\.live\.com/|webex\.com/|whereby\.com/|meet\.jit\.si/|gotomeeting\.com/|chime\.aws/)[^\s<>""'\\]*", System.Text.RegularExpressions.RegexOptions.IgnoreCase); return m.Success ? m.Value.TrimEnd('.', ',', ')', ';') : null; }
+    internal static Tuple<string, Action>[] Join(Event e) { if (e.Link == null) return new Tuple<string, Action>[0]; string l = e.Link; return new[] { Tuple.Create<string, Action>("Join", () => AppId.Launch(l)) }; }
     internal static List<Event> ParseIcs(string text)
     {
         var res = new List<Event>();
         var lines = text.Replace("\r\n ", "").Replace("\n ", "").Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);   // unfold long lines
-        string title = null, start = null;
+        string title = null, start = null, link = null;
         foreach (var l in lines)
         {
-            if (l == "BEGIN:VEVENT") { title = null; start = null; }
+            if (l == "BEGIN:VEVENT") { title = null; start = null; link = null; }
             else if (l.StartsWith("SUMMARY")) title = l.Substring(l.IndexOf(':') + 1).Replace("\\,", ",").Replace("\\;", ";");
+            else if (link == null && LinkIn(l) != null) link = LinkIn(l.Replace("\\n", " "));
             else if (l.StartsWith("DTSTART")) start = l.Substring(l.IndexOf(':') + 1);
             else if (l == "END:VEVENT" && start != null && start.Length >= 15)
             {
                 DateTime t;
                 bool utc = start.EndsWith("Z");
                 if (DateTime.TryParseExact(start.TrimEnd('Z'), "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out t))
-                    res.Add(new Event { Title = title ?? "Meeting", Start = utc ? DateTime.SpecifyKind(t, DateTimeKind.Utc).ToLocalTime() : t });
+                    res.Add(new Event { Link = link, Title = title ?? "Meeting", Start = utc ? DateTime.SpecifyKind(t, DateTimeKind.Utc).ToLocalTime() : t });
             }
         }
         return res;
@@ -112,7 +139,7 @@ static class Downloads
     public static event Action<string> Finished;
     static FileSystemWatcher watcher;
     static string activePath;
-    static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+    static readonly string Dir = Native.Downloads;
 
     static bool Partial(string p) { return p.EndsWith(".crdownload", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".part", StringComparison.OrdinalIgnoreCase); }
     static string Clean(string p) { return Path.GetFileName(p.EndsWith(".part", StringComparison.OrdinalIgnoreCase) ? p.Substring(0, p.Length - 5) : p.Substring(0, p.Length - 11)); }

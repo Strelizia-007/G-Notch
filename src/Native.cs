@@ -30,7 +30,7 @@ static class Native
     [DllImport("user32.dll")] static extern IntPtr GetLastActivePopup(IntPtr h);
     // In front, or the box it has open ("Save as"): a window with such a box can't take the keyboard itself
     public static void Front(IntPtr h) {
-        var p = GetLastActivePopup(h); if (SetForegroundWindow(p) && GetForegroundWindow() == p) return;
+        var p = GetLastActivePopup(h); if (SetForegroundWindow(p) && GetForegroundWindow() == p || Soak.On) return;
         // Windows only lets an app hand over the front if it had the last key press, or while Alt is down. The key without a meaning keeps that Alt from opening a menu.
         keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0xE8, 0, 0, UIntPtr.Zero); keybd_event(0xE8, 0, 2, UIntPtr.Zero); SetForegroundWindow(p); keybd_event(0x12, 0, 2, UIntPtr.Zero);
     }
@@ -121,7 +121,7 @@ static class Native
         return r.Left <= mon.Left && r.Top <= mon.Top && r.Right >= mon.Right && r.Bottom >= mon.Bottom;
     }
 
-    // Maximized or fullscreen window in front on the primary monitor (not the desktop, not Germu's own panels).
+    // Maximized or fullscreen window in front on the screen G-Notch is on (not the desktop, not Germu's own panels).
     static bool CoversScreenNow()
     {
         IntPtr fg = GetForegroundWindow();
@@ -131,7 +131,7 @@ static class Native
         var cls = new StringBuilder(64); GetClassName(fg, cls, 64);
         string n = cls.ToString();
         if (n == "Progman" || n == "WorkerW" || n == "Shell_TrayWnd") return false;
-        if (!System.Windows.Forms.Screen.FromHandle(fg).Primary) return false;
+        if (Scr.Around(fg) != Scr.Px) return false;
         return IsZoomed(fg) || IsFullscreenNow();
     }
 
@@ -157,6 +157,17 @@ static class Native
         catch (Exception) { }
     }
 
+    [DllImport("shell32.dll")] static extern int SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid id, uint flags, IntPtr user, out IntPtr path);
+    // where Downloads really is: people move it to another drive
+    public static string Downloads
+    {
+        get
+        {
+            IntPtr p; int bad = SHGetKnownFolderPath(new Guid("374DE290-123F-4565-9164-39C4925E467B"), 0x4000 /* also when it is missing */, IntPtr.Zero, out p);
+            try { return bad == 0 ? Marshal.PtrToStringUni(p) : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"); } finally { Marshal.FreeCoTaskMem(p); }
+        }
+    }
+
     public static double IdleSeconds()
     {
         var i = new LASTINPUTINFO { cbSize = 8 };
@@ -166,7 +177,7 @@ static class Native
     // Press keys together, then let go in reverse (e.g. Win+N)
     public static void PressKeys(params byte[] keys)
     {
-        foreach (var k in keys) keybd_event(k, 0, 0, UIntPtr.Zero);
+        if (Soak.On) return; foreach (var k in keys) keybd_event(k, 0, 0, UIntPtr.Zero);
         for (int i = keys.Length - 1; i >= 0; i--) keybd_event(keys[i], 0, 2, UIntPtr.Zero);
     }
 

@@ -16,7 +16,7 @@ using Microsoft.Web.WebView2.Core;
 // It has its own thread, like Desk, so opening it can't hold up the notch.
 static class PhoneShow
 {
-    public static readonly string[] Names = { "Portal", "Volcano", "Goal", "Meteor", "Wave", "Plane", "Fireworks", "Genie", "Balloons" };
+    public static readonly string[] Names = { "Portal", "Volcano", "Goal", "Meteor", "Wave", "Plane", "Fireworks", "Genie", "Balloons", "Saucer", "Polaroid", "Blind", "Bungee", "Trapdoor", "Bubble" };
     public static string Said = "";                       // how smooth the last one was, for --bench
     const int NapAfter = 120, Patience = 9, Longest = 12;   // seconds: unused before it closes; to open; for one effect
 
@@ -58,12 +58,12 @@ static class PhoneShow
     }
     public static void Photo(ImageSource photo) { string p = Uri(photo as BitmapSource, false); if (p != null) On(() => { if (want != null) wantPhoto = wantPhoto ?? p; else if (playing) Js("land(" + json.Serialize(p) + ")"); }); }
 
-    static void Germu()   // her happy and her loving face, for Balloons
+    static void Germu()   // her happy and her loving face, for Balloons and Saucer
     {
         if (germu != null) return;
         germu = json.Serialize(new[] { Mood.Happy, Mood.Love }.Select(m =>
         {
-            var v = new DrawingVisual(); using (var c = v.RenderOpen()) c.DrawImage(Mascot.Get("A", m, 0), new System.Windows.Rect(0, 0, 640, 528));
+            var v = new DrawingVisual(); using (var c = v.RenderOpen()) c.DrawImage(Mascot.Get(m, 0), new System.Windows.Rect(0, 0, 640, 528));
             var b = new RenderTargetBitmap(640, 528, 96, 96, PixelFormats.Pbgra32); b.Render(v); return Uri(b, true);
         }).ToArray());
     }
@@ -80,7 +80,7 @@ static class PhoneShow
         opening = true; look.Start(); Glass f = null; CoreWebView2Controller v = null;
         try
         {
-            f = new Glass { Bounds = Screen.PrimaryScreen.Bounds }; SetLayeredWindowAttributes(f.Handle, 0, 255, 2); form = f;
+            f = new Glass { Bounds = Scr.Px }; SetLayeredWindowAttributes(f.Handle, 0, 255, 2); form = f;
             // its own folder: two sets of options can't share one. The fast graphics card, on laptops with two
             var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Settings.DataDir, "webview-effects"), new CoreWebView2EnvironmentOptions("--force_high_performance_gpu"));
             v = await env.CreateCoreWebView2ControllerAsync(f.Handle);
@@ -111,7 +111,7 @@ static class PhoneShow
     static void Go()
     {
         string n = want, p = wantPhoto; want = wantPhoto = null; playing = true; began = DateTime.UtcNow;
-        var b = Screen.PrimaryScreen.Bounds; if (form.Bounds != b) { form.Bounds = b; view.Bounds = new Rectangle(Point.Empty, b.Size); }
+        var b = Scr.Px; if (form.Bounds != b) { form.Bounds = b; view.Bounds = new Rectangle(Point.Empty, b.Size); }
         form.Show(); SetWindowPos(form.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13); view.IsVisible = true;   // on top, without taking the keyboard
         Js("go(" + json.Serialize(n) + "," + json.Serialize(p) + ")");
     }

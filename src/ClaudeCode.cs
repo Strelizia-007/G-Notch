@@ -40,7 +40,7 @@ static class ClaudeCode
             if (now != null && (on || System.IO.File.Exists(f)))
             {
                 string tmp = f + ".gnotch"; System.IO.File.WriteAllText(tmp, now, new UTF8Encoding(false));
-                if (System.IO.File.Exists(f)) System.IO.File.Replace(tmp, f, Path.Combine(Settings.DataDir, "claude-settings-before.json")); else System.IO.File.Move(tmp, f);   // the version before stays in G-Notch's data folder
+                if (System.IO.File.Exists(f)) { System.IO.File.Copy(f, Path.Combine(Settings.DataDir, "claude-settings-before.json"), true); System.IO.File.Replace(tmp, f, null); } else System.IO.File.Move(tmp, f);   // the version before stays in G-Notch's data folder
             }
             Settings.Set("claude.on", on); return true;
         }
@@ -102,7 +102,7 @@ static class ClaudeCode
         Func<string, string> get = k => { object o; return d.TryGetValue(k, out o) ? o as string ?? "" : ""; }; string id = get("session_id"), ev = get("hook_event_name"); if (id.Length == 0) return;
         if (ev == "SessionEnd") { if (all.Remove(id) && Changed != null) Changed(); return; }
         Session s; if (!all.TryGetValue(id, out s)) all[id] = s = new Session { Id = id, Ask = "", Since = DateTime.Now }; if (all.Count > 40) all.Remove(all.Values.OrderBy(x => x.Seen).First().Id);
-        s.Folder = Path.GetFileName(get("cwd").TrimEnd('\\', '/')); s.File = get("transcript_path"); s.Seen = DateTime.Now; string name = s.Folder.Length > 0 ? s.Folder : "Claude Code";
+        s.Folder = get("cwd").TrimEnd('\\', '/').Split('\\', '/').Last(); s.File = get("transcript_path"); s.Seen = DateTime.Now; string name = s.Folder.Length > 0 ? s.Folder : "Claude Code";
         if (ev == "UserPromptSubmit") { s.Now = State.Working; s.Since = DateTime.Now; string ask = System.Text.RegularExpressions.Regex.Replace(get("prompt"), @"\s+", " ").Trim(); s.Ask = ask.Length > 90 ? ask.Substring(0, 88) + "\u2026" : ask; }
         else if (ev == "PreToolUse" || ev == "Notification") { if (s.Now != State.Waiting && !InFront()) Notify.Own("germu.claude", "Claude needs your answer", name, Tuple.Create<string, Action>("Open", Open)); s.Now = State.Waiting; }
         else if (ev == "Stop" || ev == "StopFailure")
@@ -150,7 +150,7 @@ class ClaudePanel : DropPanel
             bool waits = s.Now == ClaudeCode.State.Waiting, works = s.Now == ClaudeCode.State.Working; var line = new DockPanel(); string says = waits ? "Needs your answer" : works ? "Working, " + ClaudeCode.Took(DateTime.Now - s.Since) : "Done " + ClaudeCode.Took(DateTime.Now - s.Since) + " ago";
             var state = UI.Text(says, 12, waits ? UI.B(0xFFFFB454) : works ? UI.Accent : UI.Grey, FontWeights.SemiBold); state.VerticalAlignment = VerticalAlignment.Center; state.Margin = new Thickness(10, 0, 0, 0); DockPanel.SetDock(state, Dock.Right); line.Children.Add(state);
             var words = new StackPanel(); words.Children.Add(UI.Text(s.Folder.Length > 0 ? s.Folder : "Claude Code", 13.5, UI.White, FontWeights.SemiBold)); if (s.Ask.Length > 0) { var ask = UI.Text(s.Ask, 12, UI.Grey, FontWeights.Normal); ask.TextTrimming = TextTrimming.CharacterEllipsis; words.Children.Add(ask); } line.Children.Add(words);
-            var row = new Border { Background = UI.Tile, CornerRadius = new CornerRadius(14), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 8), Child = line }; row.Cursor = System.Windows.Input.Cursors.Hand; row.MouseLeftButtonUp += (a, b) => { Close(); ClaudeCode.Open(); }; rows.Children.Add(row);
+            var row = new Tap { Background = UI.Tile, CornerRadius = new CornerRadius(14), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 8), Child = line }; row.Cursor = System.Windows.Input.Cursors.Hand; row.Hands.Press = () => { Close(); ClaudeCode.Open(); }; row.Hands.Give(row, 14, UI.Accent); row.MouseLeftButtonUp += (a, b) => row.Hands.Press(); rows.Children.Add(row);
         }
     }
 }

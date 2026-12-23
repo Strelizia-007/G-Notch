@@ -4,7 +4,7 @@ Thank you for helping. Bug reports, ideas, documentation and code are all welcom
 
 ## Report a bug or suggest something
 
-Open an [issue](https://github.com/Strelizia-007/G-Notch/issues/new/choose) and pick a form. Read `germu.log` before you paste from it: it can contain names of songs and files. For a security problem, follow [SECURITY.md](SECURITY.md) instead.
+Open an [issue](https://github.com/xJoyal/G-Notch/issues/new/choose) and pick a form. Read `germu.log` before you paste from it: it can contain names of songs and files. For a security problem, follow [SECURITY.md](SECURITY.md) instead.
 
 ## Change the code
 

@@ -50,6 +50,7 @@ static class JumpList
 
     // An app that says its id nowhere we can look (Telegram, or Word while it is closed): the Start menu knows. Slow (a second or more), so once, and only when there was no other way.
     static volatile Dictionary<string, string> start; static readonly object startLock = new object();
+    public static string StartId(string exe) { string id; return start != null && start.TryGetValue(exe, out id) ? id : null; }   // once ReadStart is done
     public static bool StartRead { get { return start != null; } }
     public static void ReadStart()
     {

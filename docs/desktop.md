@@ -2,15 +2,19 @@
 
 > What is behind your icons: a photo, a video or text art, with a clock on top.
 
+![Wallpaper and clock settings](images/settings-wallpaper.webp)
+
 ## At a glance
 
 | Wallpaper | What it is |
 |---|---|
 | **Photo of the day** | A new photo from Bing at every sign-in |
-| **Live video** | A free nature video from Wikimedia Commons, or your own file (MP4, WebM, MOV, MKV) |
+| **Live video** | A free nature video from Wikimedia Commons, or your own file (MP4, WebM, MOV, MKV). **Drawn in letters** turns it into moving text art; **A new video every day** finds one by itself |
 | **Text art** | Your photo redrawn as moving text, in its own colours or yours |
 
-Downloaded files are checked by Microsoft Defender before they are used.
+**Wallpaper from G-Notch**, at the top of the page, turns all of this on or off. Off, your own wallpaper, lock screen and accent colour come back, and the clock and music leave the desktop.
+
+With **Photo of the day**, **Next photo** brings another one at once. Downloaded files are checked by Microsoft Defender before they are used.
 
 ## Date and time
 
@@ -26,7 +30,13 @@ With the colour set to **Automatic**, the notch, dock, icon and Windows accent t
 
 ## Desktop widgets
 
-**Settings > Widgets** adds cards that stay under your apps: system monitor, calendar, weather, clock, music, quick actions, notes and battery, plus any web page or HTML file. Drag one to move it; drag the dot at its corner, or **Ctrl + scroll**, to resize it.
+**Settings > Widgets** adds cards that stay under your apps: system monitor, calendar, weather, clock, music, quick actions, notes (pin one from **Tasks**), battery, world weather for up to six cities, prayer times world clocks and a countdown to your big days, your habits, your agenda, a photo frame, a proverb of the day, a word of the day, your focus garden, the moon, a map of day and night, gauges, a sound crown and a launcher, plus any web page or HTML file. Drag one to move it; drag the dot at its corner, or **Ctrl + scroll**, to resize it. Right-click one to remove it.
+
+The weather is for the place you are; type another city under **Weather city**.
+
+## World clock
+
+**Settings > World clock** shows the time in your country and up to eight other places. Type a city or a country and press **Add**; move or remove clocks below. They show in **Widgets**, from the notch, and as a desktop widget. Drag the strip of sky under them to see every clock at another hour; double-click it for now. The line below says which hours suit everyone. **World** in **Settings > Notch > What shows where** puts the first place beside your own time in the notch.
 
 ## Good to know
 

@@ -14,7 +14,7 @@ using System.Threading;
 static class Beat
 {
     [ComImport, Guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IAudioClient
+    internal interface IAudioClient
     {
         [PreserveSig] int Initialize(int share, uint flags, long buffer, long period, IntPtr format, IntPtr session);
         [PreserveSig] int GetBufferSize(out uint n);
@@ -30,7 +30,7 @@ static class Beat
         [PreserveSig] int GetService(ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object o);
     }
     [ComImport, Guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IAudioCaptureClient
+    internal interface IAudioCaptureClient
     {
         [PreserveSig] int GetBuffer(out IntPtr data, out uint frames, out uint flags, IntPtr pos, IntPtr qpc);
         [PreserveSig] int ReleaseBuffer(uint frames);
@@ -82,7 +82,11 @@ static class Beat
             }
         }
     }
-    static bool Wanted() { return Media.Playing && (notch || Page()); }
+    static int watchers; static volatile int[] latest; static volatile int latestAt;
+    // for widgets that show all twenty bands: +1 when one begins to look, -1 when it stops
+    public static void Watch(int by) { if (Interlocked.Add(ref watchers, by) > 0) wake.Set(); }
+    public static bool Hear(int[] to) { var l = latest; if (l == null || Environment.TickCount - latestAt > 500) return false; Array.Copy(l, to, Math.Min(l.Length, to.Length)); return true; }
+    static bool Wanted() { return Media.Playing && (notch || watchers > 0 || Page()); }
     static bool Page() { lock (pages) if (pages.Count == 0) return false; return Settings.Get("music.tpl", "off") != "off"; }
 
     // ---- the notch's bars: bass on the left, high notes on the right ----
@@ -143,6 +147,7 @@ static class Beat
                 if (quiet > 1) continue;
                 var x = new double[N]; for (int i = 0; i < N; i++) x[i] = ring[(at + i) % N];
                 var now = Levels(x, rate);
+                if (watchers > 0) { latest = now; latestAt = Environment.TickCount; }
                 if (notch) { meter.Hear(now, step / 1000.0); heardAt = Environment.TickCount; }
                 Send(now);
             }
