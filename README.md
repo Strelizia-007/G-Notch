@@ -6,7 +6,7 @@
 <p align="center">G-Notch puts a small island at the top of your Windows 11 screen, with your music, timers, messages and quick tools.<br>If you like, it adds a dock in place of the taskbar and a desktop that moves with your music. Free and open source.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.97-FFD60A" alt="Version 1.97">
+  <img src="https://img.shields.io/badge/version-1.98-FFD60A" alt="Version 1.98">
   <img src="https://img.shields.io/badge/Windows-11-0A84FF" alt="Windows 11">
   <img src="https://img.shields.io/badge/channel-beta-FF9F0A" alt="Beta">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-34C759" alt="Licence: GPL-3.0"></a>

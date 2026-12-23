@@ -40,6 +40,7 @@ partial class Notch : Window
     readonly ScaleTransform zoom = new ScaleTransform(1, 1);
     string shownLyric = "", mascotKey = "";
     DateTime helloUntil = DateTime.Now.AddSeconds(5), nextBlink = DateTime.Now.AddSeconds(3), actUntil;
+    Mood? felt; DateTime feltTill; bool weak;   // weak: the battery runs low, and so does she
     Mood act = Mood.Idle; bool actNight;
     static readonly Random rnd = new Random();
     readonly StackPanel bars = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 14, 0), Height = 16 };
@@ -127,7 +128,7 @@ partial class Notch : Window
                 .Item(off ? "\uE7B3" : "\uED1A", off ? "Show the notch" : "Hide the notch", () => { flip("notch.hide", false); if (!off) Say("germu.hide", "The notch is hidden", "Rest the cursor at the top edge to see it. Right-click it to bring it back."); }).Line().Item("\uE721", "Search", () => App.Open(new SearchPanel())).Item("\uE73F", "Parked windows", () => App.Open(new ParkPanel())).Item("\uE713", "Settings", App.ShowConfig));
         };
         openTimer.Tick += (s, e) => { openTimer.Stop(); if (CursorOnPill() && !NoteShowing && !Reading && !TapeHeld) Expand(true); };
-        Notify.Arrived += it => { if (Quiet.Holds(it)) return; notes.Enqueue(it); while (notes.Count > 5) notes.Dequeue(); if (!NoteShowing) NextNote(false); };
+        Notify.Arrived += it => { if (Quiet.Holds(it)) return; felt = Mascot.Feels(it.AppId); feltTill = DateTime.MaxValue; notes.Enqueue(it); while (notes.Count > 5) notes.Dequeue(); if (!NoteShowing) NextNote(false); };
         Action listTurned = () => { if (expanded && !BgApps.IsOpen) { collapseTimer.Stop(); collapseTimer.Start(); } }; Loaded += (s, e) => { BgApps.Turned += listTurned; here = this; }; Closed += (s, e) => { BgApps.Turned -= listTurned; if (here == this) here = null; };
         collapseTimer.Tick += (s, e) => { if (CursorOnPill() || BgApps.IsOpen && !Mini || DateTime.Now < keepOpenUntil) return; collapseTimer.Stop(); Expand(false); };
         // text in the collapsed pill changes at most once a second, so the width check runs once a second, not every 250 ms tick
@@ -646,7 +647,7 @@ partial class Notch : Window
         charging = !none && ps.PowerLineStatus == WF.PowerLineStatus.Online;
         if (none) return;
         int pct = (int)Math.Round(ps.BatteryLifePercent * 100);
-        batPct.Text = pct + "%";
+        batPct.Text = pct + "%"; weak = pct <= 15;
         batGlyph.Text = Shown.BatteryGlyph(ps.BatteryLifePercent, charging);
         Brush c = charging ? UI.B(SurfaceCharge[Surface()]) : pct <= 15 ? UI.B(0xFFFF6B6B) : fg;
         batGlyph.Foreground = batPct.Foreground = c;
@@ -677,7 +678,8 @@ partial class Notch : Window
             act = next; actNight = night; actUntil = now.AddSeconds(25 + rnd.Next(36));
         }
         Mood mood;
-        if (hop) mood = hopMood; else if (CursorOnPill() || now < helloUntil) mood = Mood.Happy;
+        if (felt.HasValue && feltTill == DateTime.MaxValue) feltTill = now.AddSeconds(5); if (felt.HasValue && now >= feltTill) felt = null;   // the five seconds start when you can see her
+        if (hop) mood = hopMood; else if (felt.HasValue && !CursorOnPill()) mood = felt.Value; else if (weak && !charging && !CursorOnPill() && act != Mood.Idle) mood = Mood.Yawn; else if (CursorOnPill() || now < helloUntil) mood = Mood.Happy;
         else if (now.Hour >= 23 || now.Hour < 6 || Native.IdleSeconds() > 300) mood = Mood.Sleep;
         else if (charging) mood = Mood.Charge;
         else if (act != Mood.Idle) mood = act;   // acting: no blinking over it

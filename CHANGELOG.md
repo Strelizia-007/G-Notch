@@ -4,6 +4,13 @@ All changes to G-Notch, newest first, grouped by date.
 
 ## 2026-12-23
 
+### v1.98
+
+#### Added
+- **Germu reacts:** after a message she looks up, a finished download or a photo from your phone is a treat, a finished task makes her happy, and she yawns when the battery runs low.
+- **Wallpaper show:** live wallpapers play when you rest on one.
+- The page to try G-Notch in the browser has the new Germu, in seven moods.
+
 ### v1.97
 
 #### Added

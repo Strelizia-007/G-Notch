@@ -46,6 +46,8 @@ static partial class Mascot
         }
         return p;
     }
+    // how she takes a message, once its card is gone; a message from another app makes her look up
+    internal static Mood Feels(string id) { if (id == null || !id.StartsWith("germu.") && id != "bills" && id != "limits") return Mood.Surprised; switch (id) { case "germu.download": case "germu.phone": case "germu.usb": case "germu.cards": return Mood.Treat; case "germu.phone.on": case "germu.task": case "germu.habit": case "germu.morning": case "germu.buds": return Mood.Happy; case "germu.recap": return Mood.Love; case "germu.battery": case "limits": return Mood.Yawn; default: return Mood.Surprised; } }
     // seconds one round of the hearts, the Zs or the sparks takes; 0: this mood has nothing that floats
     internal static double Round_(Mood m) { return m == Mood.Love ? 2.4 : m == Mood.Sleep ? 3.2 : m == Mood.Charge ? 1.4 : m == Mood.Surprised ? .9 : m == Mood.Stargaze ? 2.6 : 0; }
 

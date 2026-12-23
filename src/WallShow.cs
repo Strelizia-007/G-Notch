@@ -58,6 +58,13 @@ class Stage_ : FrameworkElement
     public class Tile { public Walls.Item Item; public BitmapSource Small, Large; public bool Asked; internal ImageBrush Brush; internal Lay.Pose From, Now; internal double Wait, Seen; }
     public readonly List<Tile> Tiles = new List<Tile>(); public int Style; public double Pos, Goal, Speed; public Action<int> Rested; int rested = -1; double turn = 9, grow = -1, back = 1; bool gone; BitmapSource under, over; readonly SpringRun run; static readonly Brush Empty = Mat.S(Color.FromArgb(0x38, 255, 255, 255));
     public Stage_() { ClipToBounds = true; RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.Linear); run = new SpringRun(Step); SizeChanged += (s, e) => Go(); }
+    // a moving wallpaper plays behind everything once its film is here, and in its own tile
+    MediaPlayer film; int filmOf = -1; double filmIn; VideoDrawing screen; DrawingBrush filmBrush;
+    public void Film(string file, int of)
+    {
+        Still(); var p = new MediaPlayer { Volume = 0, IsMuted = true }; film = p; filmOf = of; filmIn = 0; p.MediaOpened += (s, e) => { if (film != p) return; screen = new VideoDrawing { Player = p, Rect = new Rect(0, 0, Math.Max(1, p.NaturalVideoWidth), Math.Max(1, p.NaturalVideoHeight)) }; filmBrush = new DrawingBrush(screen) { Stretch = Stretch.UniformToFill, ViewportUnits = BrushMappingMode.Absolute }; Go(); }; p.MediaEnded += (s, e) => { p.Position = TimeSpan.Zero; p.Play(); }; p.Open(new Uri(file)); p.Play();
+    }
+    public void Still() { if (film != null) film.Close(); film = null; screen = null; filmBrush = null; filmOf = -1; }
     public int Sel { get { return Tiles.Count == 0 ? -1 : Math.Max(0, Math.Min(Tiles.Count - 1, (int)Math.Round(Goal))); } }
     public void Go() { InvalidateVisual(); run.Go(); }
     public void Clear() { Tiles.Clear(); Pos = Goal = Speed = 0; rested = -1; Go(); }
@@ -73,7 +80,7 @@ class Stage_ : FrameworkElement
     bool Step_(double dt)
     {
         dt = Math.Min(.05, dt); double left = dt; bool full = Motions.Full; while (left > 0) { double s = Math.Min(.008, left); left -= s; Speed += ((Goal - Pos) * 150 - Speed * (full ? 19 : 25)) * s; Pos += Speed * s; } if (!Motions.Any) { Pos = Goal; Speed = 0; }
-        if (turn < 9) turn += dt; if (turn > 1.6) { turn = 9; foreach (var t in Tiles) t.From = null; } if (grow >= 0) grow = Math.Min(1, grow + dt / .62); back = Math.Min(1, back + dt / .5); bool wake = false; foreach (var t in Tiles) if (t.Small != null && t.Seen < 1) { t.Seen = Math.Min(1, t.Seen + dt / .3); wake = true; }
+        if (turn < 9) turn += dt; if (turn > 1.6) { turn = 9; foreach (var t in Tiles) t.From = null; } if (grow >= 0) grow = Math.Min(1, grow + dt / .62); back = Math.Min(1, back + dt / .5); bool wake = false; if (screen != null && filmIn < 1) { filmIn = Math.Min(1, filmIn + dt / .5); wake = true; } if (filmOf >= 0 && filmOf != Sel) Still(); foreach (var t in Tiles) if (t.Small != null && t.Seen < 1) { t.Seen = Math.Min(1, t.Seen + dt / .3); wake = true; }
         bool still = Math.Abs(Goal - Pos) < .002 && Math.Abs(Speed) < .01; if (still) { Pos = Goal; Speed = 0; if (Sel >= 0 && rested != Sel) { rested = Sel; if (Rested != null) Rested(Sel); } } InvalidateVisual(); return !still || turn < 9 || grow >= 0 && grow < 1 || back < 1 || wake;
     }
     static double Ease(double t) { if (t <= 0) return 0; if (t >= 1) return 1; double c = Motions.Full ? 1.25 : 0, u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u; }
@@ -81,7 +88,7 @@ class Stage_ : FrameworkElement
     {
         double w = ActualWidth, h = ActualHeight; if (w < 10 || h < 10) return; var all = new Rect(0, 0, w, h); g.DrawRectangle(Brushes.Black, null, all);
         Action<BitmapSource, double, double> pic = (b, o, z) => { if (b == null || o <= 0) return; double k = Math.Max(w / b.PixelWidth, h / b.PixelHeight) * z, iw = b.PixelWidth * k, ih = b.PixelHeight * k; g.PushOpacity(o); g.DrawImage(b, new Rect((w - iw) / 2, (h - ih) / 2, iw, ih)); g.Pop(); };
-        double be = 1 - Math.Pow(1 - back, 3); if (back < 1) pic(under, 1, 1.02); pic(over, be, 1.02 + .05 * (1 - be)); g.DrawRectangle(Veil, null, all);
+        double be = 1 - Math.Pow(1 - back, 3); if (back < 1) pic(under, 1, 1.02); pic(over, be, 1.02 + .05 * (1 - be)); if (filmBrush != null) { filmBrush.Viewport = all; filmBrush.Opacity = 1; g.PushOpacity(filmIn); g.DrawRectangle(filmBrush, null, all); g.Pop(); } g.DrawRectangle(Veil, null, all);
         for (int i = 0; i < Tiles.Count; i++)
         {
             var t = Tiles[i]; if (Math.Abs(i - Pos) > 18) { t.Now = null; continue; } var to = Lay.At(Style, i, Pos, w, h); if (gone) { to.X += (w / 2 - to.X) * .16; to.Y += h * .1; to.O = 0; }
@@ -89,15 +96,16 @@ class Stage_ : FrameworkElement
             else if (turn < 9) { double e = Ease((turn - t.Wait) / .72); if (t.From != null) to = Lay.Between(t.From, to, e); else { double o = Math.Min(1, e * 1.4); to.O *= Math.Max(0, o); to.Y += h * .22 * (1 - e); to.X += (w / 2 - to.X) * .35 * (1 - e); } }
             t.Now = to;
         }
-        foreach (var t in Tiles.Where(x => x.Now != null && x.Now.O > .01).OrderBy(x => x.Now.Z).ToList()) Draw(g, t, w, h);
+        foreach (var t in Tiles.Where(x => x.Now != null && x.Now.O > .01).OrderBy(x => x.Now.Z).ToList()) Draw(g, t, w, h, screen != null && filmOf >= 0 && filmOf < Tiles.Count && Tiles[filmOf] == t ? screen : null, filmIn);
     }
     static readonly Brush Veil = Freeze(new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(0xB4, 6, 7, 10), 0), new GradientStop(Color.FromArgb(0x8C, 6, 7, 10), .5), new GradientStop(Color.FromArgb(0xD8, 6, 7, 10), 1) }, 90)); static Brush Freeze(Brush b) { b.Freeze(); return b; }
-    static void Draw(DrawingContext g, Tile t, double w, double h)
+    static void Draw(DrawingContext g, Tile t, double w, double h, VideoDrawing play, double shown)
     {
         var p = t.Now; double wide = p.P.Max(x => Math.Abs(x.X)); if (p.X + wide < -60 && p.A == 0 || p.X - wide > w + 60 && p.A == 0) return; var line = Lay.Line(p.P); g.PushTransform(new MatrixTransform(Lay.Turn(p))); if (p.O < 1) g.PushOpacity(p.O); double lit = Math.Max(0, 1 - p.Dark / .3);
         if (p.Z < 999 && lit > .02) for (int k = 3; k >= 1; k--) g.DrawGeometry(null, new Pen(Mat.S(Color.FromArgb((byte)(28 * lit), 0, 0, 0)), k * 9) { LineJoin = PenLineJoin.Round }, line);
         var b = t.Large ?? t.Small; if (b == null || t.Seen < 1) g.DrawGeometry(Empty, null, line);
         if (b != null) { if (t.Brush == null || t.Brush.ImageSource != b) t.Brush = new ImageBrush(b) { Stretch = Stretch.UniformToFill, ViewportUnits = BrushMappingMode.Absolute }; t.Brush.Viewport = new Rect(-p.W / 2, -p.H / 2, Math.Max(1, p.W), Math.Max(1, p.H)); t.Brush.Opacity = t.Seen; g.DrawGeometry(t.Brush, null, line); }
+        if (play != null) { var v = new DrawingBrush(play) { Stretch = Stretch.UniformToFill, ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(-p.W / 2, -p.H / 2, Math.Max(1, p.W), Math.Max(1, p.H)), Opacity = shown }; g.DrawGeometry(v, null, line); }
         if (p.Dark > .01) g.DrawGeometry(Mat.S(Color.FromArgb((byte)(255 * Math.Min(1, p.Dark)), 5, 6, 9)), null, line); if (p.Z < 999) g.DrawGeometry(null, new Pen(Mat.S(Color.FromArgb((byte)(0x30 + 0xC0 * lit), 255, 255, 255)), 1 + 1.6 * lit), line);
         if (p.O < 1) g.Pop(); g.Pop();
     }
@@ -124,6 +132,7 @@ class WallShow : Big
     static Border Glass(FrameworkElement e) { var b = new Border { Child = e, CornerRadius = new CornerRadius(18), Padding = new Thickness(7, 5, 7, 5), Background = Mat.S(Color.FromArgb(0x78, 18, 19, 24)), BorderBrush = Mat.S(Color.FromArgb(0x2E, 255, 255, 255)), BorderThickness = new Thickness(1) }; DockPanel.SetDock(b, DockPanel.GetDock(e)); b.Margin = DockPanel.GetDock(e) == Dock.Right ? new Thickness(10, 0, 0, 0) : new Thickness(0); if (e is StackPanel) e.Margin = new Thickness(0); return b; }
     static void Slide(FrameworkElement e, bool come) { if (!Motions.Any) { e.Opacity = come ? 1 : 0; return; } double off = e.VerticalAlignment == VerticalAlignment.Top ? -90 : 90; var m = e.RenderTransform as TranslateTransform; if (m == null || m.IsFrozen) e.RenderTransform = m = new TranslateTransform(0, come ? off : 0); m.BeginAnimation(TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(come ? 0 : off, TimeSpan.FromMilliseconds(come ? 620 : 260)) { BeginTime = TimeSpan.FromMilliseconds(come ? 220 : 0), EasingFunction = come && Motions.Full ? new System.Windows.Media.Animation.BackEase { Amplitude = .45, EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut } : null }); }
     void Tint() { use.Background = UI.Accent; }
+    protected override void OnClosed(EventArgs e) { stage.Still(); base.OnClosed(e); Walls.Unsee(); }
     protected override void Leaving() { turn++; if (!busy) stage.Gather(); foreach (var c in chrome) Slide(c, false); }
     static void Lit(Border b, bool on) { b.Background = on ? (Brush)UI.Accent : Brushes.Transparent; var t = b.Child as TextBlock; if (t != null) t.Foreground = on ? UI.OnAccent : Brushes.White; }
     void Mark() { Lit((Border)ways.Children[0], !film); Lit((Border)ways.Children[1], film); for (int i = 0; i < kinds.Children.Count; i++) Lit((Border)kinds.Children[i], words.Length == 0 && (i == 0 ? local : !local && i - 1 == kind)); for (int i = 0; i < styles.Children.Count; i++) { var b = (Border)styles.Children[i]; Lit(b, i == stage.Style); ((Icon_)b.Child).On = i == stage.Style; } }
@@ -144,7 +153,7 @@ class WallShow : Big
         stage.MouseLeftButtonUp += (s, e) => { if (!down) return; bool was = moved; stage.ReleaseMouseCapture(); if (was) return; int i = stage.Under(e.GetPosition(stage)); if (i < 0) return; if (i == stage.Sel) Take(); else Move(i - stage.Sel); };
     }
 
-    void Look() { if (busy) return; page = 0; more = false; stage.Clear(); Told(); Mark(); Load_(true); }
+    void Look() { if (busy) return; stage.Still(); page = 0; more = false; stage.Clear(); Told(); Mark(); Load_(true); }
     async void Load_(bool first)
     {
         int my = first ? ++turn : turn; loading = true; if (first) note.Text = "Looking\u2026"; Walls.Found f;
@@ -159,7 +168,7 @@ class WallShow : Big
     readonly List<Stage_.Tile> large = new List<Stage_.Tile>();
     async void Rest(int i)
     {
-        if (i >= stage.Tiles.Count) return; var t = stage.Tiles[i]; if (t.Large != null || t.Small != null) stage.Behind(t.Large ?? t.Small); if (t.Item.Film || t.Asked) return; int my = turn; await Task.Delay(320); if (my != turn || stage.Sel != i || t.Asked) return; t.Asked = true;
+        if (i >= stage.Tiles.Count) return; var t = stage.Tiles[i]; if (t.Large != null || t.Small != null) stage.Behind(t.Large ?? t.Small); if (t.Item.Film) { int then = turn; await Task.Delay(450); if (then != turn || stage.Sel != i || Going || busy) return; string f = await Walls.See(t.Item); if (f != null && then == turn && stage.Sel == i && !Going) stage.Film(f, i); return; } if (t.Asked) return; int my = turn; await Task.Delay(320); if (my != turn || stage.Sel != i || t.Asked) return; t.Asked = true;
         bool here = !t.Item.File.StartsWith("http"); var b = here ? await Task.Run(() => Open(t.Item.File, 1920)) : await Walls.Small(t.Item.File, 1920); if (my != turn) return; if (b == null) { t.Asked = false; return; } t.Large = b; large.Add(t); while (large.Count > 3) { large[0].Large = null; large[0].Asked = false; large.RemoveAt(0); } if (stage.Sel == i) stage.Behind(b); stage.Go();
     }
     async void Take()
@@ -168,7 +177,7 @@ class WallShow : Big
         fill.Width = 0; if (Going) return; if (wrong != null) { useText.Text = "Use this"; busy = false; string old = name.Text; name.Text = wrong; await Task.Delay(3200); if (name.Text == wrong) Told(); return; }
         useText.Text = "On your desktop"; foreach (var c in chrome) Slide(c, false); stage.Fill(); await Task.Delay(Motions.Any ? 900 : 100); Leave();
     }
-    internal void Try(string s) { int n; if (s == "take") Take(); else if (s == "grow") { busy = true; foreach (var c in chrome) Slide(c, false); stage.Fill(); } else if (s == "leave") Leave(); else if (s.StartsWith("go ")) Move(int.Parse(s.Substring(3))); else if (int.TryParse(s, out n)) Style(n); }
+    internal void Try(string s) { int n; if (s == "live") { film = true; local = false; Look(); } else if (s == "take") Take(); else if (s == "grow") { busy = true; foreach (var c in chrome) Slide(c, false); stage.Fill(); } else if (s == "leave") Leave(); else if (s.StartsWith("go ")) Move(int.Parse(s.Substring(3))); else if (int.TryParse(s, out n)) Style(n); }
     // for the stress run: pictures that are drawn here, no web
     internal static WallShow Demo(int style) { var w = new WallShow(false, "demo:"); w.local = true; w.stage.Style = style; w.Mark(); return w; }
 
