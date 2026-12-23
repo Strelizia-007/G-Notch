@@ -150,14 +150,14 @@ class WallShow : Big
         stage.MouseLeftButtonDown += (s, e) => { if (busy) return; stage.Focus(); from = e.GetPosition(stage); start = stage.Goal; down = stage.CaptureMouse(); moved = false; };
         stage.MouseMove += (s, e) => { if (!down) return; var v = e.GetPosition(stage) - from; double by = Lay.Upright(stage.Style) ? v.Y / (ActualHeight * .2) : v.X / (ActualWidth * .11); if (!moved && v.Length < 7) return; moved = true; stage.Goal = Math.Max(-.4, Math.Min(stage.Tiles.Count - .6, start - by)); stage.Go(); };
         stage.LostMouseCapture += (s, e) => { if (!down) return; down = false; if (moved) Move(0); };
-        stage.MouseLeftButtonUp += (s, e) => { if (!down) return; bool was = moved; stage.ReleaseMouseCapture(); if (was) return; int i = stage.Under(e.GetPosition(stage)); if (i < 0) return; if (i == stage.Sel) Take(); else Move(i - stage.Sel); };
+        stage.MouseLeftButtonUp += (s, e) => { if (!down) return; bool was = moved; stage.ReleaseMouseCapture(); if (was) return; if (stage.Tiles.Count == 0 && !loading) { Look(); return; } int i = stage.Under(e.GetPosition(stage)); if (i < 0) return; if (i == stage.Sel) Take(); else Move(i - stage.Sel); };
     }
 
     void Look() { if (busy) return; stage.Still(); page = 0; more = false; stage.Clear(); Told(); Mark(); Load_(true); }
     async void Load_(bool first)
     {
         int my = first ? ++turn : turn; loading = true; if (first) note.Text = "Looking\u2026"; Walls.Found f;
-        if (local) f = new Walls.Found { Items = await Task.Run(() => Mine()) }; else f = await Walls.Ask(film, words.Length > 0 ? -1 : kind, words, page + 1); if (my != turn || Going) return; loading = false; if (f == null) { more = false; if (first) note.Text = "No answer from the web. Are you online?"; return; }
+        if (local) f = new Walls.Found { Items = await Task.Run(() => Mine()) }; else f = await Walls.Ask(film, words.Length > 0 ? -1 : kind, words, page + 1); if (my != turn || Going) return; loading = false; if (f == null) { more = false; if (first) note.Text = "No answer from the web. Click to try again"; return; }
         page++; more = f.More; note.Text = first && f.Items.Count == 0 ? local ? "No pictures here yet" : "The web has nothing for \u201C" + (words.Length > 0 ? words : Walls.Kinds[kind][0]) + "\u201D.\nYou can add your own in Tools > Wallpapers." : ""; int at = stage.Tiles.Count; stage.Add(f.Items); Told(); for (int n = at; n < stage.Tiles.Count; n += 1) Thumb(stage.Tiles[n], my);
     }
     static List<Walls.Item> Mine() { try { return new DirectoryInfo(Wallpaper.Pool).GetFiles("*.jpg").OrderByDescending(f => f.LastWriteTimeUtc).Take(60).Select(f => new Walls.Item { File = f.FullName }).ToList(); } catch (IOException) { return new List<Walls.Item>(); } }
